@@ -28,6 +28,7 @@
 #include <QScrollArea>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QTimer>
 
 namespace updates {
 
@@ -443,7 +444,18 @@ void UpdateDialog::start()
     m_update->setEnabled(false);
     m_update->setText("Updating...");
     m_later->setEnabled(false);
+    // The window grows for what it shows now (the log, later the status's
+    // wrapped lines), as wide as it is: it kept its height, and Close sat
+    // over the log's last line (Batin, 2026-12-11).
+    const auto grow = [this] {
+        layout()->activate();
+        const int wanted = layout()->hasHeightForWidth() ? layout()->totalHeightForWidth(width())
+                                                          : layout()->totalSizeHint().height();
+        if (wanted > height())
+            resize(width(), wanted);
+    };
     m_log->show();
+    QTimer::singleShot(0, this, grow);
     m_process = new QProcess(this);
     m_process->setProcessChannelMode(QProcess::MergedChannels);
     connect(m_process, &QProcess::readyRead, this, [this] {
@@ -451,7 +463,7 @@ void UpdateDialog::start()
             if (!line.trimmed().isEmpty())
                 m_log->appendPlainText(line.trimmed());
     });
-    connect(m_process, &QProcess::finished, this, [this](int code) {
+    connect(m_process, &QProcess::finished, this, [this, grow](int code) {
         // update.ps1 exits with 1 when a part was not updated (1.6; before, 0 always).
         m_status->setText(code == 0 ? "Done. A list that is playing picks the new yt-dlp up from its next song."
                                     : "Something was not updated; the lines above say why. Try again later, or run "
@@ -460,6 +472,7 @@ void UpdateDialog::start()
         m_update->hide();
         m_later->setText("Close");
         m_later->setEnabled(true);
+        QTimer::singleShot(0, this, grow);
     });
     m_process->start("powershell.exe", updates::powershell({"-Only", keys.join(','), "-Unattended"}));
 }
