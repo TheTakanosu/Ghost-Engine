@@ -316,7 +316,7 @@ UpdateDialog::UpdateDialog(const QList<updates::Part> &parts, QWidget *parent) :
             second->setOpenExternalLinks(true);
             words->addWidget(second);
         } else {
-            const QString state = p.latest.isEmpty() && p.key != "node" ? QStringLiteral("couldn't check")
+            const QString state = p.latest.isEmpty() && p.key != "node" ? QStringLiteral("couldn't check for now")
                                                                         : QStringLiteral("up to date");
             words->addWidget(text(QStringLiteral("%1 %2 · %3").arg(p.name, p.installed, state).toHtmlEscaped(), 10.5, theme::c().muted));
         }
