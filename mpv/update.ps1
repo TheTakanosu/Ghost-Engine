@@ -204,7 +204,15 @@ function Get-VersionOutput([string]$Exe) {
 }
 function Is-Blocked([string]$Exe) { return $script:Blocked -contains (Split-Path $Exe -Leaf) }
 function Get-MpvBuilt([string]$Exe) {
-    $line = (Get-VersionOutput $Exe | Select-String "built on" | Select-Object -First 1)
+    # mpv.exe built since 2026-12-10 is a window program: PowerShell gets
+    # nothing from its --version, the build read as unknown and mpv was
+    # offered again after every update. mpv.com beside it is the console
+    # front for that, and older builds that have no mpv.com still print.
+    $com = [System.IO.Path]::ChangeExtension($Exe, "com")
+    $ask = if (Test-Path $com) { $com } else { $Exe }
+    $line = (Get-VersionOutput $ask | Select-String "built on" | Select-Object -First 1)
+    # A refused mpv.com is a refused mpv: the rest asks after mpv.exe.
+    if ((Is-Blocked $ask) -and -not (Is-Blocked $Exe)) { $script:Blocked += (Split-Path $Exe -Leaf) }
     if ($line -and "$line" -match 'built on (\w{3})\s+(\d{1,2})\s+(\d{4})') {
         return [datetime]::ParseExact("$($Matches[1]) $($Matches[2]) $($Matches[3])", "MMM d yyyy",
                                       [System.Globalization.CultureInfo]::InvariantCulture)

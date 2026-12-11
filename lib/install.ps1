@@ -357,7 +357,10 @@ try {
         # change. So the default flips to yes once it is over a month old.
         $stale = $false
         # try: a refused mpv (Smart App Control) stopped the install here.
-        $line = try { (& $existingMpv --version 2>$null | Select-String "built on" | Select-Object -First 1) } catch { $null }
+        # mpv.com: a window-program mpv.exe (builds since 2026-12-10) prints nothing here.
+        $versionExe = [System.IO.Path]::ChangeExtension($existingMpv, "com")
+        if (-not (Test-Path $versionExe)) { $versionExe = $existingMpv }
+        $line = try { (& $versionExe --version 2>$null | Select-String "built on" | Select-Object -First 1) } catch { $null }
         if ($line -and "$line" -match 'built on (\w{3})\s+(\d{1,2})\s+(\d{4})') {
             $built = [datetime]::ParseExact("$($Matches[1]) $($Matches[2]) $($Matches[3])", "MMM d yyyy",
                                             [System.Globalization.CultureInfo]::InvariantCulture)
