@@ -2591,6 +2591,10 @@ QWidget *MainWindow::buildTopBar()
     m_tabStrip->onMenu = [this](int i, const QPoint &at) { tabMenu(i, at); };
     m_tabStrip->onMore = [this](const QPoint &at) { showAllTabs(at); };
     m_chromeButtons << m_tabStrip;   // clicked, not a place to drag the window by
+    connect(&m_covers, &ThumbnailCache::ready, this, [this](const QString &id) {
+        if (!m_upNextId.isEmpty() && id == m_upNextId)
+            m_videoPage->setUpNextCover(m_covers.get(id, ThumbnailCache::Size::Card));
+    });
     connect(&m_covers, &ThumbnailCache::ready, m_tabStrip, [this](const QString &id) {
         m_tabStrip->update();
         if (m_videoPage && m_videoPage->coverShown() && id == m_coverId)
@@ -5611,7 +5615,12 @@ void MainWindow::updateBarDetached()
                           !m_mpv.property("user-data/ghost/audio").toBool();
     if (detached && !m_nowPlaying->detached())
         showResume();
+    const bool changed = detached != m_nowPlaying->detached();
     m_nowPlaying->setDetached(detached);
+    if (changed && m_panel) {
+        m_panelFacts.clear();   // the view's song changes with the side
+        m_panelSoon.start();
+    }
 }
 
 void MainWindow::resume()
@@ -6040,6 +6049,9 @@ void MainWindow::setYtCompact(bool compact)
     // Folding showed the "Show more" row's inner name, "__more__", and a
     // blank box when folded (Batin, 2026-12-11).
     showMoreChannels(m_ytChannelsAll);
+    // Folded, the scroll bar took its width from the pictures and pushed them
+    // left of the icons above (Batin, 2026-12-18): the wheel still scrolls.
+    m_ytChannels->setVerticalScrollBarPolicy(compact ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
     padYtChannels();
     for (QPushButton *b : m_ytSidebar->findChildren<QPushButton *>()) {
         const QString glyph = b->property("glyph").toString();
@@ -8622,8 +8634,25 @@ QPixmap MainWindow::grabStill() const
     QScreen *screen = QGuiApplication::screenAt(m_videoArea.center());
     if (!screen)
         return {};
-    return screen->grabWindow(0, m_videoArea.x() - screen->geometry().x(), m_videoArea.y() - screen->geometry().y(),
-                              m_videoArea.width(), m_videoArea.height());
+    // The screen is taken, so the app's own windows over the picture (the
+    // controls, the corner player's face and buttons) were taken with it and
+    // stretched with the frame: a big blurred bar for half a second on going
+    // full screen (Batin, 2026-12-18). They step aside while it is taken.
+    QList<QWidget *> away;
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (w != this && w->isVisible() && (w->windowFlags() & Qt::Tool) == Qt::Tool && w->testAttribute(Qt::WA_TranslucentBackground) &&
+            w->frameGeometry().intersects(m_videoArea) && w != m_videoPage->corners()) {
+            w->hide();
+            away << w;
+        }
+    if (!away.isEmpty())
+        DwmFlush();   // the screen without them
+    QPixmap still = screen->grabWindow(0, m_videoArea.x() - screen->geometry().x(),
+                                       m_videoArea.y() - screen->geometry().y(), m_videoArea.width(), m_videoArea.height());
+    for (QWidget *w : std::as_const(away))
+        if (w != m_videoPage->controls())   // the controls come back with the mouse
+            w->show();
+    return still;
 }
 
 void MainWindow::schedulePlace()
@@ -8877,7 +8906,10 @@ void MainWindow::offerNextVideo()
     if (title.isEmpty())
         title = target;
     const bool autoplay = QSettings().value("video/autoplay", false).toBool();
-    m_videoPage->showUpNext(title, autoplay ? 8 : 0);
+    // The title is often "Channel - Name" for songs; videos carry their own.
+    const QString nextId = idForTarget(target);
+    m_upNextId = nextId;
+    m_videoPage->showUpNext(title, QString(), m_covers.get(nextId, ThumbnailCache::Size::Card), autoplay ? 8 : 0);
     schedulePlace();
 }
 
@@ -9383,7 +9415,10 @@ void MainWindow::updatePanelVisibility()
     // The music side's: on the YouTube side the island leads back to what
     // plays (Batin, 2026-11-20).
     m_rightStack->setCurrentWidget(m_queueOpen ? static_cast<QWidget *>(m_queuePanel) : m_panel);
-    m_rightPane->setVisible(m_panelOpen && playing && !m_youtubeLayout && m_pages->currentWidget() != m_videoPage && !m_videoFull && panelFits());
+    // Detached (a video waits on the YouTube side), the view shows the song
+    // waiting in the bar, so there is one only if a song waits.
+    const bool waiting = !m_nowPlaying->detached() || !QSettings().value("resume/title").toString().isEmpty();
+    m_rightPane->setVisible(m_panelOpen && playing && waiting && !m_youtubeLayout && m_pages->currentWidget() != m_videoPage && !m_videoFull && panelFits());
     m_nowPlaying->setPanelOpen(m_panelOpen && !m_queueOpen);
     m_nowPlaying->setQueueOpen(m_panelOpen && m_queueOpen);
     if ((m_panel->isVisible() && !was) || (m_queuePanel->isVisible() && !queueWas))
@@ -9419,6 +9454,45 @@ void MainWindow::refreshPanel()
         refreshQueue();
     if (!m_panel->isVisible())
         return;
+    // A video plays on the YouTube side while the music side shows: the view
+    // is the music's, the song waiting in the bar, never the video (Batin,
+    // 2026-12-18: "Spotify stays Spotify, YouTube stays YouTube").
+    if (m_nowPlaying->detached()) {
+        QSettings settings;
+        const QString waitingList = settings.value("resume/list").toString();
+        const QString waitingId = settings.value("resume/id").toString();
+        const QString waitingArtist = settings.value("resume/artist").toString();
+        m_panel->setChannelMode(false);
+        m_panel->setList(waitingList.isEmpty() ? QString() : Playlist::peek(waitingList).name);
+        m_panel->setSong(settings.value("resume/title").toString(), waitingArtist);
+        m_panel->setCover(m_covers.get(waitingId, ThumbnailCache::Size::Hero));
+        m_panel->setVideoState(false, false, false, false, false);
+        m_panel->setCoverAspect(1.0);
+        m_panel->setLyrics(Lyrics(), false);
+        m_panel->setNext(QString(), QString(), QPixmap());
+        if (!waitingId.isEmpty() && waitingId != m_panelFacts) {
+            m_panelFacts = waitingId;
+            m_panelChannel.clear();
+            m_panelChannelId.clear();
+            updateFollowButton();
+            m_panel->setCredits({}, false);
+            m_panel->setArtist(nullptr);
+            fetchSongInfo(waitingId, QStringLiteral("https://www.youtube.com/watch?v=") + waitingId,
+                          [this, waitingId, waitingArtist](const QString &printed) {
+                if (waitingId != m_panelFacts)
+                    return;
+                const songinfo::Facts facts = songinfo::parse(printed);
+                m_panel->setCredits(facts.credits, true);
+                m_panelChannelId = facts.channelId;
+                m_panelChannelName = waitingArtist;
+                updateFollowButton();
+                m_panelChannel = ArtistLookup::keyFor(waitingArtist.isEmpty() ? facts.channelId : waitingArtist);
+                m_panel->setArtist(m_artists.known(m_panelChannel));
+                m_artists.fetch(waitingArtist, facts.channelId);
+            });
+        }
+        return;
+    }
     const QString path = m_mpv.property("path").toString();
     const QString list = playingListPath();
     m_panel->setList(list.isEmpty() ? QString() : Playlist::peek(list).name);

@@ -89,7 +89,8 @@ public:
     // one's name, and with Autoplay on a count down to it (Batin,
     // 2026-11-20). `seconds` 0: no count, only Play.
     QWidget *upNext() const { return m_upNext; }
-    void showUpNext(const QString &title, int seconds);
+    void showUpNext(const QString &title, const QString &channel, const QPixmap &cover, int seconds);
+    void setUpNextCover(const QPixmap &cover);   // once it has come
     void hideUpNext();
     bool upNextShown() const { return m_upNextOn; }
     void placeUpNext(const QRect &picture);   // global; hidden when empty

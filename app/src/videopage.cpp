@@ -214,11 +214,14 @@ protected:
 class UpNextCard : public Floating {
 public:
     QString title;
+    QString channel;
+    QPixmap cover;           // the next video's picture (Batin, 2026-12-18: words alone looked bare)
     int left = 0;            // seconds still to count; 0: no count
     QPushButton *play = nullptr;
     QPushButton *cancel = nullptr;
     QTimer tick;
 
+    bool wide() const { return width() >= 380; }
     void lay()
     {
         const int h = play->sizeHint().height();
@@ -236,6 +239,7 @@ protected:
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
         QPainterPath box;
         box.addRoundedRect(QRectF(rect()), 14, 14);
         p.fillPath(box, QColor(12, 12, 16, 225));
@@ -244,14 +248,46 @@ protected:
         f.setWeight(QFont::DemiBold);
         p.setFont(f);
         p.setPen(QColor(200, 200, 210));
-        p.drawText(QRect(16, 14, width() - 32, 20), Qt::AlignHCenter | Qt::AlignVCenter,
+        p.drawText(QRect(16, 12, width() - 32, 20), Qt::AlignHCenter | Qt::AlignVCenter,
                    left > 0 ? QStringLiteral("Up next in %1").arg(left) : QStringLiteral("Up next"));
-        f.setPointSizeF(12);
+        // The picture at the left, 16:9, the name beside it.
+        int textLeft = 16;
+        const int top = 40;
+        if (wide()) {
+            const QRect pic(16, top, 160, 90);
+            QPainterPath round;
+            round.addRoundedRect(QRectF(pic), 8, 8);
+            p.save();
+            p.setClipPath(round);
+            if (!cover.isNull()) {
+                const QPixmap scaled = cover.scaled(pic.size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+                p.drawPixmap(pic, scaled, QRect((scaled.width() - pic.width()) / 2, (scaled.height() - pic.height()) / 2,
+                                                pic.width(), pic.height()));
+            } else {
+                p.fillRect(pic, QColor(40, 40, 48));
+            }
+            p.restore();
+            textLeft = pic.right() + 14;
+        }
+        const int textWidth = width() - textLeft - 16;
+        f.setPointSizeF(11.5);
         p.setFont(f);
         p.setPen(Qt::white);
         const QFontMetrics fm(f);
-        p.drawText(QRect(16, 38, width() - 32, fm.height() * 2 + 4), Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
-                   fm.elidedText(title, Qt::ElideRight, (width() - 32) * 2 - 20));
+        const int lines = wide() ? 3 : 2;
+        const QRect titleBox(textLeft, top, textWidth, fm.lineSpacing() * lines);
+        p.drawText(titleBox, (wide() ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignTop | Qt::TextWordWrap,
+                   fm.elidedText(title, Qt::ElideRight, textWidth * lines - 24));
+        if (!channel.isEmpty()) {
+            QFont minor = font();
+            minor.setPointSizeF(9);
+            p.setFont(minor);
+            p.setPen(QColor(170, 170, 180));
+            const QFontMetrics sm(minor);
+            p.drawText(QRect(textLeft, titleBox.bottom() + 4, textWidth, sm.height()),
+                       (wide() ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter,
+                       sm.elidedText(channel, Qt::ElideRight, textWidth));
+        }
     }
 };
 
@@ -1930,10 +1966,19 @@ void VideoPage::setAutoplay(bool on)
                               : QStringLiteral("Autoplay is off: the video stops at its end"));
 }
 
-void VideoPage::showUpNext(const QString &title, int seconds)
+void VideoPage::setUpNextCover(const QPixmap &cover)
+{
+    auto *card = static_cast<UpNextCard *>(m_upNext);
+    card->cover = cover;
+    card->update();
+}
+
+void VideoPage::showUpNext(const QString &title, const QString &channel, const QPixmap &cover, int seconds)
 {
     auto *card = static_cast<UpNextCard *>(m_upNext);
     card->title = title;
+    card->channel = channel;
+    card->cover = cover;
     card->left = seconds;
     card->cancel->setVisible(seconds > 0);
     card->play->setText(seconds > 0 ? QStringLiteral("Play now") : QStringLiteral("Play"));
@@ -1960,7 +2005,7 @@ void VideoPage::placeUpNext(const QRect &picture)
         m_upNext->hide();
         return;
     }
-    const QSize size(qMin(420, picture.width() - 40), 160);
+    const QSize size(qMin(460, picture.width() - 40), 200);
     m_upNext->setGeometry(QRect(picture.center() - QPoint(size.width() / 2, size.height() / 2), size));
     m_upNext->show();
     m_upNext->raise();

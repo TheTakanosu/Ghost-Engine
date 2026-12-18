@@ -432,8 +432,26 @@ NowPlayingPanel::NowPlayingPanel(QWidget *parent) : QWidget(parent)
     QLabel *lyricsHeading = heading("Lyrics preview");
     theme::style(lyricsHeading, "font-size: 10.5pt; font-weight: 700; color: white; background: transparent;");
     lyricsBox->addWidget(lyricsHeading);
-    lyricsBox->addWidget(m_lyricsNow);
-    lyricsBox->addWidget(m_lyricsNext);
+    // A fixed window of four lines: a long line wrapping grew the card and
+    // moved everything under it with each line sung, tiring to watch (Batin,
+    // 2026-12-18). What does not fit is cut at a line's edge.
+    auto *lyricsLines = new QWidget;
+    lyricsLines->setAttribute(Qt::WA_TranslucentBackground);
+    auto *linesBox = new QVBoxLayout(lyricsLines);
+    linesBox->setContentsMargins(0, 0, 0, 0);
+    linesBox->setSpacing(0);
+    m_lyricsNow->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    m_lyricsNext->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    linesBox->addWidget(m_lyricsNow);
+    linesBox->addWidget(m_lyricsNext);
+    linesBox->addStretch(1);
+    const auto fitLines = [this, lyricsLines] {
+        m_lyricsNow->ensurePolished();
+        lyricsLines->setFixedHeight(m_lyricsNow->fontMetrics().lineSpacing() * 4 + 2);
+    };
+    fitLines();
+    theme::whenChanged(lyricsLines, fitLines);
+    lyricsBox->addWidget(lyricsLines);
 
     m_artistCard = new QFrame;
     m_artistCard->setObjectName("npCard");

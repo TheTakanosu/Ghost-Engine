@@ -567,6 +567,7 @@ private:
     bool m_listenCounted = false;
     Lyrics m_lyrics;                 // the playing song's, once found
     bool m_panelOpen = true;
+    QString m_upNextId;              // the Up next card's video, for its picture
     QString m_panelFacts;            // the video whose credits the panel shows
     QString m_panelChannel;          // and its channel, the artist's
     QTimer m_panelSoon;
