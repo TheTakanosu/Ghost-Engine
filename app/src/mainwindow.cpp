@@ -78,6 +78,7 @@
 #include <QClipboard>
 #include <QMimeData>
 #include <QJsonArray>
+#include <QWidgetAction>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -1362,7 +1363,18 @@ MainWindow::MainWindow()
             showUpdates();
             return;
         }
-        WhatsNewDialog::showIfUpdated(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); }, m_firstRun);
+        if (WhatsNewDialog::showIfUpdated(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); }, m_firstRun)) {
+            // Left in the notifications too, for notes closed by mistake
+            // (Batin, 2026-12-18).
+            QSettings settings;
+            QJsonArray news = QJsonDocument::fromJson(settings.value("youtube/notifications").toByteArray()).array();
+            news.prepend(QJsonObject{{"kind", "release"}, {"version", QStringLiteral(GHOST_VERSION)},
+                                     {"title", QStringLiteral("New release notes: Ghost Engine %1").arg(QStringLiteral(GHOST_VERSION))},
+                                     {"channel", "Ghost Engine"},
+                                     {"published", double(QDateTime::currentSecsSinceEpoch())}, {"unread", true}});
+            settings.setValue("youtube/notifications", QJsonDocument(news).toJson(QJsonDocument::Compact));
+            refreshBell();
+        }
         // Said once per version: otherwise all the user sees is a song that
         // never starts. A failed Play says it again (with "Why?").
         if (smartAppControlOn()) {
@@ -2239,7 +2251,11 @@ MainWindow::MainWindow()
     m_updates = new UpdateChecker(this);
     connect(m_updates, &UpdateChecker::finished, this, [this](bool ok) {
         const int behind = ok ? m_updates->newerCount() : 0;
-        m_updateButton->setVisible(behind > 0);
+        // Hidden with a right click until something newer than what was
+        // hidden comes (Batin, 2026-12-18): yt-dlp changes often, and left
+        // hidden for good, videos would one day stop opening for no reason
+        // the user could see.
+        m_updateButton->setVisible(behind > 0 && updateSignature() != QSettings().value("updates/hidden").toString());
         m_updateButton->setToolTip(behind == 1 ? QStringLiteral("An update is available")
                                                : QStringLiteral("%1 updates are available").arg(behind));
         if (!m_updateAsked)
@@ -2566,6 +2582,19 @@ QWidget *MainWindow::buildTopBar()
     theme::style(m_updateButton, QStringLiteral("color: @accentText;"));
     m_updateButton->hide();
     connect(m_updateButton, &QPushButton::clicked, this, &MainWindow::showUpdates);
+    m_updateButton->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_updateButton, &QWidget::customContextMenuRequested, this, [this](const QPoint &at) {
+        QMenu menu(this);
+        menu.addAction(QStringLiteral("Hide this update"), this, [this] {
+            QSettings().setValue("updates/hidden", updateSignature());
+            m_updateButton->hide();
+            toast(QStringLiteral("Hidden until the next new version. Settings > Updates still has it."));
+        });
+        menu.addSeparator();
+        menu.addAction(QStringLiteral("You can always open it in Settings"))->setEnabled(false);
+        menu.addAction(QStringLiteral("The next new version shows this button again"))->setEnabled(false);
+        menu.exec(m_updateButton->mapToGlobal(at));
+    });
     connect(minimize, &QPushButton::clicked, this, &MainWindow::showMinimized);
     // Through Windows itself rather than Qt's showMaximized(): Qt resizes a
     // frameless window to the screen, so Windows took the full size for the
@@ -8009,6 +8038,19 @@ void MainWindow::showDownloadState()
                                             : QStringLiteral("Downloaded. Click to remove the download."));
 }
 
+QString MainWindow::updateSignature() const
+{
+    // What is behind, by version: the same parts at the same versions are
+    // the same update; any newer one is a new one.
+    QStringList parts;
+    if (m_updates)
+        for (const updates::Part &p : m_updates->parts())
+            if (p.newer)
+                parts << p.key + QLatin1Char('=') + p.latest;
+    parts.sort();
+    return parts.join(QLatin1Char(';'));
+}
+
 bool MainWindow::isImported(const Playlist &p) const
 {
     // Brought in, not made here: shared with this library, or a list of
@@ -10464,6 +10506,8 @@ void MainWindow::showNotifications()
         none->setEnabled(false);
     }
     const qint64 now = QDateTime::currentSecsSinceEpoch();
+    // Each one a row with its own X (Batin, 2026-12-18): one can go without
+    // clearing them all, and the menu stays open meanwhile.
     for (const QJsonValue &v : std::as_const(news)) {
         const QJsonObject o = v.toObject();
         const qint64 ago = now - qint64(o.value("published").toDouble());
@@ -10473,16 +10517,74 @@ void MainWindow::showNotifications()
         QString title = o.value("title").toString();
         if (title.size() > 70)
             title = title.left(68) + QStringLiteral("...");
-        QAction *a = menu.addAction(QStringLiteral("%1%2  ·  %3  ·  %4").arg(o.value("unread").toBool() ? QStringLiteral("● ") : QString(),
-                                                                          title, o.value("channel").toString(), when));
-        a->setToolTip(o.value("title").toString());
-        ytmusic::Item it;
-        it.kind = ytmusic::Kind::Video;
-        it.id = o.value("id").toString();
-        it.title = o.value("title").toString();
-        it.artist = o.value("channel").toString();
-        it.channelId = o.value("channelId").toString();
-        connect(a, &QAction::triggered, this, [this, it] { playFound({it}, it.title, 0, false, false); });
+        const bool release = o.value("kind").toString() == QLatin1String("release");
+        auto *row = new QWidget;
+        auto *rowBox = new QHBoxLayout(row);
+        rowBox->setContentsMargins(6, 0, 4, 0);
+        rowBox->setSpacing(2);
+        auto *open = new QPushButton(QStringLiteral("%1%2  ·  %3  ·  %4").arg(o.value("unread").toBool() ? QStringLiteral("● ") : QString(),
+                                                                               title, o.value("channel").toString(), when));
+        open->setFlat(true);
+        open->setCursor(Qt::PointingHandCursor);
+        open->setToolTip(o.value("title").toString());
+        theme::style(open, QStringLiteral("QPushButton { text-align: left; padding: 6px 8px; border: none; border-radius: 6px;"
+                                          " background: transparent; color: @text; }"
+                                          "QPushButton:hover { background: @raisedHover; color: @textBright; }"));
+        auto *remove = new QPushButton(QString(QChar(0xE711)));
+        remove->setFlat(true);
+        remove->setCursor(Qt::PointingHandCursor);
+        remove->setToolTip(QStringLiteral("Remove this notification"));
+        remove->setFixedSize(26, 26);
+        QFont glyphs = remove->font();
+        glyphs.setFamilies({QStringLiteral("Segoe Fluent Icons"), QStringLiteral("Segoe MDL2 Assets")});
+        glyphs.setPointSizeF(8);
+        remove->setFont(glyphs);
+        theme::style(remove, QStringLiteral("QPushButton { border: none; border-radius: 13px; background: transparent; color: @dim; }"
+                                            "QPushButton:hover { background: @raisedHover; color: @textBright; }"));
+        rowBox->addWidget(open, 1);
+        rowBox->addWidget(remove);
+        auto *action = new QWidgetAction(&menu);
+        action->setDefaultWidget(row);
+        menu.addAction(action);
+        const double published = o.value("published").toDouble();
+        const QString key = o.value("id").toString() + QLatin1Char('|') + o.value("version").toString();
+        connect(remove, &QPushButton::clicked, &menu, [this, &menu, row, published, key] {
+            QSettings s;
+            QJsonArray all = QJsonDocument::fromJson(s.value("youtube/notifications").toByteArray()).array();
+            for (int i = 0; i < all.size(); ++i) {
+                const QJsonObject n = all[i].toObject();
+                if (n.value("id").toString() + QLatin1Char('|') + n.value("version").toString() == key &&
+                    qFuzzyCompare(n.value("published").toDouble() + 1, published + 1)) {
+                    all.removeAt(i);
+                    break;
+                }
+            }
+            s.setValue("youtube/notifications", QJsonDocument(all).toJson(QJsonDocument::Compact));
+            refreshBell();
+            row->hide();
+            menu.adjustSize();
+            if (all.isEmpty())
+                menu.close();
+        });
+        if (release) {
+            connect(open, &QPushButton::clicked, &menu, [this, &menu] {
+                menu.close();
+                QTimer::singleShot(0, this, [this] {
+                    WhatsNewDialog::showLatest(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); });
+                });
+            });
+        } else {
+            ytmusic::Item it;
+            it.kind = ytmusic::Kind::Video;
+            it.id = o.value("id").toString();
+            it.title = o.value("title").toString();
+            it.artist = o.value("channel").toString();
+            it.channelId = o.value("channelId").toString();
+            connect(open, &QPushButton::clicked, &menu, [this, &menu, it] {
+                menu.close();
+                playFound({it}, it.title, 0, false, false);
+            });
+        }
     }
     if (!news.isEmpty()) {
         menu.addSeparator();

@@ -686,7 +686,7 @@ QList<QPair<QString, QStringList>> notesSince(const QString &seen, const QString
 
 } // namespace
 
-void WhatsNewDialog::showIfUpdated(QWidget *parent, const std::function<void(QAbstractScrollArea *)> &smooth,
+bool WhatsNewDialog::showIfUpdated(QWidget *parent, const std::function<void(QAbstractScrollArea *)> &smooth,
                                    bool freshInstall)
 {
     QSettings settings;
@@ -696,8 +696,24 @@ void WhatsNewDialog::showIfUpdated(QWidget *parent, const std::function<void(QAb
     // mean the app ran before, so this is an update, not an install.
     const bool ranBefore = !freshInstall && (!seen.isEmpty() || settings.contains("window/geometry"));
     settings.setValue("whatsnew/seen", now);
+    if (seen == now || !ranBefore)
+        return false;
+    settings.setValue("whatsnew/from", seen);   // for the notes again, later
     const auto notes = notesSince(seen, now);
-    if (seen == now || !ranBefore || notes.isEmpty())
+    if (notes.isEmpty())
+        return true;
+    WhatsNewDialog dialog(now, notes, parent, smooth);
+    dialog.exec();
+    return true;
+}
+
+void WhatsNewDialog::showLatest(QWidget *parent, const std::function<void(QAbstractScrollArea *)> &smooth)
+{
+    const QString now = QStringLiteral(GHOST_VERSION);
+    auto notes = notesSince(QSettings().value("whatsnew/from").toString(), now);
+    if (notes.isEmpty())
+        notes = notesSince(QString(), now).mid(0, 1);
+    if (notes.isEmpty())
         return;
     WhatsNewDialog dialog(now, notes, parent, smooth);
     dialog.exec();

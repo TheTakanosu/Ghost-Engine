@@ -58,6 +58,10 @@ qt_add_executable(GhostEngine WIN32
     ghostengine.rc
 )
 qt_add_resources(GhostEngine "assets" PREFIX "/" FILES assets/chevron-down.png)
+# mainwindow.cpp outgrew the default object file sections (2026-12-18).
+if(MSVC)
+    target_compile_options(GhostEngine PRIVATE /bigobj)
+endif()
 target_link_libraries(GhostEngine PRIVATE Qt6::Widgets Qt6::Network dwmapi dbghelp windowsapp propsys ole32)
 # A .pdb with the release build, so a crash log names the function and line.
 if(MSVC)

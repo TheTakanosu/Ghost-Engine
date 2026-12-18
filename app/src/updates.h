@@ -102,8 +102,11 @@ public:
     // freshInstall: nothing was saved before this start; only the version is
     // noted (1.8.0: the window's place, now saved as it moves, was there by
     // the time this asked, and a new install read as an update).
-    static void showIfUpdated(QWidget *parent, const std::function<void(QAbstractScrollArea *)> &smooth = {},
+    // Returns true when the app was updated since it last ran (shown or not).
+    static bool showIfUpdated(QWidget *parent, const std::function<void(QAbstractScrollArea *)> &smooth = {},
                               bool freshInstall = false);
+    // This version's notes again, from the notification it left.
+    static void showLatest(QWidget *parent, const std::function<void(QAbstractScrollArea *)> &smooth = {});
 
 protected:
     void paintEvent(QPaintEvent *) override;

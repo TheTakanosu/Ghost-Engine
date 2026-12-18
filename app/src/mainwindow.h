@@ -69,6 +69,7 @@ private:
     // lists are made on the YouTube side now).
     enum Filter { AllLists, Songs, Downloaded, Imported };
     bool isImported(const Playlist &p) const;
+    QString updateSignature() const;   // the newer parts and their versions
     // How the open list's songs are shown. Custom is the file's own order,
     // the only one a drag can change.
     enum class SortKey { Custom, Title, Artist, Added, Duration, Shuffled };
