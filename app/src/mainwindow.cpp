@@ -2736,7 +2736,7 @@ QWidget *MainWindow::buildLibrary()
     chips->setContentsMargins(0, 0, 0, 0);
     chips->setSpacing(6);
     int id = 0;
-    for (const char *label : {"All", "Songs", "Videos"}) {
+    for (const char *label : {"All", "Songs", "Downloaded", "Imported"}) {
         auto *chip = new QPushButton(label);
         chip->setObjectName("chip");
         chip->setCheckable(true);
@@ -4564,14 +4564,15 @@ void MainWindow::fitLibraryHead()
         return;
     const QMargins m = m_libraryPanel->layout()->contentsMargins();
     const int room = m_libraryPanel->width() - m.left() - m.right();
-    static const char *names[] = {"All", "Songs", "Videos"};
+    static const char *names[] = {"All", "Songs", "Downloaded", "Imported"};
+    constexpr int kChips = 4;
     // Without their counts the chips are as narrow as they go; the panel
     // goes covers-only below that (they were squashed to "ong", "de").
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < kChips; ++i)
         m_chips->button(i)->setText(QString::fromLatin1(names[i]));
     m_chipsWidth = m_chipRow->layout()->sizeHint().width() + m.left() + m.right() + 8;
     for (bool counts : {true, false}) {
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < kChips; ++i) {
             QAbstractButton *chip = m_chips->button(i);
             const QVariant count = chip->property("count");
             chip->setText(counts && count.isValid() ? QStringLiteral("%1 %2").arg(names[i]).arg(count.toInt())
@@ -8008,26 +8009,43 @@ void MainWindow::showDownloadState()
                                             : QStringLiteral("Downloaded. Click to remove the download."));
 }
 
+bool MainWindow::isImported(const Playlist &p) const
+{
+    // Brought in, not made here: shared with this library, or a list of
+    // searches (a Spotify import, a bot's export) rather than of videos
+    // picked in the app.
+    if (!p.shared.isEmpty())
+        return true;
+    for (const QString &target : p.preview)
+        if (target.contains(QLatin1String("ytsearch")))
+            return true;
+    return false;
+}
+
 void MainWindow::refill()
 {
     const auto &all = m_library.playlists();
-    int songLists = 0, items = 0, fresh = 0;
+    int songLists = 0, items = 0, fresh = 0, downloaded = 0, imported = 0;
     const QDateTime weekAgo = QDateTime::currentDateTime().addDays(-7);
     for (const Playlist &p : all) {
         songLists += p.audio ? 1 : 0;
+        downloaded += m_offline.isMarked(p.path) ? 1 : 0;
+        imported += isImported(p) ? 1 : 0;
         items += p.count;
         fresh += p.modified > weekAgo ? 1 : 0;
     }
     m_chips->button(AllLists)->setProperty("count", int(all.size()));
     m_chips->button(Songs)->setProperty("count", songLists);
-    m_chips->button(Videos)->setProperty("count", int(all.size()) - songLists);
+    m_chips->button(Downloaded)->setProperty("count", downloaded);
+    m_chips->button(Imported)->setProperty("count", imported);
     fitLibraryHead();
 
     // library panel
     const QString needle = m_librarySearch ? m_librarySearch->text().trimmed() : QString();
     m_libraryList->clear();
     auto shown = [&](const Playlist &p) {
-        return !((m_filter == Songs && !p.audio) || (m_filter == Videos && p.audio)) &&
+        return !((m_filter == Songs && !p.audio) || (m_filter == Downloaded && !m_offline.isMarked(p.path)) ||
+                 (m_filter == Imported && !isImported(p))) &&
                (needle.isEmpty() || p.name.contains(needle, Qt::CaseInsensitive));
     };
     const QStringList pinned = QSettings().value("library/pinned").toStringList();
@@ -8063,7 +8081,8 @@ void MainWindow::refill()
                 addList(i, false);
                 continue;
             }
-            if ((m_filter == Songs && !p.audio) || (m_filter == Videos && p.audio))
+            if ((m_filter == Songs && !p.audio) || (m_filter == Downloaded && !m_offline.isMarked(p.path)) ||
+                (m_filter == Imported && !isImported(p)))
                 continue;
             auto cached = m_titleCache.constFind(p.path);
             if (cached == m_titleCache.constEnd() || cached->first != p.modified) {
