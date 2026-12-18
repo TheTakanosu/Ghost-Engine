@@ -663,14 +663,19 @@ MainWindow::MainWindow()
     // the one channel watched last (Batın, 2026-11-12).
     // Liked videos first, newest liked first; disliked ones are no seed
     // (Batin, 2026-11-21: like / dislike, for this app only).
-    for (const QVariant &v : QSettings().value("youtube/watchedParts").toList()) {
-        const QVariantList pair = v.toList();
-        if (pair.size() == 2) {
-            m_watchedOrder << pair[0].toString();
-            m_watched.insert(pair[0].toString(), pair[1].toDouble());
+    for (const QString &line : QSettings().value("youtube/watchedParts").toStringList()) {
+        const QString id = line.section(QLatin1Char('|'), 0, 0);
+        if (!id.isEmpty() && line.contains(QLatin1Char('|')) && !m_watched.contains(id)) {
+            m_watchedOrder << id;
+            m_watched.insert(id, line.section(QLatin1Char('|'), 1).toDouble());
         }
     }
-    m_searchPage->progressFor = [this](const QString &id) { return m_watched.value(id, 0.0); };
+    m_searchPage->progressFor = [this](const QString &id) {
+        const double part = m_watched.value(id, 0.0);
+        if (part > 0)
+            playLog(QStringLiteral("DEBUG progress %1 = %2").arg(id).arg(part));
+        return part;
+    };
     m_searchPage->watchedVideos = [this] {
         QStringList first, rest;
         QSet<QString> channels;
@@ -5801,9 +5806,11 @@ void MainWindow::saveResume()
                 m_watchedOrder.prepend(videoId);
                 while (m_watchedOrder.size() > 400)
                     m_watched.remove(m_watchedOrder.takeLast());
-                QVariantList kept;
+                // "id|0.42" lines: a list of pairs went into the registry
+                // flattened and came back as nothing.
+                QStringList kept;
                 for (const QString &id : std::as_const(m_watchedOrder))
-                    kept << QVariantList{id, m_watched.value(id)};
+                    kept << id + QLatin1Char('|') + QString::number(m_watched.value(id), 'f', 3);
                 QSettings().setValue("youtube/watchedParts", kept);
             }
         }
@@ -8990,7 +8997,11 @@ void MainWindow::placeSurface()
     const bool empty = m_mpv.connected() && m_mpv.property("playlist-count").toInt() == 0;
     const bool listen = (m_videoPage->listenOnly() && !m_mpv.property("user-data/ghost/audio").toBool()) ||
                         (m_videoPage->coverShown() && !previewing) || empty;
-    const bool mini = video && !onPage && !inPanel && !m_miniClosed && (!m_pictureAway || previewing) && !listen;
+    // On the music side a YouTube video is the island's, not the corner's
+    // (the sides kept apart, Batin, 2026-12-18), unless the corner player
+    // was asked for there. A song's own video stays the music side's.
+    const bool musicSide = !m_youtubeLayout && !m_miniAsked && !m_mpv.property("user-data/ghost/audio").toBool();
+    const bool mini = video && !onPage && !inPanel && !m_miniClosed && (!m_pictureAway || previewing) && !listen && !musicSide;
     QWidget *miniWindow = m_videoPage->miniWindow();
     if ((m_surfaceDrag || m_surfaceHeld) && (onPage || inPanel)) {
         // Put away until the edge is let go; the thumbnail stands in.
@@ -10761,19 +10772,24 @@ void MainWindow::showNotifications()
         theme::style(open, QStringLiteral("QPushButton { text-align: left; padding: 6px 8px; border: none; border-radius: 6px;"
                                           " background: transparent; color: @text; }"
                                           "QPushButton:hover { background: @raisedHover; color: @textBright; }"));
-        auto *remove = new QPushButton(QString(QChar(0xE711)));
+        // A plain cross: an icon font set on the button lost to the sheet's
+        // own font, and the X drew as nothing.
+        auto *remove = new QPushButton(QString(QChar(0x2715)));
         remove->setFlat(true);
         remove->setCursor(Qt::PointingHandCursor);
         remove->setToolTip(QStringLiteral("Remove this notification"));
         remove->setFixedSize(26, 26);
-        QFont glyphs = remove->font();
-        glyphs.setFamilies({QStringLiteral("Segoe Fluent Icons"), QStringLiteral("Segoe MDL2 Assets")});
-        glyphs.setPointSizeF(8);
-        remove->setFont(glyphs);
-        theme::style(remove, QStringLiteral("QPushButton { border: none; border-radius: 13px; background: transparent; color: @dim; }"
+        theme::style(remove, QStringLiteral("QPushButton { border: none; border-radius: 13px; background: transparent; color: @muted; font-size: 9pt;"
+                                            " padding: 0; min-width: 0; min-height: 0; }"
                                             "QPushButton:hover { background: @raisedHover; color: @textBright; }"));
         rowBox->addWidget(open, 1);
         rowBox->addWidget(remove);
+        // Measured with its style on: the menu took the row's width before
+        // the padding was applied, and the X fell past the menu's edge.
+        open->ensurePolished();
+        remove->ensurePolished();
+        row->setMinimumWidth(open->sizeHint().width() + remove->width() + 16);
+        menu.setMinimumWidth(qMax(menu.minimumWidth(), row->minimumWidth() + 16));
         auto *action = new QWidgetAction(&menu);
         action->setDefaultWidget(row);
         menu.addAction(action);

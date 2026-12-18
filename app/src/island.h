@@ -60,6 +60,7 @@ private:
     icons::IconButton *m_previous = nullptr;
     icons::IconButton *m_next = nullptr;
     class QSlider *m_volume = nullptr;
+    class QLabel *m_volumeIcon = nullptr;
     QPushButton *m_openButton;
     QPushButton *m_miniButton;
     QPushButton *m_closeButton = nullptr;

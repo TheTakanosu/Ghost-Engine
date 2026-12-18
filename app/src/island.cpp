@@ -12,6 +12,7 @@
 #include <QPainterPath>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QLabel>
 #include <QSlider>
 #include <QTimer>
 #include <QVariantAnimation>
@@ -140,6 +141,13 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
     m_volume->setToolTip("Volume");
     m_volume->hide();
     connect(m_volume, &QSlider::valueChanged, this, [this](int v) { m_mpv->setProperty("volume", v); });
+    // A speaker before it: alone, the bar read as the video's seek line.
+    m_volumeIcon = new QLabel(QString(QChar(0xE767)), this);
+    QFont glyphs = m_volumeIcon->font();
+    glyphs.setFamilies({QStringLiteral("Segoe Fluent Icons"), QStringLiteral("Segoe MDL2 Assets")});
+    glyphs.setPointSizeF(10);
+    m_volumeIcon->setFont(glyphs);
+    m_volumeIcon->hide();
     m_openButton = textButton("Open", "Go to the video's page");
     connect(m_openButton, &QPushButton::clicked, this, [this] {
         closeNow();
@@ -282,14 +290,18 @@ void NowIsland::place()
     const int textAt = x + z(90);
     m_openButton->move(textAt, y + 4);
     m_miniButton->move(textAt + m_openButton->width() + 8, y + 4);
-    m_volume->setGeometry(x, y - z(26), int(b.right()) - 16 - x, z(20));
+    m_volumeIcon->setGeometry(x, y - z(26), z(20), z(20));
+    m_volumeIcon->setStyleSheet(QStringLiteral("color: %1; background: transparent; font-family: 'Segoe Fluent Icons', "
+                                               "'Segoe MDL2 Assets'; font-size: 10pt;").arg(theme::c().muted.name()));
+    m_volume->setGeometry(x + z(24), y - z(26), int(b.right()) - 16 - x - z(24), z(20));
     {
         const QSignalBlocker quiet(m_volume);
         m_volume->setValue(qRound(m_mpv->property("volume").toDouble()));
     }
     for (QWidget *button : {static_cast<QWidget *>(m_play), static_cast<QWidget *>(m_openButton),
                             static_cast<QWidget *>(m_miniButton), static_cast<QWidget *>(m_previous),
-                            static_cast<QWidget *>(m_next), static_cast<QWidget *>(m_volume)})
+                            static_cast<QWidget *>(m_next), static_cast<QWidget *>(m_volume),
+                            static_cast<QWidget *>(m_volumeIcon)})
         button->setVisible(shown && !(m_audio && button == m_miniButton));
     m_closeButton->move(int(b.right()) - m_closeButton->width() - 8, int(b.top()) + 8);
     m_closeButton->setVisible(shown);

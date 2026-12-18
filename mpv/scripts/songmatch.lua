@@ -500,6 +500,8 @@ mp.add_hook("on_load", 8, function(hook)
         if id == SKIP and pos >= 0 and pos + 1 < mp.get_property_number("playlist-count", 0) then
             mp.msg.warn("not found on YouTube, skipping: " .. (title or query))
             mp.osd_message("Not found on YouTube, skipped: " .. (title or query), 4)
+            -- The app's note too: in the app mpv has no window to show it in.
+            mp.set_property_native("user-data/ghost/gone", title or query)
             hook:cont()
             mp.commandv("playlist-play-index", tostring(pos + 1))
             return
