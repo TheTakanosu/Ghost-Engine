@@ -64,7 +64,9 @@ end
 mp.add_periodic_timer(2, check)
 
 local paused_at = nil
+local holding = false   -- paused by the resume below, not by the listener
 mp.observe_property('pause', 'bool', function(_, paused)
+    if holding then return end
     if paused then
         paused_at = mp.get_time()
         return
@@ -100,8 +102,23 @@ mp.observe_property('pause', 'bool', function(_, paused)
     msg.info(string.format('resumed after %.0f s paused: asking for the streams again at %.1f',
                            mp.get_time() - since, pos))
     last_heal = mp.get_time()
+    -- Held paused while the streams are asked for again, then let go: done
+    -- while it played, the half second still buffered played, the picture
+    -- stopped for a second and went on (Batin, 2026-12-18: "after 20-30
+    -- minutes a video stutters as it starts"). Now one short wait, then it
+    -- plays straight on.
+    holding = true
+    mp.set_property_bool('pause', true)
     mp.commandv('drop-buffers')
     mp.commandv('seek', string.format('%.3f', pos), 'absolute+exact')
+    local function release()
+        mp.unregister_event(release)
+        holding = false
+        mp.set_property_bool('pause', false)
+    end
+    mp.register_event('playback-restart', release)
+    -- Never left held: if the seek never answers, playing goes on anyway.
+    mp.add_timeout(8, function() if holding then release() end end)
 end)
 
 -- A video playing in silence (Batin, 2026-12-11: "sometimes the sound goes
@@ -176,5 +193,52 @@ mp.add_periodic_timer(1, function()
     elseif pos - silent_since >= 2 then
         silent_since = nil
         heal_sound(pos)
+    end
+end)
+
+
+-- A file that "ends" long before its end: YouTube refused its streams (HTTP
+-- 403) and mpv took that for the end, then played the next entry. "Switch
+-- to video" on a song went on to the song under it (Batin, 2026-12-18,
+-- ghost-mpv.log: 403 on both streams, "finished playback, success", the
+-- next entry). The same entry is opened again, from where it was, which
+-- asks YouTube for fresh addresses; twice at most for one entry.
+local seen_pos, seen_dur, seen_path = nil, nil, nil
+local early_tries = {}
+
+local function note_place()
+    local pos = mp.get_property_number('time-pos')
+    if pos then
+        seen_pos = pos
+        seen_dur = mp.get_property_number('duration') or seen_dur
+        seen_path = mp.get_property('path') or seen_path
+    end
+end
+
+mp.register_event('start-file', function()
+    seen_pos, seen_dur, seen_path = nil, nil, nil
+end)
+mp.register_event('file-loaded', note_place)
+mp.register_event('playback-restart', note_place)
+mp.add_periodic_timer(0.5, note_place)
+
+mp.register_event('end-file', function(event)
+    if event.reason ~= 'eof' or not event.playlist_entry_id then return end
+    if mp.get_property_bool('user-data/ghost/live') then return end
+    local pos, dur, path = seen_pos, seen_dur, seen_path or ''
+    if not pos or not dur or dur < 30 or pos >= dur - 5 then return end
+    if not (path:find('^https?://') or path:find('^ytdl://')) then return end
+    local id = event.playlist_entry_id
+    local tried = early_tries[id] or 0
+    if tried >= 2 then return end
+    for index, entry in ipairs(mp.get_property_native('playlist', {})) do
+        if entry.id == id then
+            early_tries[id] = tried + 1
+            msg.warn(string.format('ended at %.1f of %.1f, long before its end: opening it again from there (%d/2)',
+                                   pos, dur, tried + 1))
+            resume_at = math.max(0, pos - 1)
+            mp.commandv('playlist-play-index', tostring(index - 1))
+            return
+        end
     end
 end)
