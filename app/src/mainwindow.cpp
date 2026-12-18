@@ -9233,7 +9233,7 @@ void MainWindow::watchVideoMouse()
     if (at != m_lastVideoMouse) {
         m_lastVideoMouse = at;
         m_videoMouseStill = 0;
-        if (over && !controls->isVisible()) {
+        if (over && !controls->isVisible() && !QApplication::activeModalWidget()) {
             controls->show();
             controls->raise();
         }

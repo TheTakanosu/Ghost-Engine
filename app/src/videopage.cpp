@@ -1528,7 +1528,12 @@ void VideoPage::placeOverPicture(const QRect &picture, const QRect &visible)
     m_corners->setGeometry(visible);
     m_corners->update();
     m_corners->show();
-    m_corners->raise();
+    // Not over a question the app is asking: raised over it as the video
+    // loaded, the all but clear mask took the clicks meant for its buttons,
+    // and "Skip sponsors in videos?" could not be answered (Batin's friend,
+    // 2026-12-18: it showed on top, the clicks went under).
+    if (!QApplication::activeModalWidget())
+        m_corners->raise();
 }
 
 void VideoPage::setOwner(QWidget *window)
@@ -1539,6 +1544,8 @@ void VideoPage::setOwner(QWidget *window)
     auto *catcher = static_cast<CornerMask *>(m_corners);
     catcher->clicked = [this] { if (onTogglePause) onTogglePause(); };
     catcher->keepOthersOver = [this] {
+        if (QApplication::activeModalWidget())
+            return;
         for (QWidget *over : {m_controls, m_upNext})
             if (over && over->isVisible())
                 SetWindowPos(reinterpret_cast<HWND>(over->winId()), HWND_TOP, 0, 0, 0, 0,

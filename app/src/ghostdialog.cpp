@@ -465,6 +465,11 @@ void Box::showEvent(QShowEvent *event)
         }())
         main->setFocus();
     placeOver(this, parentWidget());
+    // Over the video's floating windows too, and with the keyboard: a box
+    // asked while a video loaded sat under them, its buttons out of reach
+    // (2026-12-18).
+    raise();
+    activateWindow();
 }
 
 QMessageBox::StandardButton Box::ask(QWidget *parent, const QString &title, const QString &text,
