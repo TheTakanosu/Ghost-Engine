@@ -171,7 +171,7 @@ function Get-GhostReleases {
         # Stored first: Windows PowerShell hands a JSON array down a pipeline as
         # one object, and every release would have been filtered out together.
         $all = if ($Feed) { Get-Content $Feed -Raw | ConvertFrom-Json }
-               else { Get-Json "https://api.github.com/repos/TheTakanosu/Ghost-Engine-MPV-Setup/releases?per_page=20" }
+               else { Get-Json "https://api.github.com/repos/TheTakanosu/Ghost-Engine/releases?per_page=20" }
         return @($all | Where-Object { -not $_.draft })
     } catch {
         Say "Could not reach GitHub: $($_.Exception.Message)" "Yellow"

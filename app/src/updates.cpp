@@ -164,7 +164,7 @@ public:
         setAttribute(Qt::WA_TranslucentBackground);
         setFixedWidth(430);
         const QString link = QStringLiteral("color: %1; text-decoration: none;").arg(theme::accentText().name());
-        const QString setup = QStringLiteral("https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup/releases/download/v%1/"
+        const QString setup = QStringLiteral("https://github.com/TheTakanosu/Ghost-Engine/releases/download/v%1/"
                                              "Ghost-Engine-MPV-Setup.zip").arg(wanted);
         auto *title = text(QStringLiteral("The update to %1 didn't finish").arg(wanted.toHtmlEscaped()), 13,
                            theme::c().textBright, QFont::DemiBold);
@@ -245,7 +245,7 @@ bool UpdateDialog::showIfUnfinished(QWidget *parent)
     if (wanted.isEmpty() || QVersionNumber::fromString(now) >= QVersionNumber::fromString(wanted))
         return false;
     UnfinishedDialog dialog(now, wanted,
-                            page.isEmpty() ? QStringLiteral("https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup/releases/tag/v%1").arg(wanted)
+                            page.isEmpty() ? QStringLiteral("https://github.com/TheTakanosu/Ghost-Engine/releases/tag/v%1").arg(wanted)
                                            : page,
                             parent);
     return dialog.exec() == QDialog::Accepted;
@@ -779,7 +779,7 @@ WhatsNewDialog::WhatsNewDialog(const QString &version, const QList<QPair<QString
         smooth(scroll);
     box->addWidget(scroll, 1);
     box->addSpacing(8);
-    auto *notes = text(QStringLiteral("<a href='https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup/releases/tag/v%1' "
+    auto *notes = text(QStringLiteral("<a href='https://github.com/TheTakanosu/Ghost-Engine/releases/tag/v%1' "
                                       "style='color:%2; text-decoration:none'>All the changes</a>")
                            .arg(version, theme::accent().name()), 10, theme::c().textBody);
     notes->setOpenExternalLinks(true);

@@ -66,7 +66,7 @@ end
 -- Installs from before 1.2.5 have none and are not checked: their update.bat
 -- only knows yt-dlp, so pointing them at it would not help.
 local VERSION_FILE = mp.find_config_file("VERSION")
-local GHOST_API = "https://api.github.com/repos/TheTakanosu/Ghost-Engine-MPV-Setup/releases/latest"
+local GHOST_API = "https://api.github.com/repos/TheTakanosu/Ghost-Engine/releases/latest"
 
 local function read_version()
     if not VERSION_FILE then return nil end

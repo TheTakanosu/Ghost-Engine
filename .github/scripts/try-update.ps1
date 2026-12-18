@@ -80,7 +80,7 @@ try {
         }
         [pscustomobject]@{
             tag_name = $Tag; name = $Tag; draft = $false; prerelease = $false
-            html_url = "https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup/releases/tag/$Tag"; assets = $assets
+            html_url = "https://github.com/TheTakanosu/Ghost-Engine/releases/tag/$Tag"; assets = $assets
         }
     }
     $feed = Join-Path $work "feed.json"

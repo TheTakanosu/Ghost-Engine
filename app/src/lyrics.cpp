@@ -35,7 +35,7 @@ namespace {
 constexpr int kRetries = 3;              // LRCLIB answers 503 when busy
 constexpr qint64 kMissKeptDays = 3;      // a miss is asked about again after this
 constexpr double kSyncSlack = 8;         // seconds a timed version may differ by
-const char *kAgent = "GhostEngine/" GHOST_VERSION " (https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup)";
+const char *kAgent = "GhostEngine/" GHOST_VERSION " (https://github.com/TheTakanosu/Ghost-Engine)";
 
 // "[01:23.45] words" lines; anything else (tags, blank stamps) is skipped.
 QVector<Lyrics::Line> parseLrc(const QString &lrc)

@@ -1397,7 +1397,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     guide->setCursor(Qt::PointingHandCursor);
     connect(guide, &QPushButton::clicked, this, [] {
         QDesktopServices::openUrl(QUrl(QStringLiteral(
-            "https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup/blob/main/docs/cookies.md")));
+            "https://github.com/TheTakanosu/Ghost-Engine/blob/main/docs/cookies.md")));
     });
     auto *guideRow = new QHBoxLayout;
     guideRow->addWidget(guide);
@@ -1499,7 +1499,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     privacy->setToolTip("What Ghost Engine keeps on your PC and who it talks to.");
     connect(privacy, &QPushButton::clicked, this, [] {
         QDesktopServices::openUrl(QUrl(QStringLiteral(
-            "https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup/blob/main/PRIVACY.md")));
+            "https://github.com/TheTakanosu/Ghost-Engine/blob/main/PRIVACY.md")));
     });
     auto *footer = new QHBoxLayout;
     footer->addWidget(m_confPath, 1);

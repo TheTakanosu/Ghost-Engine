@@ -1092,6 +1092,8 @@ int SearchPage::appendHome(const QVector<ytmusic::Item> &items)
         row->setData(tiles::kDurationRole, it.duration.isEmpty() && !m_homeFixed ? QStringLiteral("LIVE") : it.duration);
         row->setData(tiles::kEntryRole, i);
         row->setData(Qt::UserRole, it.id);
+        if (progressFor)
+            row->setData(tiles::kProgressRole, progressFor(it.id));
         QString avatar = it.avatar.startsWith(QLatin1String("//")) ? QStringLiteral("https:") + it.avatar : it.avatar;
         if (!avatar.isEmpty() && !it.channelId.isEmpty())
             m_avatarOf.insert(it.channelId, avatar);

@@ -663,6 +663,14 @@ MainWindow::MainWindow()
     // the one channel watched last (Batın, 2026-11-12).
     // Liked videos first, newest liked first; disliked ones are no seed
     // (Batin, 2026-11-21: like / dislike, for this app only).
+    for (const QVariant &v : QSettings().value("youtube/watchedParts").toList()) {
+        const QVariantList pair = v.toList();
+        if (pair.size() == 2) {
+            m_watchedOrder << pair[0].toString();
+            m_watched.insert(pair[0].toString(), pair[1].toDouble());
+        }
+    }
+    m_searchPage->progressFor = [this](const QString &id) { return m_watched.value(id, 0.0); };
     m_searchPage->watchedVideos = [this] {
         QStringList first, rest;
         QSet<QString> channels;
@@ -5618,8 +5626,28 @@ void MainWindow::saveResume()
         return;
     // Songs only: the bar is the music side's, and after a video it opened
     // on that video (Batin, 2026-12-05: the last song is what to go on with).
-    if (!m_mpv.property("user-data/ghost/audio").toBool())
+    if (!m_mpv.property("user-data/ghost/audio").toBool()) {
+        // A video: how far it was watched, for its card's red line.
+        QString videoId = youtube::videoId(m_mpv.property("user-data/ghost/source").toString());
+        if (videoId.isEmpty())
+            videoId = youtube::videoId(path);
+        const double duration = m_mpv.property("duration").toDouble();
+        if (!videoId.isEmpty() && duration > 60 && !m_mpv.property("user-data/ghost/live").toBool()) {
+            const double part = qBound(0.0, m_mpv.property("time-pos").toDouble() / duration, 1.0);
+            if (qAbs(part - m_watched.value(videoId, -1)) > 0.01) {
+                m_watched.insert(videoId, part);
+                m_watchedOrder.removeAll(videoId);
+                m_watchedOrder.prepend(videoId);
+                while (m_watchedOrder.size() > 400)
+                    m_watched.remove(m_watchedOrder.takeLast());
+                QVariantList kept;
+                for (const QString &id : std::as_const(m_watchedOrder))
+                    kept << QVariantList{id, m_watched.value(id)};
+                QSettings().setValue("youtube/watchedParts", kept);
+            }
+        }
         return;
+    }
     auto [artist, track] = playingSong();
     if (track.isEmpty())
         track = m_mpv.property("media-title").toString();
@@ -5852,12 +5880,10 @@ protected:
         // The card's top, bottom and left edges are the page card's and the
         // library's (Batın, 2026-11-08: they were 4 and 10 px off); the
         // shadow falls only to the right, towards the page.
+        // No shadow in any theme: on Light it read as dark edges round the
+        // card (Batin, 2026-12-18); the card's own colour on the ground
+        // makes it float, as on Black.
         const QRectF body = QRectF(rect()).adjusted(0.5, 0.5, -(kShadow - 2) - 0.5, -0.5);
-        for (int i = kShadow - 2; i > 0; --i) {
-            QPainterPath ring;
-            ring.addRoundedRect(body.adjusted(0, 2, i * 0.8, -2), 16, 16);
-            p.fillPath(ring, QColor(0, 0, 0, 9));
-        }
         QPainterPath card;
         card.addRoundedRect(body, 16, 16);
         p.fillPath(card, theme::c().cardAlt);   // a step lighter than a card, off the darker page
@@ -5898,8 +5924,10 @@ protected:
         // On a dark ground a shadow cannot be seen as one: it only showed as
         // darker pixels round the cards' corners (Batin, 2026-11-12), so
         // there the cards sit flat on the ground.
-        if (theme::ground().lightness() < 128)
-            return;
+        // On Light too (Batin, 2026-12-18): the shadows read as dark edges
+        // round the panels; there, as on Black, the panels float on the
+        // ground by their colour alone.
+        return;
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         p.setPen(Qt::NoPen);
@@ -10685,6 +10713,18 @@ QVector<ytmusic::Item> MainWindow::likedVideos() const
         it.title = o.value("title").toString();
         it.artist = o.value("channel").toString();
         it.channelId = o.value("channelId").toString();
+        // When it came out and how long it is (Batin, 2026-12-11), as the
+        // other video pages say them; looked up the first time.
+        const QDate uploaded = m_resolver.uploadDateFor(it.id);
+        if (uploaded.isValid())
+            it.extra = relativeTime(uploaded.startOfDay()).toLower();
+        else
+            const_cast<CoverResolver &>(m_resolver).requestUploadDate(it.id);
+        if (const int seconds = m_resolver.durationFor(it.id); seconds > 0)
+            it.duration = seconds >= 3600 ? QStringLiteral("%1:%2:%3").arg(seconds / 3600).arg(seconds / 60 % 60, 2, 10, QChar('0')).arg(seconds % 60, 2, 10, QChar('0'))
+                                          : QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QChar('0'));
+        else
+            const_cast<CoverResolver &>(m_resolver).requestDuration(it.id);
         if (!it.id.isEmpty())
             out << it;
     }

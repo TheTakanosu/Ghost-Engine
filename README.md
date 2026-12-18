@@ -1,6 +1,6 @@
 # Ghost Engine
 
-[![tests](https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup/actions/workflows/ci.yml/badge.svg)](https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup/actions/workflows/ci.yml)
+[![tests](https://github.com/TheTakanosu/Ghost-Engine/actions/workflows/ci.yml/badge.svg)](https://github.com/TheTakanosu/Ghost-Engine/actions/workflows/ci.yml)
 
 A music and video player for Windows that plays YouTube: your playlists in a
 library, synced lyrics, and YouTube itself in one window, with no ads and a
@@ -59,7 +59,7 @@ the look you want.
 ## Install
 
 1. Download **`Ghost-Engine-MPV-Setup.zip`** from
-   [Releases](https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup/releases/latest)
+   [Releases](https://github.com/TheTakanosu/Ghost-Engine/releases/latest)
 2. Unpack it anywhere
 3. Double-click **`install.bat`**
 

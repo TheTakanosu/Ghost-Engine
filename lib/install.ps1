@@ -42,7 +42,7 @@ $ProgressPreference = "SilentlyContinue"
 
 $MPV_RELEASES  = "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases?per_page=1"
 $YTDLP_RELEASE = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
-$APP_RELEASES  = "https://api.github.com/repos/TheTakanosu/Ghost-Engine-MPV-Setup/releases?per_page=20"
+$APP_RELEASES  = "https://api.github.com/repos/TheTakanosu/Ghost-Engine/releases?per_page=20"
 $NODE_INDEX    = "https://nodejs.org/dist/index.json"
 $DISCORD       = "https://discord.gg/w6cR8JU3qP"
 

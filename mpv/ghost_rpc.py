@@ -177,7 +177,7 @@ THUMBNAIL = "https://i.ytimg.com/vi/{video_id}/mqdefault.jpg"
 # first) opens the repository, whose README starts with installing it.
 BUTTON_WATCH = "Watch on YouTube"
 BUTTON_APP = "Get the app"
-APP_PAGE = "https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup"
+APP_PAGE = "https://github.com/TheTakanosu/Ghost-Engine"
 
 # Discord already heads the card with the application's name ("Listening to
 # Ghost Engine"), so the name only fills a line nothing else can: the channel

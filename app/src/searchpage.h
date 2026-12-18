@@ -31,6 +31,8 @@ class SearchPage : public QWidget {
     Q_OBJECT
 public:
     void fitHomeGrid();   // also when the Video card size setting changes
+    // How far a video was watched here, 0..1 (its card's red line).
+    std::function<double(const QString &id)> progressFor;
     struct LibraryMatch {
         QString name;
         QString path;

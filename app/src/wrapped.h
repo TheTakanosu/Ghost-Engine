@@ -37,7 +37,7 @@ public:
     QUrl pageFor(const ListeningStats &stats) const;
 
     static constexpr const char *kEvents =
-        "https://raw.githubusercontent.com/TheTakanosu/Ghost-Engine-MPV-Setup/main/events.json";
+        "https://raw.githubusercontent.com/TheTakanosu/Ghost-Engine/main/events.json";
 
 signals:
     void changed();

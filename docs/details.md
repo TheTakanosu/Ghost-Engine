@@ -45,7 +45,7 @@ from the project that publishes it, at install time:
 
 | | From | Checked |
 |---|---|---|
-| `GhostEngine.exe` and the Qt libraries beside it | Built by GitHub from this repository's source when a version is tagged ([the workflow](../.github/workflows/release.yml); each run's log is public), attached to the [release](https://github.com/TheTakanosu/Ghost-Engine-MPV-Setup/releases/latest) | ✅ SHA-256, against the one GitHub records for the file |
+| `GhostEngine.exe` and the Qt libraries beside it | Built by GitHub from this repository's source when a version is tagged ([the workflow](../.github/workflows/release.yml); each run's log is public), attached to the [release](https://github.com/TheTakanosu/Ghost-Engine/releases/latest) | ✅ SHA-256, against the one GitHub records for the file |
 | `mpv.exe` | [shinchiro's Windows builds](https://github.com/shinchiro/mpv-winbuild-cmake/releases) — the ones mpv.io points at | — |
 | `yt-dlp.exe` + `_internal` (`yt-dlp_win.zip`) | [yt-dlp releases](https://github.com/yt-dlp/yt-dlp/releases/latest) | ✅ SHA-256, against the sum yt-dlp publishes with the release |
 | `node.exe` *(optional, skipped if a node 22+ is already there)* | [nodejs.org](https://nodejs.org/dist/), the current LTS | ✅ SHA-256, against the sums node publishes |
