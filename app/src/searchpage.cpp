@@ -1255,7 +1255,7 @@ void SearchPage::fillHome(bool reset)
         m_homeSeeds = watchedVideos ? watchedVideos() : QStringList();
         for (const QString &id : m_homeSeeds)
             m_homeSeen.insert(id);   // watched already: not offered again
-        m_homeSeeds = m_homeSeeds.mid(0, 12);
+        m_homeSeeds = m_homeSeeds.mid(0, 18);
         m_homeByChannel.clear();
         m_homeTurn = 0;
         // What was searched on the YouTube side lately, beside what was
@@ -1391,7 +1391,11 @@ void SearchPage::homeMore()
                 homeMore();
         });
     };
-    const int turn = m_homeTurn++ % 4;
+    // Five turns: three beside watched videos, one a followed channel's,
+    // one a recent search's. With four, searches took a quarter of the page
+    // and the page read as made from searches (Batin, 2026-12-18: "only the
+    // search history counts"); what was watched leads now.
+    const int turn = m_homeTurn++ % 5;
     if (turn == 1 && !m_homeFollow.isEmpty()) {
         const QString channel = m_homeFollow.takeFirst();
         m_homeLoading = true;

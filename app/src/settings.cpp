@@ -1776,7 +1776,8 @@ void SettingsPage::load()
     m_searchMiddle->setChecked(QSettings().value("search/middle", false).toBool());
     m_usage->setCurrentIndex(qMax(0, m_usage->findData(QSettings().value("look/usage", "both").toString())));
     m_island->setChecked(QSettings().value("look/island", true).toBool());
-    m_miniOnLeave->setChecked(QSettings().value("video/miniOnLeave", false).toBool());
+    // On unless turned off (Batin, 2026-12-18: back on Home, the video goes on in the corner).
+    m_miniOnLeave->setChecked(QSettings().value("video/miniOnLeave", true).toBool());
     m_instantPlay->setChecked(QSettings().value("video/instantPlay", false).toBool());
     m_singleClick->setChecked(QSettings().value("youtube/singleClick", true).toBool());
     m_rememberTabs->setChecked(QSettings().value("youtube/rememberTabs", true).toBool());

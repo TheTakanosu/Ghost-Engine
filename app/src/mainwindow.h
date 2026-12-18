@@ -575,6 +575,8 @@ private:
     bool m_listenCounted = false;
     Lyrics m_lyrics;                 // the playing song's, once found
     bool m_panelOpen = true;
+    bool m_eqInChain = false;
+    int m_miniCorner = 3;   // the page corner the corner player keeps (0 TL, 1 TR, 2 BL, 3 BR), -1 where dropped        // @ghosteq is in mpv's audio filters now
     QString m_upNextId;              // the Up next card's video, for its picture
     QString m_panelFacts;            // the video whose credits the panel shows
     QString m_panelChannel;          // and its channel, the artist's

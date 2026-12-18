@@ -875,9 +875,35 @@ MainWindow::MainWindow()
         showVideoPage();
     };
     m_videoPage->onMiniMoved = [this](const QPoint &at) {
-        m_miniAt = at;
-        QSettings().setValue("video/miniAt", at);
+        // Let go near a corner of the page, it takes that corner, as
+        // Discord's does (Batin, 2026-12-18), and keeps it as the window
+        // moves or changes size; anywhere else, it stays where it was put.
+        QWidget *mini = m_videoPage->miniWindow();
+        const QRect pages(m_pages->mapToGlobal(QPoint()), m_pages->size());
+        const QSize size = mini->size();
+        const int gap = 16, reach = qRound(90 * theme::zoom());
+        const QPoint corners[4] = {QPoint(pages.left() + gap, pages.top() + gap),
+                                   QPoint(pages.right() - size.width() - gap, pages.top() + gap),
+                                   QPoint(pages.left() + gap, pages.bottom() - size.height() - gap),
+                                   QPoint(pages.right() - size.width() - gap, pages.bottom() - size.height() - gap)};
+        int corner = -1;
+        for (int i = 0; i < 4; ++i)
+            if ((at - corners[i]).manhattanLength() < reach * 2 && qAbs(at.x() - corners[i].x()) < reach &&
+                qAbs(at.y() - corners[i].y()) < reach)
+                corner = i;
+        m_miniCorner = corner;
+        QSettings().setValue("video/miniCorner", corner);
+        QPoint where = at;
+        if (corner >= 0) {
+            where = corners[corner];
+            mini->move(where);
+            if (m_videoPage->surface())
+                m_videoPage->surface()->place(mini, QRect(QPoint(0, 0), mini->size()));
+        }
+        m_miniAt = where;
+        QSettings().setValue("video/miniAt", where);
     };
+    m_miniCorner = QSettings().value("video/miniCorner", 3).toInt();
     m_videoPage->onMiniResized = [this](const QSize &size) {
         // mpv's window follows the mini player's edges as they are dragged.
         if (m_videoPage->surface() && m_videoPage->miniWindow()->isVisible()) {
@@ -1849,10 +1875,9 @@ MainWindow::MainWindow()
     connect(m_pages, &QStackedWidget::currentChanged, this, &MainWindow::updatePanelVisibility);
     connect(&m_mpv, &MpvClient::connectionChanged, this, [this] { m_panelSoon.start(); });
     connect(&m_mpv, &MpvClient::connectionChanged, this, [this](bool on) {
-        if (on) {
-            applyNormalize();
-            applyEqualizer(-1);
-        }
+        m_eqInChain = false;   // a new mpv has none
+        if (on)
+            applyNormalize();   // and the equalizer after it
     });
 
     QSettings settings;
@@ -8765,7 +8790,7 @@ void MainWindow::placeSurface()
     // the sound goes on, unless the corner player was asked for (its button
     // on the page, or Settings > Player).
     if (video && !onPage && !inPanel && !previewing && m_surfaceOnPage && !m_miniAsked &&
-        !QSettings().value("video/miniOnLeave", false).toBool())
+        !QSettings().value("video/miniOnLeave", true).toBool())
         m_pictureAway = true;
     // Listening only: no picture to show, on the page or in the corner.
     // A tab's cover too: its picture is the cover until Play.
@@ -8821,6 +8846,10 @@ void MainWindow::placeSurface()
         const QSize size(w, int(w / aspect));
         const QRect pages(m_pages->mapToGlobal(QPoint()), m_pages->size());
         QPoint at = m_miniAt.value_or(QPoint(pages.right() - size.width() - 16, pages.bottom() - size.height() - 16));
+        // In a corner: that corner of the page as it is now.
+        if (m_miniCorner >= 0 && m_miniCorner < 4)
+            at = QPoint(m_miniCorner % 2 ? pages.right() - size.width() - 16 : pages.left() + 16,
+                        m_miniCorner >= 2 ? pages.bottom() - size.height() - 16 : pages.top() + 16);
         if (const QScreen *screen = QGuiApplication::screenAt(at + QPoint(size.width() / 2, size.height() / 2)); !screen)
             at = QPoint(pages.right() - size.width() - 16, pages.bottom() - size.height() - 16);
         if (!miniWindow->isVisible())
@@ -11512,6 +11541,9 @@ void MainWindow::applyNormalize()
     m_mpv.command({"af", "remove", "@ghostnorm"});
     if (QSettings().value("playback/normalize", true).toBool())
         m_mpv.command({"af", "add", "@ghostnorm:lavfi=[dynaudnorm=f=500:g=31:p=0.9:m=4]"});
+    // The equalizer stays last, after it (see applyEqualizer).
+    m_eqInChain = false;
+    applyEqualizer(-1);
 }
 
 void MainWindow::playLog(const QString &line)
@@ -12121,20 +12153,28 @@ void MainWindow::applyEqualizer(int band)
     const QVector<int> gains = equalizer::gains();
     if (!equalizer::enabled()) {
         m_mpv.command({"af", "remove", "@ghosteq"});
+        m_eqInChain = false;
         return;
     }
-    if (band >= 0 && band < equalizer::kBands) {
-        m_mpv.command({"af-command", "ghosteq", "g", QString::number(gains[band]), QStringLiteral("equalizer@b%1").arg(band)});
-        int most = 0;
-        for (int g : gains)
-            most = qMax(most, g);
+    int most = 0;
+    for (int g : gains)
+        most = qMax(most, g);
+    if (m_eqInChain) {
+        // Already there: the bands change in place, a preset's ten at once,
+        // with nothing rebuilt.
+        for (int b = 0; b < equalizer::kBands; ++b)
+            if (band < 0 || b == band)
+                m_mpv.command({"af-command", "ghosteq", "g", QString::number(gains.value(b)), QStringLiteral("equalizer@b%1").arg(b)});
         m_mpv.command({"af-command", "ghosteq", "volume", QStringLiteral("%1dB").arg(-most), "volume@pre"});
         return;
     }
-    // First in the chain, so Normalize (added at its end) evens out what
-    // the equalizer made.
+    // Last in the chain, after Normalize: Normalize's dynaudnorm looks some
+    // seconds ahead, and with the equalizer before it a change was heard
+    // only about five seconds later (Batin, 2026-12-18). Its own pre-gain
+    // keeps boosts from clipping.
     m_mpv.command({"af", "remove", "@ghosteq"});
-    m_mpv.command({"af", "pre", QStringLiteral("@ghosteq:") + equalizer::filter(gains)});
+    m_mpv.command({"af", "add", QStringLiteral("@ghosteq:") + equalizer::filter(gains)});
+    m_eqInChain = true;
 }
 
 void MainWindow::importSpotify()
