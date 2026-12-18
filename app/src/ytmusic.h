@@ -63,6 +63,7 @@ struct ChannelPage {
 // token, empty at the end. A reply has no repliesToken of its own.
 struct Comment {
     QString author;        // "@handle"
+    QString channelId;     // the author's "UC..." channel, for their card
     QString avatar;
     QString text;
     QString published;     // "2 years ago (edited)"

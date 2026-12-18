@@ -1361,6 +1361,10 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     info->addWidget(m_card);
     m_comments = new CommentsView;
     m_comments->linkify = linkify;
+    m_comments->onAuthor = [this](const QString &id, const QString &name, const QPoint &global) {
+        if (onCommentAuthor)
+            onCommentAuthor(id, name, global);
+    };
     m_comments->onLink = [this](const QUrl &url) {
         if (url.scheme() == "seek") {
             if (onSeek)

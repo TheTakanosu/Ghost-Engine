@@ -1316,6 +1316,23 @@ MainWindow::MainWindow()
     connect(&m_panelSoon, &QTimer::timeout, this, &MainWindow::refreshPanel);
     m_videoPage->onSwitchToAudio = [this] { setSongVideo(false); };
     m_videoPage->onAbout = [this] { m_panel->onAbout(); };
+    // A commenter's card: their name, Follow and View channel.
+    m_videoPage->onCommentAuthor = [this](const QString &id, const QString &name, const QPoint &global) {
+        QMenu menu(this);
+        menu.addAction(name)->setEnabled(false);
+        menu.addSeparator();
+        menu.addAction(QStringLiteral("View channel"), this, [this, id, name] {
+            if (!m_youtubeLayout)
+                setYouTubeLayout(true, false);
+            showYouTube();
+            markYouTubeMenu(-1, -1, id);
+            m_searchPage->showChannel(id, name);
+        });
+        const bool following = follows(id);
+        menu.addAction(following ? QStringLiteral("Unfollow") : QStringLiteral("Follow"), this,
+                       [this, id, name, following] { setFollowing(id, name, !following); });
+        menu.exec(global);
+    };
     m_videoPage->onFollow = [this] {
         const QString name = m_mpv.property("metadata/by-key/uploader").toString();
         setFollowing(m_videoChannelId, name, !follows(m_videoChannelId));

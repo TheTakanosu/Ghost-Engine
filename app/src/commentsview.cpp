@@ -1,4 +1,5 @@
 #include "commentsview.h"
+#include <QMouseEvent>
 
 #include "theme.h"
 
@@ -45,6 +46,39 @@ QLabel *words(const QString &text, const QString &style)
     return l;
 }
 
+} // namespace
+
+namespace {
+// A left click (press and release on it) on a widget that has no click of
+// its own, such as a label.
+class ClickWatch : public QObject {
+public:
+    ClickWatch(QWidget *on, std::function<void(const QPoint &)> clicked) : QObject(on), m_clicked(std::move(clicked))
+    {
+        on->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::MouseButtonPress && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+            m_down = true;
+            return true;
+        }
+        if (event->type() == QEvent::MouseButtonRelease && m_down) {
+            m_down = false;
+            auto *mouse = static_cast<QMouseEvent *>(event);
+            if (static_cast<QWidget *>(watched)->rect().contains(mouse->position().toPoint()))
+                m_clicked(mouse->globalPosition().toPoint());
+            return true;
+        }
+        return false;
+    }
+
+private:
+    std::function<void(const QPoint &)> m_clicked;
+    bool m_down = false;
+};
 } // namespace
 
 CommentsView::CommentsView(QWidget *parent) : QWidget(parent), m_net(new QNetworkAccessManager(this))
@@ -149,6 +183,18 @@ QWidget *CommentsView::row(const ytmusic::Comment &c, bool reply)
                          " font-size: 9.5pt; font-weight: 600;")
         : QStringLiteral("color: @textBright; font-size: 9.5pt; font-weight: 600; background: transparent;"));
     name->setWordWrap(false);
+    // The picture and the name open the author's card (Follow, View
+    // channel), as on YouTube (Batin, 2026-12-11).
+    if (!c.channelId.isEmpty()) {
+        for (QLabel *w : {face, name}) {
+            w->setCursor(Qt::PointingHandCursor);
+            w->setToolTip(QStringLiteral("%1's channel").arg(c.author));
+            new ClickWatch(w, [this, id = c.channelId, author = c.author](const QPoint &global) {
+                if (onAuthor)
+                    onAuthor(id, author, global);
+            });
+        }
+    }
     top->addWidget(name);
     top->addWidget(words(c.published, QStringLiteral("color: @muted; font-size: 9pt; background: transparent;")));
     top->addStretch(1);

@@ -479,6 +479,7 @@ Comment commentFrom(const QJsonObject &entity)
     const QJsonObject toolbar = entity.value("toolbar").toObject();
     Comment c;
     c.author = author.value("displayName").toString();
+    c.channelId = author.value("channelId").toString();
     c.avatar = author.value("avatarThumbnailUrl").toString();
     c.creator = author.value("isCreator").toBool();
     c.text = p.value("content").toObject().value("content").toString();
