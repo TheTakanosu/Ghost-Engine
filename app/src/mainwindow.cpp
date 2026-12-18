@@ -1395,6 +1395,10 @@ MainWindow::MainWindow()
     });
     m_settings->onShowTour = [this] { startTour(); };
     m_settings->onCheckUpdates = [this] { checkForUpdates(true); };
+    m_settings->onCardSizeChanged = [this] {
+        m_searchPage->fitHomeGrid();
+        fitVideoGrid();
+    };
     m_settings->onReleaseNotes = [this] {
         WhatsNewDialog::showLatest(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); });
     };
@@ -8644,7 +8648,7 @@ void MainWindow::fitVideoGrid()
     // cards came to within 4 px of its edge (measured: 3 x 321 in 967 went
     // to two columns), and dragging an edge flicked between the two.
     const int width = m_songs->viewport()->width() - 8;
-    const int columns = qMax(1, width / int(360 * theme::zoom()));
+    const int columns = qMax(1, width / int(tiles::videoCardWidth() * theme::zoom()));
     m_cardDelegate->setCardWidth(width / columns);
     if (m_songs->gridSize() != m_cardDelegate->cardSize())
         m_songs->setGridSize(m_cardDelegate->cardSize());
@@ -9027,7 +9031,12 @@ void MainWindow::watchVideoMouse()
         ++m_videoMouseStill;
     }
     const bool onBar = controls->isVisible() && controls->geometry().contains(at);
-    const bool keep = onBar || QApplication::activePopupWidget() || (over && m_videoPage->paused());
+    // On the bar itself the mouse once kept it up for good: a friend of
+    // Batin's parks the pointer down there to get it off the picture, and the
+    // bar stayed over the video (2026-12-18). Resting there, it goes too,
+    // after a little longer than over the picture.
+    const bool restingOnBar = onBar && m_videoMouseStill >= 20 && !QApplication::mouseButtons();   // 4 seconds
+    const bool keep = (onBar && !restingOnBar) || QApplication::activePopupWidget() || (over && m_videoPage->paused());
     if (controls->isVisible() && !keep && (!over || m_videoMouseStill >= 12))   // 2.4 seconds
         controls->hide();
 }

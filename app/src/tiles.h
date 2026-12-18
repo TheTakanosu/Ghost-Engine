@@ -12,6 +12,12 @@ class QPainter;
 
 namespace tiles {
 
+// The narrowest a video card may be before a column is dropped, by the
+// Video card size setting (Batin, 2026-12-18: a friend found them small).
+// Unzoomed pixels: 280, 360 (the default) or 460.
+int videoCardWidth();
+
+
 // The Liked songs mark (Batin, 2026-11-07/12): a ring with a + in it, or,
 // liked, a disc in the accent with a tick. Drawn, not taken from the icon
 // font, whose + sat half a pixel off the ring's centre. `ring` should be

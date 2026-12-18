@@ -1489,7 +1489,7 @@ void SearchPage::fitHomeGrid()
     const int width = m_homeGrid->viewport()->width() - bar - 8;
     if (width <= 0)
         return;
-    const int columns = qMax(1, width / int(360 * theme::zoom()));
+    const int columns = qMax(1, width / int(tiles::videoCardWidth() * theme::zoom()));
     m_homeCards->setCardWidth(width / columns);
     // The chips at their own width, as many as fit, in order: squeezed, their
     // names were cut ("Coffee C", "es Batu" at 160%, 2026-11-10).

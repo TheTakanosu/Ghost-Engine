@@ -89,6 +89,7 @@ public:
     std::function<void()> onShowShortcuts;
     std::function<void()> onShowTour;   // the first-run tour, again
     std::function<void()> onCheckUpdates;   // the Updates window, checked now
+    std::function<void()> onCardSizeChanged;   // the video cards' size
     std::function<void()> onReleaseNotes;   // this version's notes again
     std::function<void()> onQuit;   // the whole app, as the tray's Quit (a restore opens it again)
     // Subtitles on or off in videos, and the languages in the order wanted.
@@ -137,6 +138,7 @@ private:
     class ToggleSwitch *m_miniOnLeave;
     class ToggleSwitch *m_instantPlay;
     class ToggleSwitch *m_singleClick;
+    class QComboBox *m_cardSize = nullptr;
     class ToggleSwitch *m_rememberTabs;
     class ToggleSwitch *m_collapsedTabs;
 public:

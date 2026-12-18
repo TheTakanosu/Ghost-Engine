@@ -1304,6 +1304,21 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     addRow(look, "Playlist covers", "The shape of playlist covers in the library, on Home and on a playlist's page.", m_covers);
     m_volumeNumber = new ToggleSwitch;
     addRow(look, "Show the volume as a number", "A percentage next to the volume bar.", m_volumeNumber);
+    m_cardSize = new QComboBox;
+    m_cardSize->addItem("Small", 0);
+    m_cardSize->addItem("Medium", 1);
+    m_cardSize->addItem("Large", 2);
+    m_cardSize->setMinimumWidth(190);
+    addRow(look, "Video card size",
+           "How big the video cards and their pictures are on YouTube's Home, a channel's page and video lists. "
+           "Bigger cards, fewer in a row.", m_cardSize);
+    connect(m_cardSize, &QComboBox::currentIndexChanged, this, [this] {
+        if (m_loading)
+            return;
+        QSettings().setValue("youtube/cardSize", m_cardSize->currentData().toInt());
+        if (onCardSizeChanged)
+            onCardSizeChanged();
+    });
 
     QVBoxLayout *speed;
     auto *speedCard = card("Performance", speed);
@@ -1747,6 +1762,7 @@ void SettingsPage::load()
     m_embedVideo->setChecked(settings.value("player/embedVideo", true).toBool());
     m_theme->setCurrentIndex(qMax(0, m_theme->findData(int(theme::kind()))));
     m_covers->setCurrentIndex(settings.value("look/circleCovers").toBool() ? 1 : 0);
+    m_cardSize->setCurrentIndex(qBound(0, settings.value("youtube/cardSize", 1).toInt(), 2));
     m_volumeNumber->setChecked(settings.value("look/volumeNumber", false).toBool());
     m_presenceSongs->setChecked(settings.value("presence/songs", true).toBool());
     m_history->setChecked(settings.value("history/keep", true).toBool());

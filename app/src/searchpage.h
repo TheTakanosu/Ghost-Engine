@@ -30,6 +30,7 @@ namespace tiles { class VideoCardDelegate; }
 class SearchPage : public QWidget {
     Q_OBJECT
 public:
+    void fitHomeGrid();   // also when the Video card size setting changes
     struct LibraryMatch {
         QString name;
         QString path;
@@ -146,7 +147,6 @@ private:
     void setStatus(const QString &text);
     void updateEmpty();
     void moreYouTube();
-    void fitHomeGrid();
     void fillHome(bool reset);
     void homeMore();
     void homeChip(const QString &channel);

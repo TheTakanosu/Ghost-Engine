@@ -1,4 +1,5 @@
 #include "tiles.h"
+#include <QSettings>
 
 #include <QRegularExpression>
 #include <cmath>
@@ -15,6 +16,13 @@
 #include <QMouseEvent>
 
 namespace tiles {
+
+int videoCardWidth()
+{
+    const int size = QSettings().value("youtube/cardSize", 1).toInt();
+    return size <= 0 ? 280 : size >= 2 ? 460 : 360;
+}
+
 
 namespace {
 
