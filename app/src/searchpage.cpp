@@ -1,4 +1,5 @@
 #include "searchpage.h"
+#include <QApplication>
 
 #include <QSet>
 
@@ -1695,6 +1696,28 @@ bool SearchPage::eventFilter(QObject *watched, QEvent *event)
             if (circle.adjusted(-4, -4, 4, 4).contains(at) && !it.channelId.isEmpty()) {
                 showChannel(it.channelId, it.artist);
                 return true;
+            }
+        }
+    }
+    // One click opens a video on the YouTube side, as YouTube does (Batin,
+    // 2026-12-18; a setting, on by default, never on the music side, where a
+    // click picks a row). The double-click is then eaten, or it played twice.
+    if ((m_homeGrid && watched == m_homeGrid->viewport()) || (m_youtubeList && watched == m_youtubeList->viewport())) {
+        auto *list = static_cast<QListWidget *>(watched->parent());
+        const bool single = QSettings().value("youtube/singleClick", true).toBool();
+        if (single && event->type() == QEvent::MouseButtonDblClick)
+            return true;
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        if (event->type() == QEvent::MouseButtonPress && mouse->button() == Qt::LeftButton)
+            m_clickFrom = mouse->position().toPoint();
+        if (single && event->type() == QEvent::MouseButtonRelease && mouse->button() == Qt::LeftButton &&
+            !(mouse->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier)) &&
+            (mouse->position().toPoint() - m_clickFrom).manhattanLength() < QApplication::startDragDistance()) {
+            if (QListWidgetItem *item = list->itemAt(mouse->position().toPoint())) {
+                if (!item->data(tiles::kHiddenRole).toBool()) {
+                    emit list->itemDoubleClicked(item);
+                    return true;
+                }
             }
         }
     }

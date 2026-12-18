@@ -1010,6 +1010,16 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         if (!m_loading)
             QSettings().setValue("video/miniOnLeave", on);
     });
+    // One click on a video's card plays it, as on YouTube (Batin, 2026-12-18).
+    m_singleClick = new ToggleSwitch;
+    addRow(window, "Open videos with one click",
+           "On the YouTube side: one click on a video's card or row plays it, as on YouTube. "
+           "Off: a double-click, as on the music side. Tabs have their own setting below.",
+           m_singleClick);
+    connect(m_singleClick, &QAbstractButton::toggled, this, [this](bool on) {
+        if (!m_loading)
+            QSettings().setValue("youtube/singleClick", on);
+    });
     // Tabs (Batin, 2026-11-20).
     m_instantPlay = new ToggleSwitch;
     addRow(window, "Instant Play for tabs",
@@ -1528,6 +1538,26 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
                "Ctrl + / opens them from anywhere.", open);
         box->addWidget(keysCard);
     }
+    {
+        // Found by "update" in the search (Batin, 2026-12-11), and where the
+        // top bar's update button is said to be once it is hidden.
+        QVBoxLayout *rows;
+        auto *updatesCard = card("Updates", rows);
+        auto *check = new QPushButton("Check for updates");
+        check->setObjectName("primary");
+        check->setCursor(Qt::PointingHandCursor);
+        connect(check, &QPushButton::clicked, this, [this] { if (onCheckUpdates) onCheckUpdates(); });
+        auto *notes = new QPushButton("Release notes");
+        notes->setObjectName("primary");
+        notes->setCursor(Qt::PointingHandCursor);
+        connect(notes, &QPushButton::clicked, this, [this] { if (onReleaseNotes) onReleaseNotes(); });
+        addRow(rows, "Check for updates",
+               "Ghost Engine, mpv, yt-dlp and Node: what is installed and what is newer. The app also checks by itself "
+               "once a day and shows a button in the top bar; a right click on it hides it until a newer version comes.",
+               check);
+        addRow(rows, "What's new", "The notes of this version, as shown after an update.", notes);
+        box->addWidget(updatesCard);
+    }
     box->addWidget(speedCard);
     box->addWidget(discordCard);
     box->addWidget(privacyCard);
@@ -1732,6 +1762,7 @@ void SettingsPage::load()
     m_island->setChecked(QSettings().value("look/island", true).toBool());
     m_miniOnLeave->setChecked(QSettings().value("video/miniOnLeave", false).toBool());
     m_instantPlay->setChecked(QSettings().value("video/instantPlay", false).toBool());
+    m_singleClick->setChecked(QSettings().value("youtube/singleClick", true).toBool());
     m_rememberTabs->setChecked(QSettings().value("youtube/rememberTabs", true).toBool());
     m_collapsedTabs->setChecked(QSettings().value("youtube/collapsedTabs", false).toBool());
     m_layoutSwitch->setCurrentIndex(qMax(0, m_layoutSwitch->findData(QSettings().value("look/layoutSwitch", "ghost").toString())));

@@ -285,4 +285,5 @@ private:
     class ChannelHeader *m_channelHeader = nullptr;
     QString m_viewKey;
     std::function<void()> m_viewGo;
+    QPoint m_clickFrom;   // where a press on a video grid began (one click plays)
 };

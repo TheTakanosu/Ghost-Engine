@@ -1394,6 +1394,10 @@ MainWindow::MainWindow()
         }
     });
     m_settings->onShowTour = [this] { startTour(); };
+    m_settings->onCheckUpdates = [this] { checkForUpdates(true); };
+    m_settings->onReleaseNotes = [this] {
+        WhatsNewDialog::showLatest(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); });
+    };
     // Opened on the songs' side, the YouTube side is made ready while the
     // app is idle: its menu filled, its home feed loaded, its widgets styled.
     // The first switch built all of that during the intro and stuttered;
