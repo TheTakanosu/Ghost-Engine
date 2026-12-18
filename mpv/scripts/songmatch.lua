@@ -158,6 +158,13 @@ local function score(entry, index, query, track, artist, songs, video)
 
     if artist and same_artist(table.concat({entry.title or "", title_artist(entry.title), channel}, "|"), artist) then
         points = points + 40
+    elseif artist and not songs then
+        -- An upload whose title and channel never name the artist is some
+        -- other song with the same words in it: "Taner & Ayda - Ask Sarkisi
+        -- (Sozleri) | simdi kaybettigim asklar" played for yildiz's "simdi
+        -- kaybettigim asklar ?", gone from YouTube (Batin, 2026-12-18).
+        -- YouTube Music's songs are checked against their credits instead.
+        return nil
     end
     channel = norm(channel)
     if video then
@@ -449,19 +456,44 @@ mp.add_hook("on_load", 8, function(hook)
     -- its id for the thumbnail and the YouTube button).
     mp.set_property_native("user-data/ghost/source", "")
 
-    local query = search_query(mp.get_property("stream-open-filename"))
-    if not query then return end
+    local opening = mp.get_property("stream-open-filename")
+    local query = search_query(opening)
+    -- A song whose own video is gone (ghost.lua, after its tries): looked
+    -- for by its name, "<artist> - <track>", as an imported song is. Never
+    -- played as is: that link is dead, and mpv would go on to the next song.
+    local healing = false
+    local pos = mp.get_property_number("playlist-playing-pos", -1)
+    if not query then
+        local heal = mp.get_property_native("user-data/ghost/heal-path")
+        if type(heal) ~= "string" or heal == "" or heal ~= mp.get_property("path", "") then return end
+        mp.set_property_native("user-data/ghost/heal-path", "")
+        local named = pos >= 0 and entry_title(pos) or ""
+        local artists, track = named:match("^%s*(.-)%s+%-%s+(.-)%s*$")
+        if not artists or artists == "" or not track or track == "" then return end
+        query = track .. " " .. artists
+        healing = true
+    end
 
     -- playlist-playing-pos is the entry being opened. playlist-pos can already
     -- point elsewhere: ghost.lua's retry asks for an index while the next entry
     -- is loading, and that entry's title then met another entry's query.
-    local pos = mp.get_property_number("playlist-playing-pos", -1)
     local title = pos >= 0 and entry_title(pos) or nil
     local answered = false
 
     local function use(id)
         if answered then return end
         answered = true
+        if healing and (id == nil or id == SKIP) then
+            -- Not found by its artist either: said, and on to the next.
+            mp.msg.warn("no longer on YouTube, skipping: " .. (title or query))
+            mp.osd_message("No longer on YouTube, skipped: " .. (title or query), 5)
+            mp.set_property_native("user-data/ghost/gone", title or query)
+            hook:cont()
+            if pos >= 0 and pos + 1 < mp.get_property_number("playlist-count", 0) then
+                mp.commandv("playlist-play-index", tostring(pos + 1))
+            end
+            return
+        end
         -- Moving on to the next entry ends this one without an error, so
         -- ghost.lua does not replay it and cookies.lua does not count it
         -- against the cookies. The last entry has nowhere to go and plays as is.

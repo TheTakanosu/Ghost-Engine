@@ -167,17 +167,38 @@ mp.register_event("end-file", stop_loading)
 local MAX_RETRIES = 2
 local retries = {}
 
+-- A song whose own video is gone from YouTube ("Video unavailable") failed
+-- every try, and mpv went on to the next song as if it were this one (Batin,
+-- 2026-12-18: "a song that no longer exists opens another song"). Once the
+-- tries are used up, a song of a song list is looked for once more by its
+-- name, as an imported song is: songmatch.lua plays the same song from
+-- another upload if one is by the same artist, and skips it, saying so,
+-- if none is.
+local healed = {}
+
 mp.register_event("end-file", function(event)
     if event.reason ~= "error" or not event.playlist_entry_id then return end
     local id = event.playlist_entry_id
     local tried = retries[id] or 0
-    if tried >= MAX_RETRIES then return end
 
     for index, entry in ipairs(mp.get_property_native("playlist", {})) do
         if entry.id == id then
-            retries[id] = tried + 1
-            mp.msg.warn(string.format("Could not open this song, trying again (%d/%d)", tried + 1, MAX_RETRIES))
-            mp.commandv("playlist-play-index", tostring(index - 1))
+            if tried < MAX_RETRIES then
+                retries[id] = tried + 1
+                mp.msg.warn(string.format("Could not open this song, trying again (%d/%d)", tried + 1, MAX_RETRIES))
+                mp.commandv("playlist-play-index", tostring(index - 1))
+                return
+            end
+            local file = entry.filename or ""
+            local title = entry.title or ""
+            if not healed[id] and mp.get_property_native("user-data/ghost/audio") == true
+                    and file:find("youtu", 1, true) and not file:find("ytsearch", 1, true)
+                    and title:find(" - ", 1, true) then
+                healed[id] = true
+                mp.msg.warn("this song's video is gone, looking for it by its name: " .. title)
+                mp.set_property_native("user-data/ghost/heal-path", file)
+                mp.commandv("playlist-play-index", tostring(index - 1))
+            end
             return
         end
     end

@@ -1631,6 +1631,14 @@ MainWindow::MainWindow()
     connect(&m_mpv, &MpvClient::propertyChanged, this, [this](const QString &name) {
         if (name == "path" || name == "user-data/ghost/source" || name == "user-data/ghost/audio") {
             sponsorCheck();
+        } else if (name == "user-data/ghost/gone") {
+            // songmatch.lua: a song's video is gone and no other upload of it
+            // by its artist was found; it was skipped (2026-12-18).
+            const QString gone = m_mpv.property("user-data/ghost/gone").toString().trimmed();
+            if (!gone.isEmpty()) {
+                toast(QStringLiteral("No longer on YouTube, skipped: %1").arg(gone), 6000);
+                m_mpv.setProperty("user-data/ghost/gone", QString());
+            }
         } else if (name == "user-data/ghost/skipped") {
             const QJsonObject s = QJsonDocument::fromJson(m_mpv.property("user-data/ghost/skipped").toString().toUtf8()).object();
             if (s.isEmpty())
