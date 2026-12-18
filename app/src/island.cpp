@@ -11,6 +11,8 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QSignalBlocker>
+#include <QSlider>
 #include <QTimer>
 #include <QVariantAnimation>
 
@@ -23,8 +25,8 @@ int z(int v) { return qRound(v * theme::chromeZoom()); }
 constexpr int kMargin = 12;       // room round the body for its shadow
 #define kTop z(9)                 // the pill sits in the top bar
 #define kPillHeight z(32)
-#define kCardWidth z(460)
-#define kCardHeight z(150)
+#define kCardWidth z(520)
+#define kCardHeight z(176)
 #define kThumbW z(192)
 #define kThumbH z(108)
 
@@ -123,6 +125,21 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
         else
             m_mpv->command({"cycle", "pause"});
     });
+    // Previous, next and the volume on the card too (Batin, 2026-12-18): the
+    // island is both sides', so a song can be steered from the YouTube side.
+    m_previous = new icons::IconButton(icons::Icon::Previous, 24, "Previous", this);
+    m_previous->hide();
+    connect(m_previous, &QAbstractButton::clicked, this, [this] { m_mpv->command({"playlist-prev"}); });
+    m_next = new icons::IconButton(icons::Icon::Next, 24, "Next", this);
+    m_next->hide();
+    connect(m_next, &QAbstractButton::clicked, this, [this] { m_mpv->command({"playlist-next"}); });
+    m_volume = new QSlider(Qt::Horizontal, this);
+    m_volume->setRange(0, 100);
+    m_volume->setFocusPolicy(Qt::NoFocus);
+    m_volume->setCursor(Qt::PointingHandCursor);
+    m_volume->setToolTip("Volume");
+    m_volume->hide();
+    connect(m_volume, &QSlider::valueChanged, this, [this](int v) { m_mpv->setProperty("volume", v); });
     m_openButton = textButton("Open", "Go to the video's page");
     connect(m_openButton, &QPushButton::clicked, this, [this] {
         closeNow();
@@ -158,15 +175,32 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
         }
     };
     fitFont();
-    theme::whenChanged(this, [this, fitFont] {
+    const auto styleVolume = [this] {
+        m_volume->setStyleSheet(QStringLiteral(
+            "QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: %1; }"
+            "QSlider::sub-page:horizontal { height: 4px; border-radius: 2px; background: %2; }"
+            "QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; background: %3; }")
+            .arg(theme::c().line.name(), theme::accent().name(), theme::c().textBright.name()));
+    };
+    styleVolume();
+    theme::whenChanged(this, [this, fitFont, styleVolume] {
+        styleVolume();
+        m_previous->setColors(theme::c().textBright, theme::accent());
+        m_next->setColors(theme::c().textBright, theme::accent());
         m_play->setColors(theme::c().textBright, theme::accent());
         fitFont();
         place();
         update();
     });
     m_play->setColors(theme::c().textBright, theme::accent());
+    m_previous->setColors(theme::c().textBright, theme::accent());
+    m_next->setColors(theme::c().textBright, theme::accent());
 
     connect(m_mpv, &MpvClient::propertyChanged, this, [this](const QString &name) {
+        if (name == "volume" && !m_volume->isSliderDown()) {
+            const QSignalBlocker quiet(m_volume);
+            m_volume->setValue(qRound(m_mpv->property("volume").toDouble()));
+        }
         if (name == "media-title" || name == "metadata/by-key/uploader" || name == "user-data/ghost/source" ||
             name == "path" || name == "user-data/ghost/audio")
             refresh();
@@ -241,11 +275,21 @@ void NowIsland::place()
     const QRectF b = body();
     const int y = int(b.bottom()) - z(40);
     const int x = int(b.left()) + 12 + kThumbW + z(14);
-    m_play->move(x, y + 2);
-    m_openButton->move(x + z(40), y + 4);
-    m_miniButton->move(x + z(40) + m_openButton->width() + 8, y + 4);
+    // previous, play, next, then Open and the corner player; the volume above.
+    m_previous->move(x - 2, y + 5);
+    m_play->move(x + z(26), y + 2);
+    m_next->move(x + z(58), y + 5);
+    const int textAt = x + z(90);
+    m_openButton->move(textAt, y + 4);
+    m_miniButton->move(textAt + m_openButton->width() + 8, y + 4);
+    m_volume->setGeometry(x, y - z(26), int(b.right()) - 16 - x, z(20));
+    {
+        const QSignalBlocker quiet(m_volume);
+        m_volume->setValue(qRound(m_mpv->property("volume").toDouble()));
+    }
     for (QWidget *button : {static_cast<QWidget *>(m_play), static_cast<QWidget *>(m_openButton),
-                            static_cast<QWidget *>(m_miniButton)})
+                            static_cast<QWidget *>(m_miniButton), static_cast<QWidget *>(m_previous),
+                            static_cast<QWidget *>(m_next), static_cast<QWidget *>(m_volume)})
         button->setVisible(shown && !(m_audio && button == m_miniButton));
     m_closeButton->move(int(b.right()) - m_closeButton->width() - 8, int(b.top()) + 8);
     m_closeButton->setVisible(shown);

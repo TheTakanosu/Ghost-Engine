@@ -57,6 +57,9 @@ private:
     QString m_title, m_channel, m_videoId;
     bool m_audio = false;   // a song, not a video
     icons::IconButton *m_play;
+    icons::IconButton *m_previous = nullptr;
+    icons::IconButton *m_next = nullptr;
+    class QSlider *m_volume = nullptr;
     QPushButton *m_openButton;
     QPushButton *m_miniButton;
     QPushButton *m_closeButton = nullptr;
