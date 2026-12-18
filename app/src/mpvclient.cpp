@@ -27,6 +27,7 @@ MpvClient::MpvClient(QObject *parent) : QObject(parent)
     connect(&m_socket, &QLocalSocket::readyRead, this, &MpvClient::readLines);
     connect(&m_socket, &QLocalSocket::disconnected, this, [this] {
         m_props.clear();
+        m_asked.clear();
         emit connectionChanged(false);
         m_retry.start();
     });
@@ -69,6 +70,11 @@ void MpvClient::readLines()
         const QByteArray line = m_buffer.left(newline);
         m_buffer.remove(0, newline + 1);
         const QJsonObject msg = QJsonDocument::fromJson(line).object();
+        if (msg.contains("request_id")) {
+            if (auto done = m_asked.take(msg.value("request_id").toInt()))
+                done(msg.value("error").toString() == QLatin1String("success") ? msg.value("data").toVariant() : QVariant());
+            continue;
+        }
         const QString event = msg.value("event").toString();
         if (event == "end-file" && msg.value("reason").toString() == "error") {
             emit fileFailed(msg.value("playlist_entry_id").toInt(-1));
@@ -97,6 +103,15 @@ void MpvClient::send(const QVariantMap &message)
 void MpvClient::command(const QVariantList &args)
 {
     send({{"command", args}});
+}
+
+void MpvClient::get(const QString &name, std::function<void(const QVariant &)> done)
+{
+    if (!connected())
+        return;
+    const int id = m_nextRequest++;
+    m_asked.insert(id, std::move(done));
+    send({{"command", QVariantList{"get_property", name}}, {"request_id", id}});
 }
 
 void MpvClient::setProperty(const QString &name, const QVariant &value)

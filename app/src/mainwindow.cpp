@@ -1245,10 +1245,20 @@ MainWindow::MainWindow()
         goToArtist(artist.isEmpty() ? m_mpv.property("metadata/by-key/uploader").toString() : artist, id);
     };
     m_panel->onAbout = [this] {
+        if (m_nowPlaying->detached()) {   // the song waiting in the bar, not the video
+            QSettings settings;
+            const QString id = settings.value("resume/id").toString();
+            if (!id.isEmpty())
+                showSongInfo(QStringLiteral("https://www.youtube.com/watch?v=") + id, settings.value("resume/title").toString(),
+                             settings.value("resume/artist").toString());
+            return;
+        }
         const QString source = m_mpv.property("user-data/ghost/source").toString();
         const auto [artist, track] = playingSong();
+        const bool video = !m_mpv.property("user-data/ghost/audio").toBool();
         showSongInfo(source.isEmpty() ? m_mpv.property("path").toString() : source,
-                     track.isEmpty() ? m_mpv.property("media-title").toString() : track, artist);
+                     track.isEmpty() || video ? m_mpv.property("media-title").toString() : track,
+                     video ? m_mpv.property("metadata/by-key/uploader").toString() : artist, true, video);
     };
     m_panel->onPlayNext = [this] { m_mpv.command({"playlist-next"}); };
     m_panel->onFollow = [this] {
@@ -1270,6 +1280,7 @@ MainWindow::MainWindow()
     m_panelSoon.setInterval(150);
     connect(&m_panelSoon, &QTimer::timeout, this, &MainWindow::refreshPanel);
     m_videoPage->onSwitchToAudio = [this] { setSongVideo(false); };
+    m_videoPage->onAbout = [this] { m_panel->onAbout(); };
     m_videoPage->onFollow = [this] {
         const QString name = m_mpv.property("metadata/by-key/uploader").toString();
         setFollowing(m_videoChannelId, name, !follows(m_videoChannelId));
@@ -9337,12 +9348,81 @@ void MainWindow::describeVideo(const QString &id)
                  QStringLiteral("https://www.youtube.com/watch?v=") + id});
 }
 
-void MainWindow::showSongInfo(const QString &target, const QString &title, const QString &artist)
+void MainWindow::fillCurious(SongInfoDialog *dialog)
+{
+    // Each value asked of mpv; the rows are shown once all have answered.
+    static const QList<QPair<QString, QString>> asked = {
+        {"video-params/w", ""}, {"video-params/h", ""}, {"container-fps", ""}, {"estimated-vf-fps", ""},
+        {"video-codec", ""}, {"hwdec-current", ""}, {"video-bitrate", ""}, {"audio-codec-name", ""},
+        {"audio-params/samplerate", ""}, {"audio-params/channel-count", ""}, {"audio-bitrate", ""},
+        {"demuxer-cache-duration", ""}, {"frame-drop-count", ""}, {"decoder-frame-drop-count", ""},
+        {"file-format", ""}, {"current-ao", ""}, {"ytdl-format", ""}};
+    QPointer<SongInfoDialog> alive(dialog);
+    auto values = std::make_shared<QVariantMap>();
+    auto left = std::make_shared<int>(asked.size());
+    for (const auto &[name, unused] : asked) {
+        m_mpv.get(name, [this, alive, values, left, name = name](const QVariant &v) {
+            values->insert(name, v);
+            if (--*left > 0 || !alive)
+                return;
+            const QVariantMap &m = *values;
+            const auto kbps = [](const QVariant &bits) {
+                return bits.isNull() ? QString() : QStringLiteral("%1 kbps").arg(qRound(bits.toDouble() / 1000));
+            };
+            QList<QPair<QString, QString>> rows;
+            const auto add = [&rows](const QString &n, const QString &v) {
+                if (!v.trimmed().isEmpty())
+                    rows.append({n, v});
+            };
+            if (m.value("video-params/w").toInt() > 0) {
+                const double fps = m.value("estimated-vf-fps").toDouble() > 0 ? m.value("estimated-vf-fps").toDouble()
+                                                                             : m.value("container-fps").toDouble();
+                add("Picture", QStringLiteral("%1 x %2%3").arg(m.value("video-params/w").toInt()).arg(m.value("video-params/h").toInt())
+                                   .arg(fps > 0 ? QStringLiteral(" at %1 fps").arg(fps, 0, 'f', fps < 30 && qRound(fps) != fps ? 2 : 0) : QString()));
+                add("Video codec", m.value("video-codec").toString());
+                add("Video bitrate", kbps(m.value("video-bitrate")));
+                const QString hw = m.value("hwdec-current").toString();
+                add("Decoding", hw.isEmpty() || hw == QLatin1String("no") ? QStringLiteral("Processor (software)")
+                                                                          : QStringLiteral("Graphics card (%1)").arg(hw));
+                add("Frames dropped", QStringLiteral("%1 shown late, %2 by the decoder")
+                                          .arg(m.value("frame-drop-count").toInt()).arg(m.value("decoder-frame-drop-count").toInt()));
+            }
+            QString sound = m.value("audio-codec-name").toString();
+            if (m.value("audio-params/samplerate").toInt() > 0)
+                sound += QStringLiteral(", %1 kHz").arg(m.value("audio-params/samplerate").toDouble() / 1000.0, 0, 'g', 3);
+            if (m.value("audio-params/channel-count").toInt() > 0)
+                sound += m.value("audio-params/channel-count").toInt() == 2 ? QStringLiteral(", stereo")
+                         : m.value("audio-params/channel-count").toInt() == 1 ? QStringLiteral(", mono")
+                         : QStringLiteral(", %1 channels").arg(m.value("audio-params/channel-count").toInt());
+            add("Sound", sound);
+            add("Sound bitrate", kbps(m.value("audio-bitrate")));
+            if (!m.value("demuxer-cache-duration").isNull())
+                add("Loaded ahead", QStringLiteral("%1 s").arg(m.value("demuxer-cache-duration").toDouble(), 0, 'f', 1));
+            add("Container", m.value("file-format").toString());
+            add("Format asked", m.value("ytdl-format").toString());
+            add("Sound output", m.value("current-ao").toString());
+            alive->setCurious(rows);
+        });
+    }
+}
+
+void MainWindow::showSongInfo(const QString &target, const QString &title, const QString &artist, bool playing,
+                              bool video)
 {
     // Its own video if the entry names one, the one matched for its search
     // otherwise, or YouTube's first answer to the search.
     auto *dialog = new SongInfoDialog(title, artist, this);
     QPointer<SongInfoDialog> alive(dialog);
+    if (video)
+        dialog->setKicker(QStringLiteral("VIDEO"));
+    if (playing && m_mpv.connected()) {
+        // Kept up while open: what is loaded ahead and the dropped frames move.
+        fillCurious(dialog);
+        auto *tick = new QTimer(dialog);
+        tick->setInterval(1000);
+        connect(tick, &QTimer::timeout, dialog, [this, alive] { if (alive) fillCurious(alive); });
+        tick->start();
+    }
     const QString known = idForTarget(target);
     auto cover = [this, alive](const QString &id) {
         if (!alive || id.isEmpty())

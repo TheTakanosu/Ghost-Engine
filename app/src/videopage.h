@@ -170,6 +170,7 @@ public:
     std::function<void(const QString &target, const QString &title, const QPoint &global)> onListMenu;   // right-clicked in the list
     std::function<void()> onPopOut;
     std::function<void()> onSwitchToAudio;
+    std::function<void()> onAbout;   // the (i) button
     // The channel under the title: a click opens its page; Follow beside it,
     // once the channel is known (it comes with the description).
     void setChannel(const QString &channelId, bool following);
@@ -272,6 +273,7 @@ private:
     QLabel *m_subscribers = nullptr;
     QString m_metaShort, m_metaFull;
     QPushButton *m_audio = nullptr;
+    QPushButton *m_barMenu = nullptr;   // Autoplay, repeat, listen only, language
     QPushButton *m_bell = nullptr;
     QList<QPair<QString, QString>> m_tracks2;   // the dubs: code, name
     QHash<QString, QString> m_trackName;
@@ -279,6 +281,7 @@ private:
     bool m_controlsCompactNow = false;
     QPushButton *m_save = nullptr;
     QPushButton *m_moreActions = nullptr;
+    QPushButton *m_aboutButton = nullptr;
     bool m_songVideo = false;
     QPushButton *m_like = nullptr;
     QPushButton *m_dislike = nullptr;

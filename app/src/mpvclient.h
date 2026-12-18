@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QHash>
 #include <QJsonValue>
+#include <functional>
 #include <QLocalSocket>
 #include <QObject>
 #include <QTimer>
@@ -28,6 +30,9 @@ public:
     // An mpv was just started: look for it every fifth of a second for a
     // while instead of every two seconds.
     void hurry();
+    // A property not observed, asked once: `done` gets its value (null when
+    // mpv has none), or is never called if mpv goes away first.
+    void get(const QString &name, std::function<void(const QVariant &)> done);
 
 signals:
     void connectionChanged(bool connected);
@@ -47,4 +52,6 @@ private:
     QTimer m_retry;
     QByteArray m_buffer;
     QVariantMap m_props;
+    int m_nextRequest = 1000;
+    QHash<int, std::function<void(const QVariant &)>> m_asked;
 };

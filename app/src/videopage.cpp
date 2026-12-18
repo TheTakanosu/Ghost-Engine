@@ -820,6 +820,7 @@ public:
         setFlat(true);
     }
     void setOn(bool on) { m_on = on; update(); }
+    bool isOn() const { return m_on; }
     void setPip(bool pip) { m_pip = pip; update(); }   // a small screen in a big one
     // What a click gives: 1 the cinema (a wide screen), 2 the normal view
     // (a screen with the list beside it).
@@ -1222,6 +1223,12 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
         if (onSave)
             onSave(m_save->mapToGlobal(QPoint(0, m_save->height() + 4)));
     });
+    // (i): what is known of the video, and "For the curious", what mpv says
+    // of it as it plays (Batin, 2026-12-18).
+    m_aboutButton = action(QString(QChar(0xE946)), QString());
+    m_aboutButton->setText(QString(QChar(0xE946)));
+    m_aboutButton->setToolTip("About this video");
+    connect(m_aboutButton, &QPushButton::clicked, this, [this] { if (onAbout) onAbout(); });
     m_moreActions = action(QString(QChar(0xE712)), QString());
     m_moreActions->setText(QString(QChar(0xE712)));
     m_moreActions->setToolTip("More");
@@ -1298,6 +1305,7 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     buttons->addLayout(rate);
     buttons->addWidget(m_save);
     buttons->addWidget(m_toAudio);
+    buttons->addWidget(m_aboutButton);
     buttons->addWidget(m_moreActions);
 
     // The description in a box, as YouTube has it under the player: views
@@ -1767,9 +1775,50 @@ QWidget *VideoPage::buildControls()
     connect(m_listen, &QPushButton::clicked, this, [this] { if (onListenOnly) onListenOnly(!m_listenOnly); });
     m_autoplay = textButton(QStringLiteral("Autoplay"), "Play the next video when this one ends");
     connect(m_autoplay, &QPushButton::clicked, this, [this] { if (onAutoplay) onAutoplay(); });
-    row->addWidget(m_autoplay);
-    row->addWidget(m_repeat);
-    row->addWidget(m_listen);
+    // Autoplay, repeat, listen only and the dub's language live in one menu
+    // behind the bar's last button (Batin, 2026-12-18: four buttons in a row
+    // crowded it). The buttons stay, unseen, as the place their state is kept.
+    for (QPushButton *b : {m_autoplay, m_repeat, m_listen}) {
+        b->setParent(bar);
+        b->hide();
+    }
+    m_barMenu = glyphButton(QString(QChar(0xE700)), "Autoplay, repeat, listen only, audio language");
+    connect(m_barMenu, &QPushButton::clicked, this, [this] {
+        QMenu menu(this);
+        QAction *autoplay = menu.addAction(QStringLiteral("Autoplay"));
+        autoplay->setCheckable(true);
+        autoplay->setChecked(static_cast<FlatButton *>(m_autoplay)->isOn());
+        connect(autoplay, &QAction::triggered, this, [this] { if (onAutoplay) onAutoplay(); });
+        QAction *repeat = menu.addAction(QStringLiteral("Repeat this video"));
+        repeat->setCheckable(true);
+        repeat->setChecked(static_cast<FlatButton *>(m_repeat)->isOn());
+        connect(repeat, &QAction::triggered, this, [this] { if (onRepeat) onRepeat(); });
+        if (!m_songVideo) {   // a song's video has "Switch to audio" for that
+            QAction *listen = menu.addAction(QStringLiteral("Listen only (audio)"));
+            listen->setCheckable(true);
+            listen->setChecked(m_listenOnly);
+            connect(listen, &QAction::triggered, this, [this] { if (onListenOnly) onListenOnly(!m_listenOnly); });
+        }
+        if (!m_tracks2.isEmpty()) {
+            menu.addSeparator();
+            QMenu *lang = menu.addMenu(QStringLiteral("Audio language"));
+            QAction *first = lang->addAction(m_originalLang.isEmpty() ? QStringLiteral("Original")
+                                                                       : QStringLiteral("Original (%1)").arg(m_trackName.value(m_originalLang, m_originalLang)));
+            first->setCheckable(true);
+            first->setChecked(m_audioNow.isEmpty());
+            connect(first, &QAction::triggered, this, [this] { if (onAudioLanguage) onAudioLanguage(QString()); });
+            lang->addSeparator();
+            for (const auto &[code, name] : std::as_const(m_tracks2)) {
+                if (code == m_originalLang)
+                    continue;
+                QAction *a = lang->addAction(name);
+                a->setCheckable(true);
+                a->setChecked(code == m_audioNow);
+                connect(a, &QAction::triggered, this, [this, code] { if (onAudioLanguage) onAudioLanguage(code); });
+            }
+        }
+        execAbove(menu, m_barMenu);
+    });
     auto *miniplayer = glyphButton(QString(), "Mini player (I)");
     static_cast<FlatButton *>(miniplayer)->setPip(true);
     connect(miniplayer, &QPushButton::clicked, this, [this] { if (onMinimize) onMinimize(); });
@@ -1795,7 +1844,7 @@ QWidget *VideoPage::buildControls()
         }
         execAbove(menu, m_audio);
     });
-    row->addWidget(m_audio);
+    m_audio->setParent(bar);   // its menu is the More menu's now
     row->addWidget(m_subs);
     row->addWidget(m_quality);
     row->addWidget(m_speed);
@@ -1805,8 +1854,9 @@ QWidget *VideoPage::buildControls()
     static_cast<FlatButton *>(m_cinemaButton)->setView(m_cinema ? 2 : 1);
     connect(m_cinemaButton, &QPushButton::clicked, this, [this] { if (onCinema) onCinema(); });
     row->addWidget(m_cinemaButton);
+    row->addWidget(m_barMenu);
     row->addWidget(full);
-    m_wideOnly = {back10, fwd10, m_volume, m_autoplay, m_repeat, m_listen, miniplayer, m_subs, m_quality, m_speed,
+    m_wideOnly = {back10, fwd10, m_volume, m_barMenu, miniplayer, m_subs, m_quality, m_speed,
                   m_cinemaButton};   // m_audio is shown by setAudioTracks alone
     m_seekTip = new QLabel(bar);
     m_seekTip->setObjectName("seekTip");
@@ -1955,8 +2005,8 @@ void VideoPage::setSongVideo(bool song)
 {
     m_toAudio->setVisible(song);
     m_songVideo = song;   // no "Open in mpv's window" in the "..." menu
-    // A song's video has "Switch to audio" for that.
-    m_listen->setVisible(!song);
+    // A song's video has "Switch to audio" for that; the More menu leaves it out.
+    m_listen->hide();
 }
 
 void VideoPage::setAutoplay(bool on)
@@ -2318,7 +2368,7 @@ void VideoPage::setControlsCompact(bool compact)
     for (QWidget *w : std::as_const(m_wideOnly))
         w->setVisible(!compact);
     m_controlsCompactNow = compact;
-    m_audio->setVisible(!compact && !m_tracks2.isEmpty());
+    m_audio->hide();   // in the More menu
     m_controls->layout()->activate();
 }
 
@@ -2466,7 +2516,7 @@ void VideoPage::setAudioTracks(const QList<QPair<QString, QString>> &tracks, con
     m_audio->setText(shown.isEmpty() ? QStringLiteral("Audio") : shown.section(QLatin1Char('-'), 0, 0).toUpper());
     m_audio->setToolTip(QStringLiteral("Audio language: %1").arg(m_audioNow.isEmpty() ? QStringLiteral("original")
                                                                                      : m_trackName.value(m_audioNow)));
-    m_audio->setVisible(!tracks.isEmpty() && !m_controlsCompactNow);
+    m_audio->hide();   // in the More menu
 }
 
 void VideoPage::setNotify(bool on)

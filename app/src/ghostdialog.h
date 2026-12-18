@@ -95,4 +95,9 @@ QColor getColor(const QColor &initial, QWidget *parent, const QString &title,
 // Places a window over its parent's window, inside that window's screen.
 void placeOver(QWidget *window, QWidget *parent);
 
+// For a dialog of its own: the boxes' frameless, round, draggable look
+// (call makeFrameless in its constructor, paintFramelessCard in its paintEvent).
+void makeFrameless(QDialog *dialog);
+void paintFramelessCard(QWidget *window);
+
 } // namespace ghost

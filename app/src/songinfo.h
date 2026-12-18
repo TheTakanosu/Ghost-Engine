@@ -39,6 +39,13 @@ public:
     void setCover(const QPixmap &cover);
     void setFacts(const songinfo::Facts &facts);
     void setFailed();
+    void setKicker(const QString &kicker);   // "SONG" or "VIDEO"
+    // "For the curious": what mpv says of it while it plays, name and value.
+    void setCurious(const QList<QPair<QString, QString>> &rows);
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     void addRow(const QString &name, const QString &value);
@@ -50,5 +57,8 @@ private:
     QLabel *m_aboutTitle = nullptr;
     QLabel *m_about = nullptr;
     QPushButton *m_youtube = nullptr;
+    QLabel *m_kicker = nullptr;
+    QLabel *m_curiousTitle = nullptr;
+    QGridLayout *m_curious = nullptr;
     QString m_id;
 };

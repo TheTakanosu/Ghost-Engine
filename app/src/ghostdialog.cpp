@@ -251,6 +251,16 @@ void dragFromAnywhere(QWidget *window)
     new DragAnywhere(window);
 }
 
+void makeFrameless(QDialog *dialog)
+{
+    frameless(dialog);
+}
+
+void paintFramelessCard(QWidget *window)
+{
+    paintCard(window);
+}
+
 void placeOver(QWidget *window, QWidget *parent)
 {
     QScreen *screen = parent ? parent->window()->screen() : QGuiApplication::primaryScreen();

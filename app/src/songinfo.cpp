@@ -1,4 +1,5 @@
 #include "songinfo.h"
+#include "ghostdialog.h"
 #include "theme.h"
 
 #include <QDate>
@@ -149,16 +150,62 @@ Facts parse(const QString &printed)
 
 // -- the window -----------------------------------------------------------------
 
+void SongInfoDialog::setKicker(const QString &kicker)
+{
+    m_kicker->setText(kicker);
+}
+
+void SongInfoDialog::setCurious(const QList<QPair<QString, QString>> &rows)
+{
+    m_curiousTitle->setVisible(!rows.isEmpty());
+    bool grew = false;
+    // The rows are kept and their values changed: built again each second
+    // they flickered.
+    for (int i = 0; i < rows.size(); ++i) {
+        auto *name = qobject_cast<QLabel *>(m_curious->itemAtPosition(i, 0) ? m_curious->itemAtPosition(i, 0)->widget() : nullptr);
+        auto *value = qobject_cast<QLabel *>(m_curious->itemAtPosition(i, 1) ? m_curious->itemAtPosition(i, 1)->widget() : nullptr);
+        if (!name) {
+            name = new QLabel;
+            name->setObjectName("statLabel");
+            value = new QLabel;
+            value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            m_curious->addWidget(name, i, 0, Qt::AlignLeft | Qt::AlignTop);
+            m_curious->addWidget(value, i, 1, Qt::AlignLeft | Qt::AlignTop);
+            m_curious->setColumnStretch(1, 1);
+            grew = true;
+        }
+        name->setText(rows[i].first);
+        value->setText(rows[i].second);
+    }
+    if (grew)
+        adjustSize();
+}
+
+void SongInfoDialog::paintEvent(QPaintEvent *)
+{
+    ghost::paintFramelessCard(this);
+}
+
+void SongInfoDialog::showEvent(QShowEvent *event)
+{
+    QDialog::showEvent(event);
+    ghost::placeOver(this, parentWidget());
+}
+
 SongInfoDialog::SongInfoDialog(const QString &title, const QString &artist, QWidget *parent) : QDialog(parent)
 {
     setWindowTitle("About this song");
     setAttribute(Qt::WA_DeleteOnClose);
+    // The app's own frameless card, not a Windows window with a title bar
+    // (Batin, 2026-12-18: the last windowed one left).
+    ghost::makeFrameless(this);
     setMinimumWidth(520);
 
     m_cover = new QLabel;
     m_cover->setFixedSize(150, 150);
     auto *kicker = new QLabel("SONG");
     kicker->setObjectName("kicker");
+    m_kicker = kicker;
     auto *name = new QLabel(title);
     name->setObjectName("videoTitle");
     name->setWordWrap(true);
@@ -223,6 +270,14 @@ SongInfoDialog::SongInfoDialog(const QString &title, const QString &artist, QWid
     box->addLayout(m_credits);
     box->addWidget(m_aboutTitle);
     box->addWidget(m_about);
+    m_curiousTitle = new QLabel("For the curious");
+    m_curiousTitle->setObjectName("panelTitle");
+    m_curiousTitle->hide();
+    m_curious = new QGridLayout;
+    m_curious->setHorizontalSpacing(14);
+    m_curious->setVerticalSpacing(3);
+    box->addWidget(m_curiousTitle);
+    box->addLayout(m_curious);
     box->addSpacing(4);
     box->addLayout(buttons);
     // As tall as what it says: pulled taller, it only opened a gap under the

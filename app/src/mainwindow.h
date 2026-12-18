@@ -511,7 +511,11 @@ private:
     QHash<QString, int> m_describeTries;   // video id -> failed asks in a row
     void describeVideo(const QString &id);
     QHash<QString, QString> m_songInfo;   // a song's entry -> what yt-dlp printed about it
-    void showSongInfo(const QString &target, const QString &title, const QString &artist);
+    // `playing`: it is what mpv plays now, so "For the curious" shows mpv's
+    // view of it; `video`: a YouTube video, not a song.
+    void showSongInfo(const QString &target, const QString &title, const QString &artist, bool playing = false,
+                      bool video = false);
+    void fillCurious(class SongInfoDialog *dialog);
     void fetchSongInfo(const QString &key, const QString &url, std::function<void(const QString &printed)> done);
 
     // The now playing view at the right, beside the page.
