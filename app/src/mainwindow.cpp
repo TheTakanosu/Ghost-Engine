@@ -1399,6 +1399,12 @@ MainWindow::MainWindow()
     QTimer::singleShot(0, this, &MainWindow::showResume);
     // After an update, once: what the new version brings.
     // Notifications: 15 s after opening, then every 30 minutes.
+    // Followed artists' new songs, a minute after opening and every six hours.
+    m_releasesTimer.setInterval(6 * 60 * 60 * 1000);
+    connect(&m_releasesTimer, &QTimer::timeout, this, &MainWindow::checkReleases);
+    m_releasesTimer.start();
+    QTimer::singleShot(60000, this, &MainWindow::checkReleases);
+    QTimer::singleShot(0, this, &MainWindow::showReleases);
     m_notifyTimer.setInterval(30 * 60 * 1000);
     connect(&m_notifyTimer, &QTimer::timeout, this, &MainWindow::checkNotifications);
     m_notifyTimer.start();
@@ -3416,6 +3422,48 @@ QWidget *MainWindow::buildHome()
     box->addWidget(m_recentAdded);
     box->addWidget(m_recentPlayedTitle);
     box->addWidget(m_recentPlayed);
+    {
+        auto *title = sectionTitle("New from artists you follow");
+        m_releasesTitle = title;
+        m_releases = new QListWidget;
+        m_releases->setObjectName("grid");
+        m_releases->setViewMode(QListView::IconMode);
+        m_releases->setMovement(QListView::Static);
+        m_releases->setWrapping(false);
+        m_releases->setFlow(QListView::LeftToRight);
+        m_releases->setUniformItemSizes(true);
+        m_releases->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+        m_releases->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_releases->setFrameShape(QFrame::NoFrame);
+        m_releases->setIconSize(QSize(qRound(150 * theme::zoom()), qRound(150 * theme::zoom())));
+        m_releases->setGridSize(QSize(qRound(176 * theme::zoom()), qRound(214 * theme::zoom())));
+        m_releases->setFixedHeight(qRound(226 * theme::zoom()));
+        m_releases->setWordWrap(true);
+        m_releases->setTextElideMode(Qt::ElideRight);
+        m_releases->setCursor(Qt::PointingHandCursor);
+        connect(m_releases, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+            const QString id = item->data(Qt::UserRole).toString();
+            const QString name = item->data(Qt::UserRole + 1).toString();
+            const QString cover = item->data(Qt::UserRole + 2).toString();
+            m_beforeSearch = m_pages->currentWidget();
+            m_pages->setCurrentWidget(m_searchPage);
+            m_searchPage->openAlbum(id, name, cover);
+            // Seen: it leaves the shelf.
+            QSettings settings;
+            QJsonArray fresh = QJsonDocument::fromJson(settings.value("music/newReleases").toByteArray()).array();
+            for (int i = 0; i < fresh.size(); ++i)
+                if (fresh[i].toObject().value("id").toString() == id) {
+                    fresh.removeAt(i);
+                    break;
+                }
+            settings.setValue("music/newReleases", QJsonDocument(fresh).toJson(QJsonDocument::Compact));
+            showReleases();
+        });
+        title->hide();
+        m_releases->hide();
+        box->addWidget(title);
+        box->addWidget(m_releases);
+    }
     box->addStretch();
 
     auto *scroll = new QScrollArea;
@@ -3424,6 +3472,94 @@ QWidget *MainWindow::buildHome()
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     return scroll;
+}
+
+void MainWindow::checkReleases()
+{
+    // Each followed artist's page on YouTube Music, its newest singles and
+    // albums. The first look at an artist only notes what is there; after
+    // that, what was not there before is new. 25 artists at most a round.
+    QStringList ids;
+    for (const auto &[id, name] : following())
+        if (id.startsWith(QLatin1String("UC")) && ids.size() < 25)
+            ids << id;
+    for (const QString &artistId : std::as_const(ids)) {
+        m_ytClient.artist(artistId, [this, artistId](ytmusic::ArtistPage page) {
+            if (!page.ok)
+                return;
+            QVector<ytmusic::Item> out = page.singles.mid(0, 3);
+            out += page.albums.mid(0, 2);
+            QSettings settings;
+            QVariantMap seenAll = settings.value("music/releasesSeen").toMap();
+            const bool first = !seenAll.contains(artistId);
+            QStringList seen = seenAll.value(artistId).toStringList();
+            QJsonArray fresh = QJsonDocument::fromJson(settings.value("music/newReleases").toByteArray()).array();
+            bool added = false;
+            for (const ytmusic::Item &it : std::as_const(out)) {
+                if (it.id.isEmpty() || seen.contains(it.id))
+                    continue;
+                seen << it.id;
+                if (first)
+                    continue;
+                fresh.prepend(QJsonObject{{"id", it.id}, {"title", it.title}, {"artist", page.name},
+                                          {"cover", it.thumbnail}, {"at", double(QDateTime::currentSecsSinceEpoch())}});
+                added = true;
+            }
+            seenAll[artistId] = seen.mid(qMax<qsizetype>(0, seen.size() - 60));
+            settings.setValue("music/releasesSeen", seenAll);
+            if (added) {
+                while (fresh.size() > 20)
+                    fresh.removeLast();
+                settings.setValue("music/newReleases", QJsonDocument(fresh).toJson(QJsonDocument::Compact));
+                toast(QStringLiteral("New from %1").arg(page.name));
+            }
+            showReleases();
+        });
+    }
+}
+
+void MainWindow::showReleases()
+{
+    if (!m_releases)
+        return;
+    QSettings settings;
+    QJsonArray fresh = QJsonDocument::fromJson(settings.value("music/newReleases").toByteArray()).array();
+    // Three weeks on the shelf at most.
+    const qint64 oldest = QDateTime::currentSecsSinceEpoch() - 21 * 86400;
+    for (int i = fresh.size() - 1; i >= 0; --i)
+        if (qint64(fresh[i].toObject().value("at").toDouble()) < oldest)
+            fresh.removeAt(i);
+    m_releases->clear();
+    if (!m_releaseNet)
+        m_releaseNet = new QNetworkAccessManager(this);
+    for (const QJsonValue &v : std::as_const(fresh)) {
+        const QJsonObject o = v.toObject();
+        auto *row = new QListWidgetItem(o.value("title").toString() + QLatin1Char('\n') + o.value("artist").toString());
+        row->setData(Qt::UserRole, o.value("id").toString());
+        row->setData(Qt::UserRole + 1, o.value("title").toString());
+        row->setData(Qt::UserRole + 2, o.value("cover").toString());
+        row->setToolTip(o.value("title").toString() + QStringLiteral(" · ") + o.value("artist").toString());
+        row->setTextAlignment(Qt::AlignLeft | Qt::AlignTop);
+        m_releases->addItem(row);
+        const QString url = o.value("cover").toString();
+        if (!url.isEmpty()) {
+            QPointer<QListWidget> list(m_releases);
+            const QString id = o.value("id").toString();
+            QNetworkReply *reply = m_releaseNet->get(QNetworkRequest(QUrl(url)));
+            connect(reply, &QNetworkReply::finished, this, [reply, list, id] {
+                reply->deleteLater();
+                QPixmap picture;
+                if (!list || !picture.loadFromData(reply->readAll()))
+                    return;
+                for (int i = 0; i < list->count(); ++i)
+                    if (list->item(i)->data(Qt::UserRole).toString() == id)
+                        list->item(i)->setIcon(QIcon(picture));
+            });
+        }
+    }
+    const bool any = m_releases->count() > 0;
+    m_releasesTitle->setVisible(any);
+    m_releases->setVisible(any);
 }
 
 QListWidget *MainWindow::makeShelf()

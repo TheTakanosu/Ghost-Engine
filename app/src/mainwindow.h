@@ -741,6 +741,14 @@ private:
     QLabel *m_statHours = nullptr;
     QLabel *m_statNew = nullptr;
     QListWidget *m_recentAdded = nullptr;
+    // "New from artists you follow" on the music Home (Batin, 2026-12-18):
+    // what a followed artist put out since it was last looked at.
+    QWidget *m_releasesTitle = nullptr;
+    QListWidget *m_releases = nullptr;
+    QTimer m_releasesTimer;
+    class QNetworkAccessManager *m_releaseNet = nullptr;
+    void checkReleases();
+    void showReleases();
     QListWidget *m_recentPlayed = nullptr;
     QLabel *m_recentPlayedTitle = nullptr;
     QWidget *m_playlistCover = nullptr;
