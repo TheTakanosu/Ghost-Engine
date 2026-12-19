@@ -6,11 +6,14 @@ A music and video player for Windows that plays YouTube: your playlists in a
 library, synced lyrics, and YouTube itself in one window, with no ads and a
 fraction of the memory a browser tab or Spotify takes.
 
-![The Ghost Engine app: a playlist with the now playing view beside it](docs/screenshots/playlist.png)
+![A video playing in Ghost Engine, with your playlists beside it](docs/screenshots/video.png)
 
 | | |
 |---|---|
-| ![Home](docs/screenshots/home.png) | ![Lyrics](docs/screenshots/lyrics.png) |
+| ![A playlist with the now playing view beside it](docs/screenshots/playlist.png) | ![Synced lyrics](docs/screenshots/lyrics.png) |
+| ![Home](docs/screenshots/home.png) | ![A playlist in the Light theme](docs/screenshots/light.png) |
+
+<sub>On screen: [Big Buck Bunny](https://studio.blender.org/projects/big-buck-bunny/), © Blender Foundation, CC BY 3.0.</sub>
 
 ## What it does
 
@@ -18,14 +21,16 @@ fraction of the memory a browser tab or Spotify takes.
 - **Your playlists, as a library.** Import them from Spotify with a link, or
   search and build your own: covers, colours, folders, sorting, search.
 - **Synced lyrics**, line by line, and **lyrics as a picture** to share.
+- **A shuffle that remembers:** what you haven't heard lately comes first. And
+  a song you never want to hear again is passed over, everywhere.
 - **A queue** you drag into order, **radio** from any song, **autoplay** when a
   list ends, **normalize volume** and a ten-band **equalizer**.
 - **Songs kept on your disk** to play without the internet.
 
 **Videos**
 - **YouTube inside the app:** your home feed, the channels you follow (import
-  your subscriptions in one click), history, comments, and a mini player in
-  the corner.
+  your subscriptions in one click), history, comments, tabs, live streams, and
+  a mini player in the corner. A video goes on from where you left it.
 - **Sponsors skipped** with [SponsorBlock](https://sponsor.ajay.app), if you
   want it, with an Undo.
 
@@ -68,6 +73,14 @@ questions on the way (where to install, a desktop shortcut, Discord Rich
 Presence). A couple of minutes on a normal connection, **no administrator
 rights**, Windows 10 (1803 or newer) or 11. The first time the app opens, a
 short tour shows you around.
+
+> [!IMPORTANT]
+> **Windows 11 with Smart App Control on** lets only signed programs run. Ghost
+> Engine, mpv and yt-dlp are not signed (a certificate costs money every year),
+> so Windows blocks them and the app may not even open. Setup tells you when it
+> is on. Windows can't make an exception for one app: the only way is to turn it
+> off in **Windows Security > App & browser control**, and on many versions it
+> can't be turned back on without resetting Windows. That is your call.
 
 **This download contains no `.exe` files.** The app is built by GitHub from
 this repository's source; mpv, yt-dlp and node come from their own projects at

@@ -253,6 +253,12 @@ because Node runs the plugin's own source.
 
 ## If something is wrong
 
+**The app does not open, or Windows says it blocked it.** On Windows 11 this is
+usually Smart App Control, which lets only signed programs run; Ghost Engine,
+mpv and yt-dlp are not signed. It has no exception for one app. Turning it off
+is in Windows Security > App & browser control, and on many versions of Windows
+it can't be turned back on without resetting Windows.
+
 **Videos will not play.** Almost always yt-dlp being out of date against a
 YouTube change — run `update.bat` in the install folder. mpv normally warns you
 about this on its own before it gets that far. If it still fails, node is worth
