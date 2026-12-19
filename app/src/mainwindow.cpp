@@ -10871,8 +10871,14 @@ void MainWindow::setNotify(const QString &channelId, const QString &name, bool o
     if (on)
         ids << channelId;
     QSettings().setValue("youtube/notify", ids);
-    if (on)
+    if (on) {
+        // Turned on again: what came while it was off is not news (a video
+        // of 26 days before was announced, tried 2026-12-19).
+        QVariantMap seen = QSettings().value("youtube/notifySeen").toMap();
+        seen.remove(channelId);
+        QSettings().setValue("youtube/notifySeen", seen);
         checkNotifications();   // learns what it has now
+    }
     toast(on ? QStringLiteral("You'll be told about new videos from %1").arg(name)
              : QStringLiteral("No more notifications from %1").arg(name));
     if (m_videoChannelId == channelId)
