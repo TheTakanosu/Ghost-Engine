@@ -1,4 +1,6 @@
 #include "mainwindow.h"
+
+#include "authorcard.h"
 #include "audiodevices.h"
 #include <thread>
 #include <QDirIterator>
@@ -1324,21 +1326,19 @@ MainWindow::MainWindow()
     m_videoPage->onSwitchToAudio = [this] { setSongVideo(false); };
     m_videoPage->onAbout = [this] { m_panel->onAbout(); };
     // A commenter's card: their name, Follow and View channel.
-    m_videoPage->onCommentAuthor = [this](const QString &id, const QString &name, const QPoint &global) {
-        QMenu menu(this);
-        menu.addAction(name)->setEnabled(false);
-        menu.addSeparator();
-        menu.addAction(QStringLiteral("View channel"), this, [this, id, name] {
+    m_videoPage->onCommentAuthor = [this](const ytmusic::Comment &c, const QVector<ytmusic::Comment> &theirs, const QPoint &global) {
+        auto *card = new AuthorCard(&m_pictures, &m_ytClient, this);
+        card->setAttribute(Qt::WA_DeleteOnClose);
+        card->follows = [this](const QString &id) { return follows(id); };
+        card->onFollow = [this](const QString &id, const QString &name, bool on) { setFollowing(id, name, on); };
+        card->onView = [this](const QString &id, const QString &name) {
             if (!m_youtubeLayout)
                 setYouTubeLayout(true, false);
             showYouTube();
             markYouTubeMenu(-1, -1, id);
             m_searchPage->showChannel(id, name);
-        });
-        const bool following = follows(id);
-        menu.addAction(following ? QStringLiteral("Unfollow") : QStringLiteral("Follow"), this,
-                       [this, id, name, following] { setFollowing(id, name, !following); });
-        menu.exec(global);
+        };
+        card->open(c, theirs, global);
     };
     m_videoPage->onFollow = [this] {
         const QString name = m_mpv.property("metadata/by-key/uploader").toString();
@@ -9131,6 +9131,13 @@ void MainWindow::placeSurface()
     surface->setVisible((onPage && !listen && framed) || (mini && !m_videoPage->miniSizing() && framed) ||
                         (inPanel && !visible.isEmpty()));
     m_surfaceOnPage = onPage || inPanel;   // the controls come over it on hover
+    // Scrolled out of sight Windows stops showing it and mpv counts dropped
+    // frames: diaglog.lua leaves those out.
+    const int unseen = onPage && visible.isEmpty() ? 1 : 0;
+    if (m_mpv.connected() && unseen != m_unseen) {
+        m_unseen = unseen;
+        m_mpv.setProperty("user-data/ghost/unseen", bool(unseen));
+    }
 
     // mpv fills its window when the window already has the video's shape,
     // so no hairline of black is left at its edges; in full screen it keeps

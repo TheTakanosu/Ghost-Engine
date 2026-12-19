@@ -733,6 +733,7 @@ private:
     void openImported();
     void unlikeVideo(const QString &id);
     void askCovers(int round, const QStringList &targets, int from);
+    int m_unseen = -1;      // the picture scrolled out of sight, as mpv was last told
     int m_coverRound = 0;   // the list whose covers are being asked for
     class TrayMenu *m_trayMenu = nullptr;
     bool m_quitting = false;        // Quit, not the window's close button kept in the tray

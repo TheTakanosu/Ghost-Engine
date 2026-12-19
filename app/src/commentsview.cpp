@@ -103,6 +103,7 @@ void CommentsView::setVideo(const QString &videoId)
         return;
     ++m_generation;
     m_video = videoId;
+    m_loaded.clear();
     m_next.clear();
     m_heading->setText(QStringLiteral("Comments"));
     m_started = false;
@@ -162,6 +163,7 @@ void CommentsView::load(bool more)
 
 QWidget *CommentsView::row(const ytmusic::Comment &c, bool reply)
 {
+    m_loaded << c;
     const qreal z = theme::zoom();
     auto *box = new QWidget;
     auto *line = new QHBoxLayout(box);
@@ -189,9 +191,13 @@ QWidget *CommentsView::row(const ytmusic::Comment &c, bool reply)
         for (QLabel *w : {face, name}) {
             w->setCursor(Qt::PointingHandCursor);
             w->setToolTip(QStringLiteral("%1's channel").arg(c.author));
-            new ClickWatch(w, [this, id = c.channelId, author = c.author](const QPoint &global) {
+            new ClickWatch(w, [this, c](const QPoint &global) {
+                QVector<ytmusic::Comment> theirs;
+                for (const ytmusic::Comment &other : std::as_const(m_loaded))
+                    if (other.channelId == c.channelId)
+                        theirs << other;
                 if (onAuthor)
-                    onAuthor(id, author, global);
+                    onAuthor(c, theirs, global);
             });
         }
     }

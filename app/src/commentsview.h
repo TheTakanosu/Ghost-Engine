@@ -29,7 +29,8 @@ public:
     std::function<QString(const QString &text)> linkify;
     std::function<void(const QUrl &url)> onLink;
     // A comment's picture or name clicked: its author's channel card.
-    std::function<void(const QString &channelId, const QString &name, const QPoint &global)> onAuthor;
+    // With it, every comment of theirs loaded so far under this video.
+    std::function<void(const ytmusic::Comment &comment, const QVector<ytmusic::Comment> &theirs, const QPoint &global)> onAuthor;
 
     // A new video: what was shown goes, and its comments load when seen.
     void setVideo(const QString &videoId);
@@ -51,6 +52,7 @@ private:
     bool m_started = false;
     bool m_loading = false;
     int m_generation = 0;    // answers for an older video are dropped
+    QVector<ytmusic::Comment> m_loaded;   // what is shown, replies too
     QNetworkAccessManager *m_net;
     QHash<QString, QPixmap> m_avatars;
 };

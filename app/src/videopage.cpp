@@ -1003,8 +1003,11 @@ void NativeSurface::place(QWidget *window, const QRect &rect)
     // handle, given another parent, so mpv never notices.
     const HWND hwnd = static_cast<HWND>(m_hwnd);
     const HWND parent = reinterpret_cast<HWND>(window->winId());
-    if (GetParent(hwnd) != parent)
+    HWND left = nullptr;   // the window it has just gone from
+    if (GetParent(hwnd) != parent) {
+        left = GetAncestor(hwnd, GA_ROOT);
         SetParent(hwnd, parent);
+    }
     const qreal dpr = window->devicePixelRatioF();
     const bool resized = rect.size() != m_rect.size() || dpr != m_dpr;
     m_rect = rect;
@@ -1015,6 +1018,20 @@ void NativeSurface::place(QWidget *window, const QRect &rect)
         clip();
     SetWindowPos(hwnd, HWND_TOP, int(rect.x() * dpr), int(rect.y() * dpr), int(rect.width() * dpr),
                  int(rect.height() * dpr), SWP_NOACTIVATE);
+    // mpv may draw one more frame into the window it left, at its new place
+    // there: the top-left corner. With the page scrolled past the picture
+    // nothing else was drawn again, and that frame stayed there behind the
+    // corner player (2026-12-19). So the old window draws itself again, now
+    // and once mpv has noticed.
+    if (left && left != GetAncestor(parent, GA_ROOT)) {
+        const auto redraw = [left] {
+            if (IsWindow(left))
+                RedrawWindow(left, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+        };
+        redraw();
+        for (int after : {50, 200, 600})
+            QTimer::singleShot(after, qApp, redraw);
+    }
 }
 
 void NativeSurface::setCorner(int radius)
@@ -1363,9 +1380,9 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     info->addWidget(m_card);
     m_comments = new CommentsView;
     m_comments->linkify = linkify;
-    m_comments->onAuthor = [this](const QString &id, const QString &name, const QPoint &global) {
+    m_comments->onAuthor = [this](const ytmusic::Comment &c, const QVector<ytmusic::Comment> &theirs, const QPoint &global) {
         if (onCommentAuthor)
-            onCommentAuthor(id, name, global);
+            onCommentAuthor(c, theirs, global);
     };
     m_comments->onLink = [this](const QUrl &url) {
         if (url.scheme() == "seek") {

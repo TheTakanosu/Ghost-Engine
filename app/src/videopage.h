@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ytmusic.h"
+
 #include <QHash>
 #include <QPixmap>
 #include <QString>
@@ -195,7 +197,7 @@ public:
     QString titleText() const;
     QString channelText() const;
     std::function<void()> onOpenChannel;
-    std::function<void(const QString &channelId, const QString &name, const QPoint &global)> onCommentAuthor;
+    std::function<void(const ytmusic::Comment &, const QVector<ytmusic::Comment> &, const QPoint &global)> onCommentAuthor;
     std::function<void()> onFollow;
     // A song list's song shown as its video: "Switch to audio" instead of the pop out.
     void setSongVideo(bool song);

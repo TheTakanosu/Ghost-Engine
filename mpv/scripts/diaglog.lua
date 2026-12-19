@@ -49,7 +49,7 @@ end
 local last_drops = 0
 mp.add_periodic_timer(5, function()
     local drops = (mp.get_property_number("frame-drop-count") or 0) + (mp.get_property_number("decoder-frame-drop-count") or 0)
-    if drops > last_drops then
+    if drops > last_drops and mp.get_property_native("user-data/ghost/unseen") ~= true then
         write(string.format("dropped %d frames in 5 s at %.1f: %sx%s, %s fps, decoder %s, %.1f s ahead", drops - last_drops,
               mp.get_property_number("time-pos") or 0, tostring(mp.get_property("video-params/w")),
               tostring(mp.get_property("video-params/h")), tostring(mp.get_property("container-fps")),

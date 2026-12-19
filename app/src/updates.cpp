@@ -165,7 +165,7 @@ public:
         setFixedWidth(430);
         const QString link = QStringLiteral("color: %1; text-decoration: none;").arg(theme::accentText().name());
         const QString setup = QStringLiteral("https://github.com/TheTakanosu/Ghost-Engine/releases/download/v%1/"
-                                             "Ghost-Engine-MPV-Setup.zip").arg(wanted);
+                                             "Ghost-Engine-Install.zip").arg(wanted);
         auto *title = text(QStringLiteral("The update to %1 didn't finish").arg(wanted.toHtmlEscaped()), 13,
                            theme::c().textBright, QFont::DemiBold);
         auto *about = text(QStringLiteral("Ghost Engine is still %1 and works as before. Try again from Updates; "
@@ -676,7 +676,8 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "The island's card has previous, next and the volume, and works for a video too.",
             "About this video (i): what is playing, and For the curious its picture, sound and decoder. About this song looks like the app now.",
             "One menu on the video bar for Autoplay, repeat, Listen only and the audio language; the bar hides when the mouse rests on it.",
-            "Click a commenter's picture for their channel: View channel or Follow.",
+            "Click a commenter's picture for their card: who they are, Follow and View channel.",
+            "Live streams play without the short stops they had every few seconds.",
             "The library has Downloaded and Imported; Liked videos shows when a video came out and how much you watched, and can remove one.",
             "New settings: Video card size, One click opens a video, and Updates. Right-click the update button to hide an update until the next one.",
             "A song that is no longer on YouTube is skipped, and says so, instead of playing a different song.",

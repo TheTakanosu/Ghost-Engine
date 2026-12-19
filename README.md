@@ -58,9 +58,9 @@ the look you want.
 
 ## Install
 
-1. Download **`Ghost-Engine-MPV-Setup.zip`** from
+1. Download **`Ghost-Engine-Install.zip`** from
    [Releases](https://github.com/TheTakanosu/Ghost-Engine/releases/latest)
-2. Unpack it anywhere
+2. Unpack it anywhere (it makes a folder of its own)
 3. Double-click **`install.bat`**
 
 It installs the player, the app and a Start menu shortcut, and asks a few

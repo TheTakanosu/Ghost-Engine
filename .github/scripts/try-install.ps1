@@ -29,7 +29,12 @@ if (-not $InstallDir) { $InstallDir = Join-Path $work "mpv" }
 $oldPath = $env:Path
 try {
     $setup = Join-Path $work "setup"
-    Expand-Archive (Join-Path $NewDir "Ghost-Engine-MPV-Setup.zip") $setup -Force
+    # The zip people download: one folder in it, and nothing beside it.
+    Expand-Archive (Join-Path $NewDir "Ghost-Engine-Install.zip") $setup -Force
+    $inside = @(Get-ChildItem $setup)
+    if ($inside.Count -eq 1 -and $inside[0].PSIsContainer) { Pass "the zip holds one folder, $($inside[0].Name)" }
+    else { Fail "the zip should hold one folder, it holds: $($inside.Name -join ', ')" }
+    $setup = $inside[0].FullName
     $appZip = (Resolve-Path (Join-Path $NewDir "GhostEngine-win64.zip")).Path
 
     # No node to be found: the download is what is tried.

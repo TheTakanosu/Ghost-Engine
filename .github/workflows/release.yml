@@ -76,6 +76,14 @@ jobs:
           New-Item -ItemType Directory -Force "$setup/docs" | Out-Null
           Copy-Item docs/details.md, docs/cookies.md "$setup/docs"
           Compress-Archive "$setup/*" dist/Ghost-Engine-MPV-Setup.zip
+          # The same files in one folder, for people: "Extract here" spilled
+          # them all over Downloads (1.8.2). The zip above keeps its name and
+          # its layout: every update.ps1 up to 1.8.1 looks for mpv/ at its
+          # root and stops without it, so it stays for the Update button.
+          $one = "dist/one/Ghost-Engine-Install"
+          New-Item -ItemType Directory -Force $one | Out-Null
+          Copy-Item "$setup/*" $one -Recurse
+          Compress-Archive $one dist/Ghost-Engine-Install.zip
 
           Get-FileHash dist/*.zip -Algorithm SHA256 |
             ForEach-Object { "{0}  {1}" -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } |
@@ -129,6 +137,7 @@ jobs:
           draft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
+            dist/Ghost-Engine-Install.zip
             dist/GhostEngine-win64.zip
             dist/Ghost-Engine-MPV-Setup.zip
             dist/SHA256SUMS

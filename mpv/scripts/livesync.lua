@@ -161,8 +161,12 @@ mp.add_hook("on_load", 11, function()
     -- showed at once (Batin, 2026-11-12). Measured on a stream: the third
     -- from the end played 12-16 s from the end of the timeline, the newest
     -- 1-5 s, without stalling. Other demuxer options are kept.
+    -- The newest but one since 2026-12-19: four streams watched for 75 s
+    -- each, the newest stopped 0 to 10 times for a moment (each new segment
+    -- came just as the last ran out), the one before it never; it plays
+    -- 6-10 s from the end, still "LIVE" (within 25 s).
     local lavf = mp.get_property_native("options/demuxer-lavf-o", {}) or {}
-    lavf["live_start_index"] = "-1"
+    lavf["live_start_index"] = "-2"
     mp.set_property_native("file-local-options/demuxer-lavf-o", lavf)
     mp.msg.info("live stream: the HLS master playlist, sound and picture together" ..
                 (rate and (" (up to " .. rate .. " b/s)") or ""))

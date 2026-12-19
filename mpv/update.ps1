@@ -334,6 +334,11 @@ try {
                 Get-Checked $asset $zip
                 Expand-Archive $zip $unpacked -Force
                 $payload = Join-Path $unpacked "mpv"
+                # Or inside the zip's one folder, as the setup for people has it.
+                if (-not (Test-Path (Join-Path $payload "mpv.conf"))) {
+                    $inside = @(Get-ChildItem $unpacked -Directory | Where-Object { Test-Path (Join-Path $_.FullName "mpv\mpv.conf") })
+                    if ($inside.Count -eq 1) { $payload = Join-Path $inside[0].FullName "mpv" }
+                }
                 if (-not (Test-Path (Join-Path $payload "mpv.conf"))) { throw "the zip has no mpv folder" }
 
                 # The app, built by GitHub for the same tag, where there is one
