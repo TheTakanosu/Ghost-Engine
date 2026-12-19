@@ -485,7 +485,7 @@ private:
 
     // pages
     QStackedWidget *m_pages = nullptr;
-    struct QueuedPlay { QString path; bool shuffle = false; int startAt = 0; QVector<int> order; };
+    struct QueuedPlay { QString path; bool shuffle = false; int startAt = 0; QVector<int> order; double seconds = 0; };
     class SettingsPage *m_settings = nullptr;
     class VideoPage *m_videoPage = nullptr;
     // Video lists play inside the app: mpv draws into the video page (it is
@@ -509,7 +509,8 @@ private:
     bool m_ytChannelsAll = false;
     void showMoreChannels(bool all);
     bool m_resetStartReloaded = false;   // the old file has ended since (time-pos was unavailable)
-    void armStartReset(int entry);
+    void armStartReset(int entry, bool newList = false);
+    bool m_resetStartThere = true;   // that entry is what mpv is at (a new list reaches it through 0)
     QHash<QString, QString> m_descriptions;   // video id -> its description
     QString m_describing;            // the id being fetched
     QHash<QString, int> m_describeTries;   // video id -> failed asks in a row
@@ -578,6 +579,8 @@ private:
     bool m_eqInChain = false;
     QHash<QString, double> m_watched;   // video id -> how far it was watched, 0..1
     QStringList m_watchedOrder;        // newest first, 400 kept
+    void rememberWatched(const QString &id, double part);
+    double keptSecond(const QString &id) const;   // where a video opened again goes on from, 0 for its start
     int m_miniCorner = 3;   // the page corner the corner player keeps (0 TL, 1 TR, 2 BL, 3 BR), -1 where dropped        // @ghosteq is in mpv's audio filters now
     QString m_upNextId;              // the Up next card's video, for its picture
     QString m_panelFacts;            // the video whose credits the panel shows

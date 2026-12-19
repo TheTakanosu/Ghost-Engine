@@ -619,6 +619,7 @@ MainWindow::MainWindow()
         return out;
     };
     m_searchPage->onPlay = [this](const QVector<ytmusic::Item> &items, const QString &name, int start, bool shuffle, bool audio) {
+        m_startSeconds = !audio && !shuffle && start >= 0 && start < items.size() ? keptSecond(items[start].id) : 0;
         playFound(items, name, start, shuffle, audio);
     };
     m_searchPage->onSave = [this](const QString &name, const QVector<ytmusic::Item> &items) { saveFound(name, items); };
@@ -2173,6 +2174,11 @@ MainWindow::MainWindow()
             if (!path.isEmpty() && path != m_lastPath) {
                 if (!m_lastPath.isEmpty())
                     m_videoSeconds.insert(m_lastPath, m_lastPos);
+                // Left for another: its place now, not at the last
+                // save (every ten seconds).
+                if (const QString left = youtube::videoId(m_lastPath);
+                    m_lastPos > 0 && m_watched.contains(left) && m_resolver.durationFor(left) > 60)
+                    rememberWatched(left, m_lastPos / m_resolver.durationFor(left));
                 m_lastPath = path;
                 m_lastPos = 0;
                 // Another video on the video page is another place.
@@ -2247,9 +2253,17 @@ MainWindow::MainWindow()
         // ...or once another entry comes up: the one reloaded at a second
         // never played (that second past its end), and the next must not
         // start there too.
-        if (name == "playlist-pos" && m_resetStart && m_mpv.property("playlist-pos").toInt() != m_resetStartPos) {
-            m_resetStart = false;
-            m_mpv.setProperty("start", "none");
+        // A list just given to mpv is at 0 (the list file itself) before it
+        // is at its entry: read as another entry, that put `start` back and
+        // the video began at 0:00 (tried, 2026-12-19).
+        if (name == "playlist-pos" && m_resetStart) {
+            const int at = m_mpv.property("playlist-pos").toInt();
+            if (at == m_resetStartPos) {
+                m_resetStartThere = true;
+            } else if (m_resetStartThere || at > m_resetStartPos) {
+                m_resetStart = false;
+                m_mpv.setProperty("start", "none");
+            }
         }
         // mpv knows the length of what it plays; keep it for the list.
         if (name == "duration") {
@@ -2437,6 +2451,7 @@ MainWindow::MainWindow()
         if (m_queuedPlay) {
             const QueuedPlay q = *m_queuedPlay;
             m_queuedPlay.reset();
+            m_startSeconds = q.seconds;
             play(q.path, q.shuffle, q.startAt, q.order);
         }
         // Once mpv has said which process it is, any other mpv this app
@@ -5811,6 +5826,40 @@ void MainWindow::refreshProfileUser()
     }
 }
 
+void MainWindow::rememberWatched(const QString &id, double part)
+{
+    // To five seconds or so: a video goes on from here, not only its card's
+    // red line.
+    part = qBound(0.0, part, 1.0);
+    const int length = m_resolver.durationFor(id);
+    const double step = length > 0 ? qMin(0.01, 5.0 / length) : 0.01;
+    if (qAbs(part - m_watched.value(id, -1)) < step)
+        return;
+    m_watched.insert(id, part);
+    m_watchedOrder.removeAll(id);
+    m_watchedOrder.prepend(id);
+    while (m_watchedOrder.size() > 400)
+        m_watched.remove(m_watchedOrder.takeLast());
+    // "id|0.42" lines: a list of pairs went into the registry flattened and
+    // came back as nothing.
+    QStringList kept;
+    for (const QString &one : std::as_const(m_watchedOrder))
+        kept << one + QLatin1Char('|') + QString::number(m_watched.value(one), 'f', 5);
+    QSettings().setValue("youtube/watchedParts", kept);
+}
+
+double MainWindow::keptSecond(const QString &id) const
+{
+    // As YouTube: a card with a red line goes on from there, a little
+    // before; one watched to its end (or barely begun) starts over (Batin,
+    // 2026-12-19: from History the line showed and the video began at 0:00).
+    const int length = m_resolver.durationFor(id);
+    const double at = m_watched.value(id, 0.0) * length;
+    if (length <= 60 || at <= 5 || at >= length * 0.95 || at > length - 10)
+        return 0;
+    return at - 2;
+}
+
 void MainWindow::saveResume()
 {
     if (!m_mpv.connected())
@@ -5827,21 +5876,10 @@ void MainWindow::saveResume()
         if (videoId.isEmpty())
             videoId = youtube::videoId(path);
         const double duration = m_mpv.property("duration").toDouble();
-        if (!videoId.isEmpty() && duration > 60 && !m_mpv.property("user-data/ghost/live").toBool()) {
-            const double part = qBound(0.0, m_mpv.property("time-pos").toDouble() / duration, 1.0);
-            if (qAbs(part - m_watched.value(videoId, -1)) > 0.01) {
-                m_watched.insert(videoId, part);
-                m_watchedOrder.removeAll(videoId);
-                m_watchedOrder.prepend(videoId);
-                while (m_watchedOrder.size() > 400)
-                    m_watched.remove(m_watchedOrder.takeLast());
-                // "id|0.42" lines: a list of pairs went into the registry
-                // flattened and came back as nothing.
-                QStringList kept;
-                for (const QString &id : std::as_const(m_watchedOrder))
-                    kept << id + QLatin1Char('|') + QString::number(m_watched.value(id), 'f', 3);
-                QSettings().setValue("youtube/watchedParts", kept);
-            }
+        // No second yet: still opening, and 0 would wipe what is kept.
+        if (!videoId.isEmpty() && duration > 60 && m_mpv.property("time-pos").isValid() &&
+            !m_mpv.property("user-data/ghost/live").toBool()) {
+            rememberWatched(videoId, m_mpv.property("time-pos").toDouble() / duration);
         }
         return;
     }
@@ -8684,7 +8722,8 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
     // every Play for the next 15 seconds did nothing.
     if (!m_mpv.connected() && m_launching.isValid() && m_launching.elapsed() < 15000) {
         if (m_launchPid > 0 && processAlive(m_launchPid)) {
-            m_queuedPlay = QueuedPlay{path, shuffle, startAt, order};   // the latest click wins
+            m_queuedPlay = QueuedPlay{path, shuffle, startAt, order, m_startSeconds};   // the latest click wins
+            m_startSeconds = 0;   // its own, not a later Play's
             playLog(QStringLiteral("  queued until mpv answers"));
             return;
         }
@@ -8697,7 +8736,7 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
         // An mpv drawing in the wrong place (in the app for a song list that
         // wants its own window, or outside for a video) is started again.
         if (embed != -1 && bool(embed) != m_mpvEmbedded) {
-            restartPlayer(QueuedPlay{path, shuffle, startAt, order}, 0);
+            restartPlayer(QueuedPlay{path, shuffle, startAt, order}, m_startSeconds);
             return;
         }
         // A list chosen now starts at 0, whatever a reload left set; a tab
@@ -8707,7 +8746,7 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
             m_resumePath = QStringLiteral("*");   // the entry that loads next
             m_resumeClock.start();
             m_mpv.setProperty("start", QString::number(m_startSeconds, 'f', 1));
-            armStartReset(startAt);
+            armStartReset(startAt, true);
         } else {
             m_mpv.setProperty("start", "none");
         }
@@ -8764,7 +8803,7 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
         // set, each later song began at that second, past the end of a short
         // one, and failed (Batin, 2026-11-12: nothing would play, every
         // song "could not be opened", mpv stuck at start=266.2).
-        armStartReset(startAt);
+        armStartReset(startAt, true);
     }
     m_startSeconds = 0;
     // Inside the app whenever videos may show there, so a video list later
@@ -8813,6 +8852,7 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
             if (m_queuedPlay) {
                 const QueuedPlay q = *m_queuedPlay;
                 m_queuedPlay.reset();
+                m_startSeconds = q.seconds;
                 play(q.path, q.shuffle, q.startAt, q.order);
             }
         });
@@ -8848,12 +8888,13 @@ int MainWindow::embedFor(bool audio) const
     return QSettings().value("player/window", false).toBool() ? 0 : -1;
 }
 
-void MainWindow::armStartReset(int entry)
+void MainWindow::armStartReset(int entry, bool newList)
 {
     // mpv's `start` is one for all files: set to reload an entry at a
     // second, it is put back to none once that entry plays or another comes.
     m_resetStart = true;
     m_resetStartPos = entry;
+    m_resetStartThere = !newList;
     m_resetStartReloaded = !m_mpv.connected() || !m_mpv.property("time-pos").isValid();
 }
 
@@ -10659,7 +10700,9 @@ void MainWindow::foundMenu(const QVector<ytmusic::Item> &items, const QPoint &gl
     const bool videos = items.first().kind == ytmusic::Kind::Video;
     QMenu menu(this);
     menu.addAction(items.size() > 1 ? QStringLiteral("Play these %1").arg(items.size()) : QStringLiteral("Play"), this,
-                   [this, items, videos] { playFound(items, items.size() > 1 ? QStringLiteral("Search: %1").arg(m_searchPage->query()) : items.first().title, 0, false, !videos); });
+                   [this, items, videos] {
+                       m_startSeconds = videos ? keptSecond(items.first().id) : 0;
+                       playFound(items, items.size() > 1 ? QStringLiteral("Search: %1").arg(m_searchPage->query()) : items.first().title, 0, false, !videos); });
     if (items.size() == 1 && videos && !items.first().id.isEmpty()) {
         const ytmusic::Item it = items.first();
         menu.addAction("Open in new tab", this, [this, it] {
@@ -10903,6 +10946,7 @@ void MainWindow::showNotifications()
             it.channelId = o.value("channelId").toString();
             connect(open, &QPushButton::clicked, &menu, [this, &menu, it] {
                 menu.close();
+                m_startSeconds = keptSecond(it.id);
                 playFound({it}, it.title, 0, false, false);
             });
         }
@@ -11133,7 +11177,7 @@ void MainWindow::pickTab(int index)
     // Until mpv has it, what still plays is the one left, not this tab's.
     m_tabPending = tab.target;
     QTimer::singleShot(20000, this, [this, t = tab.target] { if (m_tabPending == t) m_tabPending.clear(); });
-    m_startSeconds = tab.seconds > 5 ? tab.seconds - 2 : 0;   // a little before, as YouTube resumes
+    m_startSeconds = tab.seconds > 5 ? tab.seconds - 2 : keptSecond(youtube::videoId(tab.target));   // a little before, as YouTube resumes
     if (!tab.list.isEmpty() && QFileInfo::exists(tab.list)) {
         const QVector<PlaylistEntry> entries = Playlist::peek(tab.list).readEntries();
         for (int i = 0; i < entries.size(); ++i)
@@ -11424,7 +11468,7 @@ void MainWindow::playPreview(const QString &target)
     QTimer::singleShot(20000, this, [this, want] { if (m_tabPending == want) m_tabPending.clear(); });
     m_coverTarget = want;
     m_coverArrived = false;
-    m_startSeconds = want == tab.target && tab.seconds > 5 ? tab.seconds - 2 : 0;
+    m_startSeconds = want == tab.target && tab.seconds > 5 ? tab.seconds - 2 : keptSecond(youtube::videoId(want));
     if (!tab.list.isEmpty() && QFileInfo::exists(tab.list)) {
         const QVector<PlaylistEntry> entries = Playlist::peek(tab.list).readEntries();
         for (int i = 0; i < entries.size(); ++i)
