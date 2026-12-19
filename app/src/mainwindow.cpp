@@ -2101,7 +2101,10 @@ MainWindow::MainWindow()
                 m_videoPage->hideUpNext();
             schedulePlace();
         }
-        if (name == "playlist-pos" || name == "playlist-count" || name == "loop-playlist" || name == "loop-file")
+        // The path and the kind too: a list of one song has the place and the
+        // count its own file had, and nothing came after it.
+        if (name == "playlist-pos" || name == "playlist-count" || name == "loop-playlist" || name == "loop-file" ||
+            name == "path" || name == "user-data/ghost/audio")
             maybeAutoplay();
         if (name == "playlist" || name == "playlist-count" || name == "playlist-path" || name == "path" ||
             name == "playlist-pos") {

@@ -702,7 +702,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Shuffle plays what you haven't heard lately first, and the songs you have had on repeat later. It also starts with a different song each time.",
             "Don't play this song: right-click a song and it is passed over in lists, shuffles and radios. It stays in your playlist; Settings > Playback lists them and plays them again.",
             "Skip silence at the end: when a song ends in silence, the next one starts. Off until you turn it on in Settings > Playback.",
-            "Fixes: a long list started shuffled or sorted no longer holds the app still for some seconds, and the shuffle button shows that it is on; after a shuffled list, Play starts the song the player bar shows.",
+            "Fixes: a long list started shuffled or sorted no longer holds the app still for some seconds, and the shuffle button shows that it is on; after a shuffled list, Play starts the song the player bar shows; Autoplay goes on after a list of one song.",
         }},
     };
     return notes;
