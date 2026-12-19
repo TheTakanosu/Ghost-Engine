@@ -4,7 +4,12 @@
 
 #include <QPixmap>
 #include <QAbstractItemView>
+#include <QElapsedTimer>
+#include <QHash>
+#include <QPersistentModelIndex>
+#include <QPointer>
 #include <QStyledItemDelegate>
+#include <QTimer>
 #include <QVector>
 #include <functional>
 
@@ -189,12 +194,30 @@ public:
     // away (kHiddenRole) its Undo.
     static QRectF dotsRect(const QRectF &item);
     static QRectF undoRect(const QRectF &item);
+    // The card itself in its item rectangle: what a click opens. Round it is
+    // the room between cards, which is no card's.
+    static QRectF cardRect(const QRectF &item) { return item.adjusted(8, 8, -8, -4); }
+    // The light behind the card under the mouse, coming and going softly. On
+    // only over the card itself: lit in the room between cards too, the
+    // wheel's click looked as if it would open a tab there, where it scrolls
+    // (Batin, 2026-12-19).
+    void watch(QAbstractItemView *view);
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override;
     void paint(QPainter *painter, const QStyleOptionViewItem &option,
                const QModelIndex &index) const override;
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
+    void lookUnder(const QPoint &at, bool inside);
+    void glowStep();
+    QPointer<QAbstractItemView> m_view;
+    QPersistentModelIndex m_under;               // the card the mouse is on
+    QHash<QPersistentModelIndex, qreal> m_glow;  // how lit each still is, 0..1
+    QTimer m_glowTick;
+    QElapsedTimer m_glowClock;
     CoverFor m_coverFor;
     int m_width = 300;
 };

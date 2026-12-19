@@ -3841,6 +3841,7 @@ QWidget *MainWindow::buildPlaylistPage()
     m_cardDelegate = new tiles::VideoCardDelegate([this](const QModelIndex &index) {
         return m_covers.get(idForTarget(index.data(Qt::UserRole).toString()), ThumbnailCache::Size::Hero);
     }, m_songs);
+    m_cardDelegate->watch(m_songs);
     m_cardDelegate->channelFor = [this](const QModelIndex &index) {
         return videoByline(idForTarget(index.data(Qt::UserRole).toString()));
     };
@@ -4518,7 +4519,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         auto *mouse = static_cast<QMouseEvent *>(event);
         QListWidgetItem *item = m_songs->itemAt(mouse->position().toPoint());
         if (item && mouse->button() == Qt::LeftButton && !(mouse->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier)) &&
-            m_open >= 0) {
+            m_open >= 0 && tiles::VideoCardDelegate::cardRect(m_songs->visualItemRect(item)).contains(mouse->position())) {
             playOpen(m_songs->row(item));
             return true;
         }
@@ -11251,7 +11252,7 @@ bool MainWindow::tabClick(QWidget *on, QMouseEvent *mouse)
     // several, to move or remove them.
     if (!left && m_videoGrid && m_open >= 0 && on == m_songs->viewport())
         if (QListWidgetItem *item = m_songs->itemAt(at);
-            item && QRectF(m_songs->visualItemRect(item)).adjusted(8, 8, -8, -4).contains(at)) {
+            item && tiles::VideoCardDelegate::cardRect(m_songs->visualItemRect(item)).contains(at)) {
             const QString target = item->data(Qt::UserRole).toString(), id = idForTarget(target);
             openInTab(VideoTab{target, id, item->text(), videoByline(id).section(QStringLiteral("  ·  "), 0, 0).trimmed(),
                                m_library.playlists()[m_open].path, 0});

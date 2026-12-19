@@ -1,4 +1,6 @@
 #include "tiles.h"
+#include <QScrollBar>
+#include <QToolTip>
 #include <QSettings>
 
 #include <QRegularExpression>
@@ -602,6 +604,72 @@ void SongDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
 VideoCardDelegate::VideoCardDelegate(CoverFor coverFor, QObject *parent)
     : QStyledItemDelegate(parent), m_coverFor(std::move(coverFor))
 {
+    m_glowTick.setTimerType(Qt::PreciseTimer);
+    m_glowTick.setInterval(15);
+    connect(&m_glowTick, &QTimer::timeout, this, &VideoCardDelegate::glowStep);
+}
+
+void VideoCardDelegate::watch(QAbstractItemView *view)
+{
+    m_view = view;
+    view->viewport()->installEventFilter(this);
+    // Scrolled under a mouse that stands still, the card there changes.
+    connect(view->verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+        if (m_view && m_view->viewport()->underMouse())
+            lookUnder(m_view->viewport()->mapFromGlobal(QCursor::pos()), true);
+    });
+}
+
+bool VideoCardDelegate::eventFilter(QObject *watched, QEvent *event)
+{
+    if (m_view && watched == m_view->viewport()) {
+        if (event->type() == QEvent::MouseMove)
+            lookUnder(static_cast<QMouseEvent *>(event)->position().toPoint(), true);
+        else if (event->type() == QEvent::Leave || event->type() == QEvent::Hide)
+            lookUnder({}, false);
+        else if (event->type() == QEvent::ToolTip && m_view->itemDelegate() == this &&
+                 !m_under.isValid())
+            return true;   // between the cards: nothing to name
+    }
+    return QStyledItemDelegate::eventFilter(watched, event);
+}
+
+void VideoCardDelegate::lookUnder(const QPoint &at, bool inside)
+{
+    QModelIndex index = inside ? m_view->indexAt(at) : QModelIndex();
+    if (index.isValid() && !cardRect(m_view->visualRect(index)).contains(at))
+        index = QModelIndex();
+    if (m_under == index)
+        return;
+    m_under = index;
+    if (!index.isValid() && m_view->itemDelegate() == this)
+        QToolTip::hideText();
+    if (index.isValid() && !m_glow.contains(m_under))
+        m_glow.insert(m_under, 0.0);
+    if (!m_glowTick.isActive()) {
+        m_glowClock.start();
+        m_glowTick.start();
+    }
+}
+
+void VideoCardDelegate::glowStep()
+{
+    const qreal ms = m_glowClock.restart();
+    bool moving = false;
+    for (auto it = m_glow.begin(); it != m_glow.end();) {
+        const bool lit = it.key().isValid() && it.key() == m_under;
+        it.value() = qBound(0.0, it.value() + (lit ? ms / 90 : -ms / 200), 1.0);
+        if (it.key().isValid() && m_view)
+            m_view->viewport()->update(m_view->visualRect(it.key()));
+        if (!it.key().isValid() || (!lit && it.value() <= 0)) {
+            it = m_glow.erase(it);
+            continue;
+        }
+        moving = moving || !lit || it.value() < 1;
+        ++it;
+    }
+    if (!moving)
+        m_glowTick.stop();
 }
 
 QSize VideoCardDelegate::cardSize() const
@@ -663,14 +731,18 @@ void VideoCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
         return;
     }
     const bool selected = option.state & QStyle::State_Selected;
-    const bool hover = option.state & QStyle::State_MouseOver;
+    const qreal glow = m_view ? m_glow.value(QPersistentModelIndex(index), 0.0)
+                              : (option.state & QStyle::State_MouseOver) ? 1.0 : 0.0;
     const bool playing = index.data(kPlayingRole).toBool();
     // What is playing stands on a card of its own too, so it is found at a
     // glance whatever the theme's accent (Black's is near white).
-    if (selected || hover || playing) {
+    if (selected || glow > 0 || playing) {
         QPainterPath bg;
         bg.addRoundedRect(card.adjusted(-6, -6, 6, 2), 14, 14);
-        painter->fillPath(bg, selected || playing ? theme::cardSelected() : theme::cardHover());
+        QColor light = selected || playing ? theme::cardSelected() : theme::cardHover();
+        if (!selected && !playing)
+            light.setAlphaF(light.alphaF() * glow);
+        painter->fillPath(bg, light);
     }
     const QRectF thumb(card.left(), card.top(), card.width(), card.width() * 9 / 16);
     paintCover(*painter, thumb, m_coverFor ? m_coverFor(index) : QPixmap(), index.data(Qt::DisplayRole).toString(), 12);
@@ -741,7 +813,8 @@ void VideoCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
     }
     const qreal dotsRoom = menuDots ? dotsRect(option.rect).width() + 2 : 0;
     const QRectF titleBox(card.left() + 2 + indent, thumb.bottom() + 8, card.width() - 4 - indent - dotsRoom, tm.lineSpacing() * 2);
-    if (menuDots && (hover || selected)) {
+    if (menuDots && (glow > 0 || selected)) {
+        painter->setOpacity(selected ? 1.0 : glow);
         const QRectF dots = dotsRect(option.rect);
         const bool over = option.widget && dots.contains(option.widget->mapFromGlobal(QCursor::pos()));
         if (over) {
@@ -755,6 +828,7 @@ void VideoCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
         for (int i = -1; i <= 1; ++i)
             painter->drawEllipse(QPointF(dots.center().x(), dots.center().y() + i * 5 * theme::zoom()), r, r);
         painter->setBrush(Qt::NoBrush);
+        painter->setOpacity(1.0);
     }
     painter->setFont(title);
     painter->setPen(playing ? theme::accentText() : live ? QColor(0xFF, 0x4D, 0x4D) : theme::text());

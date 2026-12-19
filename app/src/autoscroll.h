@@ -32,7 +32,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    QAbstractScrollArea *areaFor(QWidget *widget) const;
+    QAbstractScrollArea *areaFor(QWidget *widget, const QPoint &global) const;
     void start(QAbstractScrollArea *area, const QPoint &global);
     void stop();
     void step();

@@ -564,6 +564,7 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     };
     connect(m_avatars, &RemotePictures::ready, this, [this] { m_homeGrid->viewport()->update(); });
     m_homeGrid->setItemDelegate(m_homeCards);
+    m_homeCards->watch(m_homeGrid);
     // A channel's own page: its header over its videos (Batın, 2026-11-10).
     m_channelHeader = new ChannelHeader(m_avatars);
     m_channelHeader->hide();
@@ -1040,7 +1041,7 @@ ytmusic::Item SearchPage::videoAt(const QWidget *viewport, const QPoint &at, boo
     if (!item || item->data(tiles::kHiddenRole).toBool())
         return {};
     const QRectF rect(list->visualItemRect(item));
-    if (grid && (!rect.adjusted(8, 8, -8, -4).contains(at) ||
+    if (grid && (!tiles::VideoCardDelegate::cardRect(rect).contains(at) ||
                  (leftClick && tiles::VideoCardDelegate::dotsRect(rect).contains(at))))
         return {};
     const ytmusic::Item it = (grid ? m_home : m_ytVideos).value(item->data(tiles::kEntryRole).toInt());
@@ -1764,6 +1765,10 @@ bool SearchPage::eventFilter(QObject *watched, QEvent *event)
             !(mouse->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier)) &&
             (mouse->position().toPoint() - m_clickFrom).manhattanLength() < QApplication::startDragDistance()) {
             if (QListWidgetItem *item = list->itemAt(mouse->position().toPoint())) {
+                // Between the cards a click opens nothing.
+                if (list == m_homeGrid &&
+                    !tiles::VideoCardDelegate::cardRect(list->visualItemRect(item)).contains(mouse->position()))
+                    return true;
                 if (!item->data(tiles::kHiddenRole).toBool()) {
                     emit list->itemDoubleClicked(item);
                     return true;

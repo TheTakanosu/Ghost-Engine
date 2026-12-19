@@ -91,7 +91,7 @@ AutoScroll::~AutoScroll()
     stop();
 }
 
-QAbstractScrollArea *AutoScroll::areaFor(QWidget *widget) const
+QAbstractScrollArea *AutoScroll::areaFor(QWidget *widget, const QPoint &global) const
 {
     // The nearest thing up from the click that has somewhere to scroll; an
     // inner list that fits passes it on to the page around it.
@@ -105,6 +105,18 @@ QAbstractScrollArea *AutoScroll::areaFor(QWidget *widget) const
         }
         if (w->isWindow())
             break;
+    }
+    // The page's own margin beside a list is no part of the list: the one
+    // it runs along, a finger's width away (Batin, 2026-12-19: left of the
+    // videos the wheel did nothing).
+    const int reach = qRound(28 * theme::zoom());
+    for (QAbstractScrollArea *area : widget->window()->findChildren<QAbstractScrollArea *>()) {
+        const QScrollBar *bar = area->verticalScrollBar();
+        if (!area->isVisible() || !bar || bar->maximum() <= bar->minimum())
+            continue;
+        const QRect r(area->mapToGlobal(QPoint()), area->size());
+        if (r.adjusted(-reach, 0, reach, 0).contains(global) && !r.contains(global))
+            return area;
     }
     return nullptr;
 }
@@ -160,7 +172,7 @@ bool AutoScroll::eventFilter(QObject *watched, QEvent *event)
             auto *mouse = static_cast<QMouseEvent *>(event);
             if (taken && watched->isWidgetType() && taken(static_cast<QWidget *>(watched), mouse))
                 return true;
-            if (QAbstractScrollArea *area = watched->isWidgetType() ? areaFor(static_cast<QWidget *>(watched)) : nullptr) {
+            if (QAbstractScrollArea *area = watched->isWidgetType() ? areaFor(static_cast<QWidget *>(watched), mouse->globalPosition().toPoint()) : nullptr) {
                 start(area, mouse->globalPosition().toPoint());
                 return true;
             }
