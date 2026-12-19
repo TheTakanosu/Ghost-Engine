@@ -692,6 +692,12 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "A pasted YouTube link with a time (t=2m5s) starts there.",
             "Fixes: the first double-click on a song after closing a window plays it; the volume no longer reads 0% while nothing plays.",
         }},
+        {QStringLiteral("1.8.4"), {
+            "Click a video with the mouse wheel, or Ctrl + click it, to open it in a new tab. Both can be changed in Settings > Change keys.",
+            "Between the videos, and beside them, the wheel's click still scrolls. A video lights up only where a click opens it.",
+            "A video's red line shows as soon as you go back to the page it was on.",
+            "Fixes: the bell's red dot shows when the app opens; turning a channel's notifications on again no longer announces old videos; turning the history off clears the red lines too.",
+        }},
     };
     return notes;
 }
