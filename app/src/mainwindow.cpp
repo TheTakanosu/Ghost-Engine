@@ -1419,7 +1419,7 @@ MainWindow::MainWindow()
     connect(&m_notifyTimer, &QTimer::timeout, this, &MainWindow::checkNotifications);
     m_notifyTimer.start();
     QTimer::singleShot(15000, this, &MainWindow::checkNotifications);
-    refreshBell();
+    QTimer::singleShot(0, this, &MainWindow::refreshBell);   // the bell is made further down: called here, its dot never showed at start
     m_videoPage->onNotify = [this] {
         if (!m_videoChannelId.isEmpty())
             setNotify(m_videoChannelId, m_videoPage->channelText(), !notifyChannels().contains(m_videoChannelId));
@@ -1503,6 +1503,8 @@ MainWindow::MainWindow()
     m_settings->onEqualizerChanged = [this](int band) { applyEqualizer(band); };
     m_settings->onHistoryChanged = [this](bool on) {
         m_stats.setKeepHistory(on);
+        if (!on)
+            forgetWatched(QString());   // "Turning it off deletes it": the red lines too
         refreshProfile();
     };
     m_settings->onClearHistory = [this] {
@@ -5918,6 +5920,7 @@ void MainWindow::writeWatched()
     for (const QString &one : std::as_const(m_watchedOrder))
         kept << one + QLatin1Char('|') + QString::number(m_watched.value(one), 'f', 5);
     QSettings().setValue("youtube/watchedParts", kept);
+    m_searchPage->refreshProgress();
 }
 
 double MainWindow::keptSecond(const QString &id) const

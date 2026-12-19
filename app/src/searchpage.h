@@ -33,6 +33,7 @@ public:
     void fitHomeGrid();   // also when the Video card size setting changes
     // How far a video was watched here, 0..1 (its card's red line).
     std::function<double(const QString &id)> progressFor;
+    void refreshProgress();   // the red lines of the cards shown, as they are now
     struct LibraryMatch {
         QString name;
         QString path;

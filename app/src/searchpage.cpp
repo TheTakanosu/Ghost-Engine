@@ -1032,6 +1032,20 @@ void SearchPage::showYouTubeHome()
     noteView(QStringLiteral("ythome"), [this] { showYouTubeHome(); });
 }
 
+void SearchPage::refreshProgress()
+{
+    // A page gone back to kept the lines it was filled with: the video just
+    // watched had none (tried, 2026-12-19).
+    if (!m_homeGrid || !progressFor)
+        return;
+    for (int i = 0; i < m_homeGrid->count(); ++i) {
+        QListWidgetItem *card = m_homeGrid->item(i);
+        const QString id = card->data(Qt::UserRole).toString();
+        if (!id.isEmpty() && card->data(tiles::kProgressRole).isValid())
+            card->setData(tiles::kProgressRole, progressFor(id));
+    }
+}
+
 void SearchPage::showVideos(const QString &title, const QVector<ytmusic::Item> &items)
 {
     showYouTubeHome();
