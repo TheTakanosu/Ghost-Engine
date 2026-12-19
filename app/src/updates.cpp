@@ -667,6 +667,22 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "History keeps a song on repeat as one entry (xN), and Channels you follow shows seven, then Show more.",
             "When Windows' Smart App Control blocks mpv or yt-dlp, the app says so, and Update keeps working.",
         }},
+        {QStringLiteral("1.8.2"), {
+            "Videos start much faster on the music side: the next one is ready before the song ends, and a slow line no longer holds the first picture for up to ten seconds.",
+            "When YouTube refuses a video's sound, it is asked for again at once: the video loads a little longer and starts with its sound.",
+            "Importing from Spotify no longer gets in a video's way: its window can be clicked over a video, and closed while it reads, Windows tells you when the playlist is ready.",
+            "New from artists you follow, on the music Home.",
+            "The corner player opens by itself when you leave a video, keeps to a corner of the page when dropped near one, and stays on the music side.",
+            "The island's card has previous, next and the volume, and works for a video too.",
+            "About this video (i): what is playing, and For the curious its picture, sound and decoder. About this song looks like the app now.",
+            "One menu on the video bar for Autoplay, repeat, Listen only and the audio language; the bar hides when the mouse rests on it.",
+            "Click a commenter's picture for their channel: View channel or Follow.",
+            "The library has Downloaded and Imported; Liked videos shows when a video came out and how much you watched, and can remove one.",
+            "New settings: Video card size, One click opens a video, and Updates. Right-click the update button to hide an update until the next one.",
+            "A song that is no longer on YouTube is skipped, and says so, instead of playing a different song.",
+            "The equalizer is heard at once, and large lists open without a pause.",
+            "Update no longer offers mpv again and again.",
+        }},
     };
     return notes;
 }
