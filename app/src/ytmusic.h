@@ -40,6 +40,7 @@ struct Item {
     QString avatar;      // and the channel's picture, a small one
     int year = 0;        // an album's or a single's, when its tile says it
     qint64 published = 0;   // a followed channel's video: when, in seconds since 1970
+    double at = 0;          // the second a pasted link asked for ("&t=204s")
 
     // The playlist line it plays as: "#EXTINF:-1, <artist> - <title>" over a
     // watch URL, the way the bot writes the lists.

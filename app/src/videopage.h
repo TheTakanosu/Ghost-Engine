@@ -151,7 +151,7 @@ public:
     // offers no more than that.
     void setAvailableHeight(int height) { m_maxHeight = height; }
     void setSpeed(double speed);
-    void setVolume(int volume, bool muted);
+    void setVolume(int volume);   // 0 while muted
     void setAspect(double aspect);
     // mpv was moved to its own window: the player area says so instead.
     void setPoppedOut(bool out);

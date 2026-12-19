@@ -684,6 +684,14 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "The equalizer is heard at once, and large lists open without a pause.",
             "Update no longer offers mpv again and again.",
         }},
+        {QStringLiteral("1.8.3"), {
+            "A video goes on from its red line, wherever you open it: History, Home, search, a channel or a tab. One watched to its end starts over.",
+            "The speaker works as YouTube's: it turns the sound off and back on at the level it had, also after you drag the volume to 0. The island's speaker does it too, and a muted video no longer mutes your music.",
+            "Live streams open about twice as fast.",
+            "A private session leaves no red lines, and Clear history clears them.",
+            "A pasted YouTube link with a time (t=2m5s) starts there.",
+            "Fixes: the first double-click on a song after closing a window plays it; the volume no longer reads 0% while nothing plays.",
+        }},
     };
     return notes;
 }

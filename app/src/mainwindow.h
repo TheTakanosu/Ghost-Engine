@@ -340,6 +340,7 @@ private:
     void applyZoom(qreal zoom);   // changeZoom gathers wheel steps, this applies them once
     QTimer *m_zoomSoon = nullptr;
     QLabel *m_zoomPill = nullptr;   // "120%" at once, while the change waits
+    bool m_sideMuted[2] = {false, false};   // the music side's sound off, the YouTube side's
     bool m_lastKindVideo = false;
     // A new video's first frame awaited: its thumbnail shows meanwhile, not
     // the last frame of the one before (Batin, 2026-11-20).
@@ -510,6 +511,10 @@ private:
     void showMoreChannels(bool all);
     bool m_resetStartReloaded = false;   // the old file has ended since (time-pos was unavailable)
     void armStartReset(int entry, bool newList = false);
+    // An entry YouTube refused at first: mpv is on the next one for a moment
+    // before ghost.lua opens it again, and it is to begin at its second still.
+    double m_startSecond = 0;
+    QElapsedTimer m_startLost;
     bool m_resetStartThere = true;   // that entry is what mpv is at (a new list reaches it through 0)
     QHash<QString, QString> m_descriptions;   // video id -> its description
     QString m_describing;            // the id being fetched
@@ -578,8 +583,13 @@ private:
     bool m_panelOpen = true;
     bool m_eqInChain = false;
     QHash<QString, double> m_watched;   // video id -> how far it was watched, 0..1
+    QObject *m_pressOn = nullptr;   // the last left press on a list, for a double-click Qt missed
+    quint64 m_pressTime = 0;
+    QPoint m_pressAt;
     QStringList m_watchedOrder;        // newest first, 400 kept
     void rememberWatched(const QString &id, double part);
+    void forgetWatched(const QString &id);   // empty: all of them
+    void writeWatched();
     double keptSecond(const QString &id) const;   // where a video opened again goes on from, 0 for its start
     int m_miniCorner = 3;   // the page corner the corner player keeps (0 TL, 1 TR, 2 BL, 3 BR), -1 where dropped        // @ghosteq is in mpv's audio filters now
     QString m_upNextId;              // the Up next card's video, for its picture

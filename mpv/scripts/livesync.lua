@@ -24,6 +24,54 @@ local function bitrate_for(formats)
     return best > 0 and math.floor(best * 1000) or nil
 end
 
+-- The master playlist with only the picture wanted and its sound. ffmpeg
+-- reads two segments of every one of its eight before the first picture,
+-- one after another, and YouTube holds the newest back until it is whole: a
+-- stream opened in 8 to 18 s (measured, 2026-12-19). Returns a file, or nil
+-- to open the whole master as before.
+local list_file
+mp.register_event("shutdown", function() if list_file then os.remove(list_file) end end)
+local function only_wanted(manifest, rate)
+    local got = mp.command_native({
+        name = "subprocess", playback_only = false, capture_stdout = true, capture_stderr = true,
+        args = {"curl", "-s", "-f", "-L", "-m", "4", manifest},
+    })
+    if not got or got.status ~= 0 or not got.stdout or not got.stdout:find("^#EXTM3U") then return nil end
+    local lines, best = {}, nil
+    for line in got.stdout:gmatch("[^\r\n]+") do lines[#lines + 1] = line end
+    for i, line in ipairs(lines) do
+        local bits = tonumber(line:match("^#EXT%-X%-STREAM%-INF:.-BANDWIDTH=(%d+)"))
+        local url = lines[i + 1]
+        if bits and url and url:find("^https://") then
+            local pick = {bits = bits, info = line, url = url, sound = line:match('AUDIO="([^"]+)"')}
+            -- As mpv picks: the highest within the rate, else the lowest.
+            if not best or (bits <= rate and (bits > best.bits or best.bits > rate))
+                    or (bits > rate and best.bits > rate and bits < best.bits) then
+                best = pick
+            end
+        end
+    end
+    if not best then return nil end
+    local out, sounds = {"#EXTM3U", "#EXT-X-INDEPENDENT-SEGMENTS"}, 0
+    for _, line in ipairs(lines) do
+        if best.sound and line:find("^#EXT%-X%-MEDIA:") and line:find('TYPE=AUDIO', 1, true)
+                and line:find('GROUP-ID="' .. best.sound .. '"', 1, true) then
+            out[#out + 1] = line
+            sounds = sounds + 1
+        end
+    end
+    if best.sound and sounds == 0 then return nil end
+    out[#out + 1] = best.info
+    out[#out + 1] = best.url
+    local path = utils.join_path(os.getenv("TEMP") or ".", "ghost-live-" .. utils.getpid() .. ".m3u8")
+    list_file = path
+    local file = io.open(path, "wb")
+    if not file then return nil end
+    file:write(table.concat(out, "\n"), "\n")
+    file:close()
+    return path
+end
+
 -- A stream played as sound, opened with its picture (see below) until it
 -- plays.
 local sound_only = false
@@ -170,5 +218,9 @@ mp.add_hook("on_load", 11, function()
     mp.set_property_native("file-local-options/demuxer-lavf-o", lavf)
     mp.msg.info("live stream: the HLS master playlist, sound and picture together" ..
                 (rate and (" (up to " .. rate .. " b/s)") or ""))
-    mp.set_property("stream-open-filename", manifest)
+    local small = only_wanted(manifest, rate or 100000000)
+    -- A file here, so mpv takes the stream for one on this disk and reads
+    -- nothing ahead unless told.
+    if small then mp.set_property("file-local-options/cache", "yes") end
+    mp.set_property("stream-open-filename", small or manifest)
 end)

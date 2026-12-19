@@ -24,6 +24,14 @@ public:
 
     void command(const QVariantList &args);
     void setProperty(const QString &name, const QVariant &value);
+    // The volume as YouTube's player has it: the speaker turns the sound off
+    // and on again at the level it had, also when that was dragged down to
+    // 0 (Batin, 2026-12-19). Every speaker, slider and key goes through these.
+    bool silent() const;            // muted, or at 0
+    int shownVolume() const;        // where a slider stands: 0 while muted
+    void setVolume(double level);   // above 0 also ends a mute
+    void stepVolume(double by);
+    void toggleMute();
     // Waits (briefly) until what was sent has left, for a command sent
     // just before the app quits.
     void flush() { m_socket.waitForBytesWritten(300); }
@@ -52,6 +60,10 @@ private:
     QTimer m_retry;
     QByteArray m_buffer;
     QVariantMap m_props;
+    // The level the sound comes back at: the last one left standing above 0,
+    // not those a drag passes through. A video's and a song's are apart.
+    QString volumeBackKey() const;
+    QTimer m_volumeRests;
     int m_nextRequest = 1000;
     QHash<int, std::function<void(const QVariant &)>> m_asked;
 };

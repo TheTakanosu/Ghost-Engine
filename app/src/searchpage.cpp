@@ -814,7 +814,11 @@ void SearchPage::setQuery(const QString &text)
         const QString videoId = ytmusic::videoIdIn(query);
         if (!videoId.isEmpty()) {
             m_query.clear();   // the same link pasted again plays it again
-            m_client.searchYouTube(videoId, QString(), [this, serial, videoId](QVector<ytmusic::Item> found, QString) {
+            // "Copy link at 3:24" from here, or YouTube's own: that second.
+            static const QRegularExpression when(QStringLiteral(R"([?&#](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?(?:[&#]|$))"));
+            const auto asked = when.match(query);
+            const double at = asked.captured(1).toInt() * 3600 + asked.captured(2).toInt() * 60 + asked.captured(3).toInt();
+            m_client.searchYouTube(videoId, QString(), [this, serial, videoId, at](QVector<ytmusic::Item> found, QString) {
                 if (serial != m_serial || !onPlay)
                     return;
                 ytmusic::Item video;
@@ -828,6 +832,7 @@ void SearchPage::setQuery(const QString &text)
                     video.id = videoId;
                     video.title = QStringLiteral("YouTube video");
                 }
+                video.at = at;
                 onPlay({video}, video.title, 0, false, false);
             });
             return;

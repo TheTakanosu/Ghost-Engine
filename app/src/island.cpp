@@ -140,9 +140,14 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
     m_volume->setCursor(Qt::PointingHandCursor);
     m_volume->setToolTip("Volume");
     m_volume->hide();
-    connect(m_volume, &QSlider::valueChanged, this, [this](int v) { m_mpv->setProperty("volume", v); });
+    connect(m_volume, &QSlider::valueChanged, this, [this](int v) { m_mpv->setVolume(v); });
     // A speaker before it: alone, the bar read as the video's seek line.
-    m_volumeIcon = new QLabel(QString(QChar(0xE767)), this);
+    // It mutes as the player's does.
+    m_volumeIcon = new QPushButton(QString(QChar(0xE767)), this);
+    m_volumeIcon->setFocusPolicy(Qt::NoFocus);
+    m_volumeIcon->setCursor(Qt::PointingHandCursor);
+    m_volumeIcon->setToolTip("Mute");
+    connect(m_volumeIcon, &QPushButton::clicked, this, [this] { m_mpv->toggleMute(); });
     QFont glyphs = m_volumeIcon->font();
     glyphs.setFamilies({QStringLiteral("Segoe Fluent Icons"), QStringLiteral("Segoe MDL2 Assets")});
     glyphs.setPointSizeF(10);
@@ -205,9 +210,11 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
     m_next->setColors(theme::c().textBright, theme::accent());
 
     connect(m_mpv, &MpvClient::propertyChanged, this, [this](const QString &name) {
-        if (name == "volume" && !m_volume->isSliderDown()) {
+        if (name == "volume" || name == "mute")
+            showSpeaker();
+        if ((name == "volume" || name == "mute") && !m_volume->isSliderDown()) {
             const QSignalBlocker quiet(m_volume);
-            m_volume->setValue(qRound(m_mpv->property("volume").toDouble()));
+            m_volume->setValue(m_mpv->shownVolume());
         }
         if (name == "media-title" || name == "metadata/by-key/uploader" || name == "user-data/ghost/source" ||
             name == "path" || name == "user-data/ghost/audio")
@@ -221,6 +228,13 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
             update();
     });
     parent->installEventFilter(this);
+}
+
+void NowIsland::showSpeaker()
+{
+    const bool silent = m_mpv->silent();
+    m_volumeIcon->setText(QString(QChar(silent ? 0xE74F : 0xE767)));
+    m_volumeIcon->setToolTip(silent ? "Unmute" : "Mute");
 }
 
 void NowIsland::refresh()
@@ -291,12 +305,14 @@ void NowIsland::place()
     m_openButton->move(textAt, y + 4);
     m_miniButton->move(textAt + m_openButton->width() + 8, y + 4);
     m_volumeIcon->setGeometry(x, y - z(26), z(20), z(20));
-    m_volumeIcon->setStyleSheet(QStringLiteral("color: %1; background: transparent; font-family: 'Segoe Fluent Icons', "
-                                               "'Segoe MDL2 Assets'; font-size: 10pt;").arg(theme::c().muted.name()));
+    m_volumeIcon->setStyleSheet(QStringLiteral("QPushButton { color: %1; background: transparent; border: none; padding: 0; "
+                                               "font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets'; font-size: 10pt; }"
+                                               "QPushButton:hover { color: %2; }").arg(theme::c().muted.name(), theme::c().textBright.name()));
     m_volume->setGeometry(x + z(24), y - z(26), int(b.right()) - 16 - x - z(24), z(20));
     {
         const QSignalBlocker quiet(m_volume);
-        m_volume->setValue(qRound(m_mpv->property("volume").toDouble()));
+        m_volume->setValue(m_mpv->shownVolume());
+        showSpeaker();
     }
     for (QWidget *button : {static_cast<QWidget *>(m_play), static_cast<QWidget *>(m_openButton),
                             static_cast<QWidget *>(m_miniButton), static_cast<QWidget *>(m_previous),

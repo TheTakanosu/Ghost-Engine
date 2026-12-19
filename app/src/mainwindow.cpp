@@ -80,6 +80,7 @@
 #include <QClipboard>
 #include <QMimeData>
 #include <QJsonArray>
+#include <QStyleHints>
 #include <QWidgetAction>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -619,7 +620,8 @@ MainWindow::MainWindow()
         return out;
     };
     m_searchPage->onPlay = [this](const QVector<ytmusic::Item> &items, const QString &name, int start, bool shuffle, bool audio) {
-        m_startSeconds = !audio && !shuffle && start >= 0 && start < items.size() ? keptSecond(items[start].id) : 0;
+        m_startSeconds = !audio && !shuffle && start >= 0 && start < items.size()
+            ? (items[start].at > 0 ? items[start].at : keptSecond(items[start].id)) : 0;
         playFound(items, name, start, shuffle, audio);
     };
     m_searchPage->onSave = [this](const QString &name, const QVector<ytmusic::Item> &items) { saveFound(name, items); };
@@ -857,8 +859,8 @@ MainWindow::MainWindow()
         m_playNextUnpaused = m_mpv.property("eof-reached").toBool();
         m_mpv.command({"playlist-next"});
     };
-    m_videoPage->onVolume = [this](int v) { m_mpv.setProperty("volume", v); };
-    m_videoPage->onToggleMute = [this] { m_mpv.command({"cycle", "mute"}); };
+    m_videoPage->onVolume = [this](int v) { m_mpv.setVolume(v); };
+    m_videoPage->onToggleMute = [this] { m_mpv.toggleMute(); };
     // At once, not after the next turn of the event loop: the page has
     // already scrolled, and a frame with the picture still at its old place
     // read as a little jump while scrolling.
@@ -1505,6 +1507,7 @@ MainWindow::MainWindow()
     };
     m_settings->onClearHistory = [this] {
         m_stats.clearHistory();
+        forgetWatched(QString());   // the red lines on the cards are history too
         refreshProfile();
         toast("History cleared");
     };
@@ -2112,6 +2115,13 @@ MainWindow::MainWindow()
             if (want.isValid() && (!audio || m_lastKindVideo) &&
                 qAbs(want.toDouble() - m_mpv.property("volume").toDouble()) > 0.5)
                 m_mpv.setProperty("volume", want.toDouble());
+            // The sound turned off is a side's own too: a video muted left
+            // the next song silent.
+            if (audio == m_lastKindVideo) {
+                m_sideMuted[audio ? 1 : 0] = m_mpv.property("mute").toBool();
+                if (m_sideMuted[audio ? 0 : 1] != m_mpv.property("mute").toBool())
+                    m_mpv.setProperty("mute", m_sideMuted[audio ? 0 : 1]);
+            }
             m_lastKindVideo = !audio;
         }
         // The video's shape known: a narrow one keeps it in the 16:9 frame.
@@ -2217,7 +2227,7 @@ MainWindow::MainWindow()
         if (name == "pause")
             m_videoPage->setPaused(m_mpv.property("pause").toBool());
         if (name == "volume" || name == "mute")
-            m_videoPage->setVolume(int(m_mpv.property("volume").toDouble()), m_mpv.property("mute").toBool());
+            m_videoPage->setVolume(m_mpv.shownVolume());
         if (name == "video-params/aspect")
             m_videoPage->setAspect(m_mpv.property("video-params/aspect").toDouble());
         // The video page's own controls, also over the picture in the now
@@ -2263,6 +2273,18 @@ MainWindow::MainWindow()
             } else if (m_resetStartThere || at > m_resetStartPos) {
                 m_resetStart = false;
                 m_mpv.setProperty("start", "none");
+                m_startLost.start();
+            }
+        } else if (name == "playlist-pos" && m_startLost.isValid() && m_startSecond > 1) {
+            // Back on it within seconds: opened again after a refusal.
+            if (m_startLost.elapsed() > 8000) {
+                m_startLost.invalidate();
+            } else if (m_mpv.property("playlist-pos").toInt() == m_resetStartPos) {
+                m_startLost.invalidate();
+                const double second = m_startSecond;
+                m_mpv.setProperty("start", QString::number(second, 'f', 1));
+                armStartReset(m_resetStartPos);
+                m_startSecond = second;   // it may be refused once more
             }
         }
         // mpv knows the length of what it plays; keep it for the list.
@@ -4244,6 +4266,35 @@ void MainWindow::reopenAfter(const QString &path)
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    // Qt does not see every double-click: the first after a dialog closed (a
+    // playlist's description) came as two presses, and the song did not
+    // play (tried 2026-12-19; twice in Batin's own log, 2026-12-12). Two
+    // left presses on the same spot of a list, as quick as a double-click,
+    // are one.
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick) {
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        auto *view = watched->isWidgetType() ? qobject_cast<QAbstractItemView *>(watched->parent()) : nullptr;
+        if (view && view->viewport() == watched && mouse->button() == Qt::LeftButton) {
+            const bool again = m_pressOn == watched && mouse->timestamp() > m_pressTime &&
+                               mouse->timestamp() - m_pressTime < quint64(QGuiApplication::styleHints()->mouseDoubleClickInterval()) &&
+                               (mouse->globalPosition().toPoint() - m_pressAt).manhattanLength() < 8 &&
+                               !(mouse->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier));
+            if (event->type() == QEvent::MouseButtonDblClick) {
+                m_pressOn = nullptr;
+            } else if (again) {
+                m_pressOn = nullptr;
+                QMouseEvent twice(QEvent::MouseButtonDblClick, mouse->position(), mouse->scenePosition(), mouse->globalPosition(),
+                                  mouse->button(), mouse->buttons(), mouse->modifiers(), mouse->pointingDevice());
+                twice.setTimestamp(mouse->timestamp());
+                QApplication::sendEvent(watched, &twice);
+                return true;
+            } else if (m_pressOn != watched || mouse->timestamp() != m_pressTime) {
+                m_pressOn = watched;
+                m_pressTime = mouse->timestamp();
+                m_pressAt = mouse->globalPosition().toPoint();
+            }
+        }
+    }
     // The page shorter or taller (Recommended pulled, the window resized):
     // the header's tall height follows; the card resized: so does the sheet.
     if (watched == m_pages && event->type() == QEvent::Resize && m_playlistCover)
@@ -5707,11 +5758,11 @@ void MainWindow::runShortcut(const QString &action)
     else if (action == QLatin1String("back") && playing)
         m_mpv.command({"seek", -icons::skipSeconds(), "relative+exact"});
     else if (action == QLatin1String("volumeUp") && playing)
-        m_mpv.command({"add", "volume", 5});
+        m_mpv.stepVolume(5);
     else if (action == QLatin1String("volumeDown") && playing)
-        m_mpv.command({"add", "volume", -5});
+        m_mpv.stepVolume(-5);
     else if (action == QLatin1String("mute") && playing)
-        m_mpv.command({"cycle", "mute"});
+        m_mpv.toggleMute();
     else if (action == QLatin1String("subtitles") && playing)
         m_mpv.command({"cycle", "sub"});
     else if (action == QLatin1String("fullScreen")) {
@@ -5829,7 +5880,10 @@ void MainWindow::refreshProfileUser()
 void MainWindow::rememberWatched(const QString &id, double part)
 {
     // To five seconds or so: a video goes on from here, not only its card's
-    // red line.
+    // red line. Part of the history: none is kept in a private session, or
+    // with the history off.
+    if (m_private || !ListeningStats::keepsHistory())
+        return;
     part = qBound(0.0, part, 1.0);
     const int length = m_resolver.durationFor(id);
     const double step = length > 0 ? qMin(0.01, 5.0 / length) : 0.01;
@@ -5840,6 +5894,24 @@ void MainWindow::rememberWatched(const QString &id, double part)
     m_watchedOrder.prepend(id);
     while (m_watchedOrder.size() > 400)
         m_watched.remove(m_watchedOrder.takeLast());
+    writeWatched();
+}
+
+void MainWindow::forgetWatched(const QString &id)
+{
+    if (id.isEmpty()) {
+        m_watched.clear();
+        m_watchedOrder.clear();
+    } else if (!m_watched.remove(id)) {
+        return;
+    } else {
+        m_watchedOrder.removeAll(id);
+    }
+    writeWatched();
+}
+
+void MainWindow::writeWatched()
+{
     // "id|0.42" lines: a list of pairs went into the registry flattened and
     // came back as nothing.
     QStringList kept;
@@ -8742,6 +8814,8 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
         // A list chosen now starts at 0, whatever a reload left set; a tab
         // (or a resume) at its second, for that entry only.
         m_resetStart = false;
+        m_startLost.invalidate();
+        m_startSecond = m_startSeconds;
         if (m_startSeconds > 1) {
             m_resumePath = QStringLiteral("*");   // the entry that loads next
             m_resumeClock.start();
@@ -8796,6 +8870,7 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
     m_loadPaused = false;
     if (startAt > 0)
         args << QStringLiteral("--playlist-start=%1").arg(startAt);
+    m_startSecond = m_startSeconds;
     if (m_startSeconds > 1) {
         args << QStringLiteral("--start=%1").arg(m_startSeconds, 0, 'f', 1);
         m_resumeClock.start();
@@ -8895,6 +8970,10 @@ void MainWindow::armStartReset(int entry, bool newList)
     m_resetStart = true;
     m_resetStartPos = entry;
     m_resetStartThere = !newList;
+    if (newList)
+        m_startLost.invalidate();
+    else
+        m_startSecond = 0;
     m_resetStartReloaded = !m_mpv.connected() || !m_mpv.property("time-pos").isValid();
 }
 
@@ -8921,7 +9000,7 @@ void MainWindow::showVideoPage()
     m_videoPage->setQualityCap(cap.match(m_mpv.property("ytdl-format").toString()).captured(1).toInt());
     m_videoPage->setListPlace(m_mpv.property("playlist-pos").toInt(), m_mpv.property("playlist-count").toInt());
     m_videoPage->setChapters(m_mpv.property("chapter-list").toList());
-    m_videoPage->setVolume(int(m_mpv.property("volume").toDouble()), m_mpv.property("mute").toBool());
+    m_videoPage->setVolume(m_mpv.shownVolume());
     m_videoPage->setCinema(QSettings().value("video/cinema", false).toBool());
     m_miniClosed = false;
     m_pictureAway = false;
@@ -11110,6 +11189,7 @@ void MainWindow::forgetPlay(const QString &id, const QString &title, const QStri
     const int removed = m_stats.forget(id, title, artist);
     if (!removed)
         return;
+    forgetWatched(id);
     refreshProfile();
     if (m_searchPage->showingVideos(QStringLiteral("History"))) {
         const int at = m_searchPage->homeScroll();

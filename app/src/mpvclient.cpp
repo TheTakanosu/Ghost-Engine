@@ -1,7 +1,9 @@
 #include "mpvclient.h"
 
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSettings>
 
 namespace {
 
@@ -22,6 +24,17 @@ const char *const kObserved[] = {
 
 MpvClient::MpvClient(QObject *parent) : QObject(parent)
 {
+    m_volumeRests.setSingleShot(true);
+    m_volumeRests.setInterval(700);
+    connect(&m_volumeRests, &QTimer::timeout, this, [this] {
+        if (QGuiApplication::mouseButtons() & Qt::LeftButton) {
+            m_volumeRests.start();   // still being dragged
+            return;
+        }
+        const double level = property("volume").toDouble();
+        if (connected() && level >= 1 && property("user-data/ghost/audio").isValid())
+            QSettings().setValue(volumeBackKey(), level);
+    });
     m_retry.setInterval(2000);
     connect(&m_retry, &QTimer::timeout, this, &MpvClient::tryConnect);
     connect(&m_socket, &QLocalSocket::connected, this, &MpvClient::onConnected);
@@ -90,6 +103,8 @@ void MpvClient::readLines()
         const QString name = msg.value("name").toString();
         const QVariant value = msg.value("data").toVariant();
         m_props.insert(name, value);
+        if (name == QLatin1String("volume") || name == QLatin1String("user-data/ghost/audio"))
+            m_volumeRests.start();
         emit propertyChanged(name, value);
     }
 }
@@ -113,6 +128,49 @@ void MpvClient::get(const QString &name, std::function<void(const QVariant &)> d
     const int id = m_nextRequest++;
     m_asked.insert(id, std::move(done));
     send({{"command", QVariantList{"get_property", name}}, {"request_id", id}});
+}
+
+QString MpvClient::volumeBackKey() const
+{
+    return property("user-data/ghost/audio").toBool() ? QStringLiteral("music/volumeBack")
+                                                      : QStringLiteral("youtube/volumeBack");
+}
+
+bool MpvClient::silent() const
+{
+    return property("mute").toBool() || property("volume").toDouble() < 0.5;
+}
+
+int MpvClient::shownVolume() const
+{
+    return property("mute").toBool() ? 0 : qRound(property("volume").toDouble());
+}
+
+void MpvClient::setVolume(double level)
+{
+    setProperty("volume", level);
+    if (level > 0 && property("mute").toBool())
+        setProperty("mute", false);
+}
+
+void MpvClient::stepVolume(double by)
+{
+    command({"add", "volume", by});
+    if (by > 0 && property("mute").toBool())
+        setProperty("mute", false);
+}
+
+void MpvClient::toggleMute()
+{
+    if (!silent()) {
+        setProperty("mute", true);
+        return;
+    }
+    if (property("volume").toDouble() < 0.5) {
+        const double back = QSettings().value(volumeBackKey(), 50).toDouble();
+        setProperty("volume", back >= 1 ? back : 50);
+    }
+    setProperty("mute", false);
 }
 
 void MpvClient::setProperty(const QString &name, const QVariant &value)

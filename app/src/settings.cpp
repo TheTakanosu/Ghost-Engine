@@ -480,7 +480,9 @@ protected:
         const qreal line = height() - 12;
         for (int i = 0; i < kSteps; ++i) {
             const int percent = qRound((kFirst + i / 10.0) * 100);
-            const QRectF text(xOf(i) - 20, 0, 40, line - 12);
+            QRectF text(xOf(i) - 20, 0, 40, line - 12);
+            const qreal room = QFontMetricsF(small).horizontalAdvance(QString::number(percent)) / 2 + 1;
+            text.moveCenter(QPointF(qBound(room, xOf(i), width() - room), text.center().y()));   // whole at the ends too
             p.setPen(percent == 100 ? theme::accent() : (i == m_step ? theme::c().text : theme::c().muted));
             p.drawText(text, Qt::AlignHCenter | Qt::AlignTop, QString::number(percent));
             p.fillRect(QRectF(xOf(i) - 0.5, line - 9, 1, 5), theme::c().tick);
@@ -548,7 +550,9 @@ protected:
         p.setFont(small);
         const qreal line = height() - 12;
         for (int i = 0; i < m_values.size(); ++i) {
-            const QRectF text(xOf(i) - 24, 0, 48, line - 12);
+            QRectF text(xOf(i) - 24, 0, 48, line - 12);
+            const qreal room = QFontMetricsF(small).horizontalAdvance(QString::number(m_values[i]) + m_suffix) / 2 + 1;
+            text.moveCenter(QPointF(qBound(room, xOf(i), width() - room), text.center().y()));   // "60 s" was cut at a large zoom
             p.setPen(m_values[i] == m_usual ? theme::accent() : (i == m_step ? theme::c().text : theme::c().muted));
             p.drawText(text, Qt::AlignHCenter | Qt::AlignTop, QString::number(m_values[i]) + m_suffix);
             p.fillRect(QRectF(xOf(i) - 0.5, line - 9, 1, 5), theme::c().tick);

@@ -2358,14 +2358,14 @@ void VideoPage::setSpeed(double speed)
     m_speed->setText(qFuzzyCompare(speed, 1.0) ? QStringLiteral("1x") : QStringLiteral("%1x").arg(QString::number(speed, 'g', 3)));
 }
 
-void VideoPage::setVolume(int volume, bool muted)
+void VideoPage::setVolume(int volume)
 {
     if (!m_volume->isSliderDown()) {
         const QSignalBlocker quiet(m_volume);
         m_volume->setValue(volume);
     }
-    m_mute->setText(QString(QChar(muted || volume <= 0 ? 0xE74F : 0xE767)));
-    m_mute->setToolTip(muted ? "Unmute" : "Mute");
+    m_mute->setText(QString(QChar(volume <= 0 ? 0xE74F : 0xE767)));
+    m_mute->setToolTip(volume <= 0 ? "Unmute" : "Mute");
     if (m_miniVolume) {
         if (!m_miniVolume->isSliderDown()) {
             const QSignalBlocker quiet(m_miniVolume);

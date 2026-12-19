@@ -2,6 +2,7 @@
 
 #include "icons.h"
 #include "mpvclient.h"
+#include "settings.h"
 #include "theme.h"
 #include "thumbnails.h"
 #include "tiles.h"
@@ -70,9 +71,9 @@ public:
         setAttribute(Qt::WA_Hover);
     }
     // 0 (or muted) draws a cross; otherwise as many waves as the level earns.
-    void setLevel(int volume, bool muted)
+    void setLevel(int volume)
     {
-        const int waves = muted || volume <= 0 ? 0 : volume < 50 ? 1 : volume < 75 ? 2 : 3;
+        const int waves = volume <= 0 ? 0 : volume < 50 ? 1 : volume < 75 ? 2 : 3;
         if (waves != m_waves) {
             m_waves = waves;
             update();
@@ -263,7 +264,7 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
     right->addWidget(m_lyrics);
     right->addSpacing(6);
     m_speaker = new SpeakerIcon;
-    connect(m_speaker, &QAbstractButton::clicked, this, [this] { m_mpv->command({"cycle", "mute"}); });
+    connect(m_speaker, &QAbstractButton::clicked, this, [this] { m_mpv->toggleMute(); });
     right->addWidget(m_speaker);
     right->addWidget(m_volume);
     m_volumeNumber = new QLabel;
@@ -276,9 +277,9 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
     right->addWidget(m_volumeNumber, 0, Qt::AlignVCenter);
     connect(m_volume, &QSlider::valueChanged, this, [this](int v) {
         m_volumeNumber->setText(QStringLiteral("%1%").arg(v));
-        static_cast<SpeakerIcon *>(m_speaker)->setLevel(v, m_mpv->property("mute").toBool());
+        static_cast<SpeakerIcon *>(m_speaker)->setLevel(v);
     });
-    static_cast<SpeakerIcon *>(m_speaker)->setLevel(m_volume->value(), false);   // before mpv says anything
+    static_cast<SpeakerIcon *>(m_speaker)->setLevel(m_volume->value());   // before mpv says anything
 
     // Equal side columns keep the controls on the window's centre line,
     // whatever the title on the left is.
@@ -339,10 +340,10 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
         if (duration > 0)
             m_mpv->command({"seek", duration * m_position->value() / 1000.0, "absolute"});
     });
-    connect(m_volume, &QSlider::sliderMoved, this, [this](int v) { m_mpv->setProperty("volume", v); });
+    connect(m_volume, &QSlider::sliderMoved, this, [this](int v) { m_mpv->setVolume(v); });
     // A click jumps the handle without moving it, so sliderMoved never
     // comes; letting go sets the volume where the handle is.
-    connect(m_volume, &QSlider::sliderReleased, this, [this] { m_mpv->setProperty("volume", m_volume->value()); });
+    connect(m_volume, &QSlider::sliderReleased, this, [this] { m_mpv->setVolume(m_volume->value()); });
     connect(m_mpv, &MpvClient::propertyChanged, this, [this](const QString &name) { onProperty(name); });
     connect(m_mpv, &MpvClient::connectionChanged, this, [this](bool on) {
         if (!on)
@@ -371,7 +372,7 @@ bool NowPlayingBar::eventFilter(QObject *watched, QEvent *event)
         const int notches = static_cast<QWheelEvent *>(event)->angleDelta().y() / 120;
         const int v = qBound(0, m_volume->value() + notches * kVolumeStep, m_volume->maximum());
         m_volume->setValue(v);
-        m_mpv->setProperty("volume", v);
+        m_mpv->setVolume(v);
     }
     return true;
 }
@@ -437,6 +438,13 @@ void NowPlayingBar::setSubtitle(const QString &artist, const QString &where)
 
 void NowPlayingBar::showIdle()
 {
+    if (!m_mpv->connected()) {
+        // What the next song starts at: at 0 with a cross, it looked muted
+        // and the speaker could not bring it back.
+        bool ok = false;
+        const int starts = mpvconf::value("volume").toInt(&ok);
+        m_volume->setValue(ok ? starts : 100);
+    }
     m_playPause->setIcon(icons::Icon::Play);
     if (!m_resume.title.isEmpty()) {
         // Where the last session stopped, waiting for play.
@@ -580,10 +588,9 @@ void NowPlayingBar::onProperty(const QString &name)
         showShuffle();
     }
     if (name == "mute" || name == "volume")
-        static_cast<SpeakerIcon *>(m_speaker)->setLevel(int(m_mpv->property("volume").toDouble()),
-                                                        m_mpv->property("mute").toBool());
-    if (name == "volume" && !m_volume->isSliderDown())
-        m_volume->setValue(int(m_mpv->property("volume").toDouble()));
+        static_cast<SpeakerIcon *>(m_speaker)->setLevel(m_mpv->shownVolume());
+    if ((name == "mute" || name == "volume") && !m_volume->isSliderDown())
+        m_volume->setValue(m_mpv->shownVolume());
 }
 
 // The title's room: the left column less the cover and the + beside it.
