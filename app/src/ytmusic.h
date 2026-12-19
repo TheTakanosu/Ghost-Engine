@@ -38,6 +38,7 @@ struct Item {
     QString thumbnail;   // a picture URL YouTube gave with the row
     QString channelId;   // YouTube videos: the channel's "UC..." id, to follow it
     QString avatar;      // and the channel's picture, a small one
+    int year = 0;        // an album's or a single's, when its tile says it
     qint64 published = 0;   // a followed channel's video: when, in seconds since 1970
 
     // The playlist line it plays as: "#EXTINF:-1, <artist> - <title>" over a

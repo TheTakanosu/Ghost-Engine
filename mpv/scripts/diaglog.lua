@@ -43,4 +43,21 @@ end)
 for _, name in ipairs({ "vid", "ytdl-format", "user-data/ghost/audio", "user-data/ghost/video-mode" }) do
     mp.observe_property(name, "string", function(_, value) write("= " .. name .. " " .. tostring(value)) end)
 end
+-- A picture that stutters says nothing in mpv's log: the frames it dropped
+-- and the waits for the connection, when there were any (2026-12-19, for a
+-- friend's 4K videos that stutter while a playlist is imported).
+local last_drops = 0
+mp.add_periodic_timer(5, function()
+    local drops = (mp.get_property_number("frame-drop-count") or 0) + (mp.get_property_number("decoder-frame-drop-count") or 0)
+    if drops > last_drops then
+        write(string.format("dropped %d frames in 5 s at %.1f: %sx%s, %s fps, decoder %s, %.1f s ahead", drops - last_drops,
+              mp.get_property_number("time-pos") or 0, tostring(mp.get_property("video-params/w")),
+              tostring(mp.get_property("video-params/h")), tostring(mp.get_property("container-fps")),
+              tostring(mp.get_property("hwdec-current")), mp.get_property_number("demuxer-cache-duration") or 0))
+    end
+    last_drops = drops
+end)
+mp.observe_property("paused-for-cache", "bool", function(_, waiting)
+    if waiting then write("waiting for the connection at " .. tostring(mp.get_property("time-pos"))) end
+end)
 mp.register_event("shutdown", function() write("mpv closed") file:close() end)

@@ -3,6 +3,8 @@
 #include "ghostdialog.h"
 
 #include <QCloseEvent>
+#include <QDateTime>
+#include <QLocale>
 
 #include <QDialogButtonBox>
 #include <QInputDialog>
@@ -386,11 +388,17 @@ SpotifyImportDialog::SpotifyImportDialog(QWidget *parent) : QDialog(parent)
             [this](QString name, const QVector<spotify::Track> &tracks, int unread, const QString &error) {
         m_reading = false;
         m_coolTick->stop();
-        // Put away while it read: back in sight for the name or the error.
-        if (!isVisible()) {
+        // Put away while it read: it is not brought back over a game or a
+        // video in full screen. The list is saved under a name of its own
+        // (rename it as any list) and Windows says it is ready (Batin,
+        // 2026-12-12: a long import takes 10-15 minutes). An error waits here.
+        const bool away = !isVisible();
+        if (away && !error.isEmpty()) {
+            setAttribute(Qt::WA_ShowWithoutActivating, true);
             show();
-            raise();
-            activateWindow();
+            setAttribute(Qt::WA_ShowWithoutActivating, false);
+            if (onFailedAway)
+                onFailedAway(error);
         }
         m_import->setEnabled(true);
         m_text->setEnabled(true);
@@ -411,6 +419,8 @@ SpotifyImportDialog::SpotifyImportDialog(QWidget *parent) : QDialog(parent)
             kept << t;
         }
         const int twice = int(tracks.size() - kept.size());
+        if (name.isEmpty() && away)
+            name = QStringLiteral("Spotify import, %1").arg(QLocale(QLocale::English).toString(QDateTime::currentDateTime(), QStringLiteral("d MMM HH:mm")));
         if (name.isEmpty()) {
             bool ok = false;
             QStringList notes;
@@ -429,7 +439,7 @@ SpotifyImportDialog::SpotifyImportDialog(QWidget *parent) : QDialog(parent)
             }
         }
         if (onImported)
-            onImported(name, kept);
+            onImported(name, kept, away);
         accept();
     });
 }

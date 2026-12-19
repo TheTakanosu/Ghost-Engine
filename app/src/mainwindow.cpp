@@ -675,8 +675,12 @@ MainWindow::MainWindow()
         QStringList first, rest;
         QSet<QString> channels;
         const QStringList disliked = QSettings().value("youtube/disliked").toStringList();
-        for (const QString &id : QSettings().value("youtube/liked").toStringList().mid(0, 6))
-            first << id;
+        // Two of the last twelve liked, others each day: six, always the
+        // newest, filled Home with the same game and the same videos (Batin,
+        // 2026-12-07).
+        const QStringList liked = QSettings().value("youtube/liked").toStringList().mid(0, 12);
+        for (int i = 0; i < qMin<int>(2, liked.size()); ++i)
+            first << liked[(QDate::currentDate().dayOfYear() * 2 + i) % liked.size()];
         for (const ListeningStats::Entry &e : m_stats.history()) {
             if (!e.video || e.id.isEmpty() || first.contains(e.id) || rest.contains(e.id) || disliked.contains(e.id))
                 continue;
@@ -1964,6 +1968,7 @@ MainWindow::MainWindow()
     setLibraryCompact(m_split->sizes().value(0) < compactBelow());
 
     m_resolver.setYtDlp(QFileInfo(findMpv()).absoluteDir().filePath("yt-dlp.exe"));
+    m_resolver.watching = [this] { return videoShowing() && !m_mpv.property("pause").toBool(); };
     m_offline.setYtDlp(QFileInfo(findMpv()).absoluteDir().filePath("yt-dlp.exe"));
     // The same video mpv would play: the entry's own, songmatch's match for
     // a search, the one found for its cover, else the search itself.
@@ -3489,18 +3494,41 @@ void MainWindow::checkReleases()
 {
     // Each followed artist's page on YouTube Music, its newest singles and
     // albums. The first look at an artist only notes what is there; after
-    // that, what was not there before is new. 25 artists at most a round.
-    QStringList ids;
+    // that, what was not there before is new. Every one followed, a request
+    // every two seconds: only the first 25 were asked, and with 152 channels
+    // followed, most of them not musicians, no artist was (2026-12-19). One
+    // with no music of its own is asked again only after a week.
+    if (!m_releaseQueue.isEmpty())
+        return;   // the last round is still going
+    const QVariantMap none = QSettings().value("music/releasesNone").toMap();
+    const qint64 week = QDateTime::currentSecsSinceEpoch() - 7 * 86400;
     for (const auto &[id, name] : following())
-        if (id.startsWith(QLatin1String("UC")) && ids.size() < 25)
-            ids << id;
-    for (const QString &artistId : std::as_const(ids)) {
+        if (id.startsWith(QLatin1String("UC")) && none.value(id).toLongLong() < week)
+            m_releaseQueue << id;
+    askNextRelease();
+}
+
+void MainWindow::askNextRelease()
+{
+    if (m_releaseQueue.isEmpty())
+        return;
+    const QString artistId = m_releaseQueue.takeFirst();
+    if (!m_releaseQueue.isEmpty())
+        QTimer::singleShot(2000, this, &MainWindow::askNextRelease);
+    {
         m_ytClient.artist(artistId, [this, artistId](ytmusic::ArtistPage page) {
             if (!page.ok)
                 return;
-            QVector<ytmusic::Item> out = page.singles.mid(0, 3);
-            out += page.albums.mid(0, 2);
+            // All it shows: the page leads with what is played most, not with
+            // what is newest (Lofi Girl's 2024 single came first).
+            const QVector<ytmusic::Item> out = page.singles + page.albums;
             QSettings settings;
+            if (out.isEmpty()) {
+                QVariantMap none = settings.value("music/releasesNone").toMap();
+                none[artistId] = QDateTime::currentSecsSinceEpoch();
+                settings.setValue("music/releasesNone", none);
+                return;
+            }
             QVariantMap seenAll = settings.value("music/releasesSeen").toMap();
             const bool first = !seenAll.contains(artistId);
             QStringList seen = seenAll.value(artistId).toStringList();
@@ -3510,13 +3538,16 @@ void MainWindow::checkReleases()
                 if (it.id.isEmpty() || seen.contains(it.id))
                     continue;
                 seen << it.id;
-                if (first)
+                // An older one the page shows today and did not yesterday is
+                // not news.
+                const QDate today = QDate::currentDate();
+                if (first || it.year < (today.month() == 1 ? today.year() - 1 : today.year()))
                     continue;
                 fresh.prepend(QJsonObject{{"id", it.id}, {"title", it.title}, {"artist", page.name},
                                           {"cover", it.thumbnail}, {"at", double(QDateTime::currentSecsSinceEpoch())}});
                 added = true;
             }
-            seenAll[artistId] = seen.mid(qMax<qsizetype>(0, seen.size() - 60));
+            seenAll[artistId] = seen.mid(qMax<qsizetype>(0, seen.size() - 80));
             settings.setValue("music/releasesSeen", seenAll);
             if (added) {
                 while (fresh.size() > 20)
@@ -7578,9 +7609,27 @@ void MainWindow::openPlaylist(int index, bool keepView)
     }
     layoutHeader();
     // Ask for every song's cover now rather than as each row scrolls into
-    // view, so the list fills in while it is being looked at.
+    // view, so the list fills in while it is being looked at. A few at a
+    // time: read in one go, 200 covers held the window still for 0.3 s and
+    // a list of 1000 for over a second (2026-12-19).
+    const int round = ++m_coverRound;
+    QStringList targets;
     for (int row = 0; row < m_songs->count(); ++row)
-        m_covers.get(idForTarget(m_songs->item(row)->data(Qt::UserRole).toString()), ThumbnailCache::Size::Card);
+        targets << m_songs->item(row)->data(Qt::UserRole).toString();
+    askCovers(round, targets, 0);
+}
+
+void MainWindow::askCovers(int round, const QStringList &targets, int from)
+{
+    if (round != m_coverRound)
+        return;   // another list is open now
+    QElapsedTimer spent;
+    spent.start();
+    int at = from;
+    while (at < targets.size() && spent.elapsed() < 6)
+        m_covers.get(idForTarget(targets[at++]), ThumbnailCache::Size::Card);
+    if (at < targets.size())
+        QTimer::singleShot(4, this, [this, round, targets, at] { askCovers(round, targets, at); });
 }
 
 // -- songs: sort, search, reorder ---------------------------------------------
@@ -8104,8 +8153,26 @@ void MainWindow::buildTray()
                 bringToFront();
         }
     });
+    connect(m_tray, &QSystemTrayIcon::messageClicked, this, &MainWindow::openImported);
     updateTray();
     m_tray->show();
+}
+
+void MainWindow::notifyWindows(const QString &title, const QString &text)
+{
+    if (!MediaControls::notify(title, text, this, [this] { openImported(); }) && m_tray)
+        m_tray->showMessage(title, text, exeIcon());
+}
+
+void MainWindow::openImported()
+{
+    bringToFront();
+    if (m_importedPath.isEmpty())
+        return;
+    if (m_youtubeLayout)
+        setYouTubeLayout(false, false);
+    reopenAfter(m_importedPath);
+    m_importedPath.clear();
 }
 
 void MainWindow::updateTray()
@@ -10622,6 +10689,8 @@ void MainWindow::foundMenu(const QVector<ytmusic::Item> &items, const QPoint &gl
         menu.addAction(allKept ? QStringLiteral("Remove from Watch later") : QStringLiteral("Save to Watch later"), this,
                        [this, items, allKept] { setWatchLater(items, !allKept); });
     }
+    if (items.size() == 1 && videos && rating(items.first().id) == 1)
+        menu.addAction("Remove from Liked videos", this, [this, id = items.first().id] { unlikeVideo(id); });
     if (items.size() == 1 && videos && !items.first().channelId.isEmpty()) {
         const ytmusic::Item it = items.first();
         menu.addAction(QStringLiteral("Go to %1").arg(it.artist.isEmpty() ? QStringLiteral("the channel") : it.artist), this,
@@ -10958,6 +11027,24 @@ void MainWindow::showLikedVideos()
     const QVector<ytmusic::Item> items = likedVideos();
     m_searchPage->showVideos(items.isEmpty() ? QStringLiteral("Liked videos: nothing yet. Press Like under a video.")
                                              : QStringLiteral("Liked videos"), items);
+}
+
+void MainWindow::unlikeVideo(const QString &id)
+{
+    QSettings settings;
+    QStringList liked = settings.value("youtube/liked").toStringList();
+    liked.removeAll(id);
+    settings.setValue("youtube/liked", liked);
+    QJsonArray kept;
+    for (const QJsonValue &v : QJsonDocument::fromJson(settings.value("youtube/likedVideos").toByteArray()).array())
+        if (v.toObject().value("id").toString() != id)
+            kept.append(v);
+    settings.setValue("youtube/likedVideos", QJsonDocument(kept).toJson(QJsonDocument::Compact));
+    if (m_ratedId == id)
+        m_videoPage->setRating(0);
+    if (m_searchPage->showingVideos(QStringLiteral("Liked videos")))
+        showLikedVideos();
+    toast(QStringLiteral("Removed from Liked videos"));
 }
 
 int MainWindow::rating(const QString &id)
@@ -12409,9 +12496,12 @@ void MainWindow::importSpotify()
     dialog->setWindowModality(Qt::NonModal);
     connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
     dialog->onHiddenWhileReading = [this] {
-        toast(QStringLiteral("Still importing from Spotify: it opens again when it's done"));
+        toast(QStringLiteral("Still importing from Spotify: you'll get a notification when it's ready"));
     };
-    dialog->onImported = [this](const QString &name, const QVector<spotify::Track> &tracks) {
+    dialog->onFailedAway = [this](const QString &error) {
+        notifyWindows(QStringLiteral("The Spotify import stopped"), error);
+    };
+    dialog->onImported = [this](const QString &name, const QVector<spotify::Track> &tracks, bool away) {
         // As the bot writes a Spotify list: each song a YouTube search,
         // found when it plays (songmatch picks the right upload).
         const QString path = m_library.createPlaylist(name);
@@ -12428,10 +12518,16 @@ void MainWindow::importSpotify()
             return;
         }
         toast(QStringLiteral("Imported %1 songs: %2").arg(tracks.size()).arg(name));
+        // Windows' own notification, when the app was not being looked at.
+        if ((away || QGuiApplication::applicationState() != Qt::ApplicationActive)) {
+            m_importedPath = path;
+            notifyWindows(QStringLiteral("Your Spotify playlist is ready"),
+                          QStringLiteral("%1 · %2 songs").arg(name).arg(tracks.size()));
+        }
         // On the YouTube side, or with a video on its page, the list waits in
         // the library: opening it took the page from the video being watched
         // (2026-12-19).
-        if (m_youtubeLayout || m_pages->currentWidget() == m_videoPage) {
+        if (away || m_youtubeLayout || m_pages->currentWidget() == m_videoPage) {
             rescan();
             return;
         }

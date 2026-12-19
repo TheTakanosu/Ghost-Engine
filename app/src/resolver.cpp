@@ -18,6 +18,10 @@ namespace {
 // Each search is a 2-4 s yt-dlp run; four at once fills a new list in a
 // minute or so and still leaves the connection to the song playing.
 constexpr int kParallel = 4;
+// While a video plays, one: a friend of Batin's saw 4K videos stutter as an
+// import's covers were looked up (2026-12-19). Not reproduced here, 4K60 with
+// four at once dropped nothing; a cover can wait, a video cannot.
+constexpr int kParallelWatching = 1;
 
 // After everything else that wants the processor: these are only for covers
 // and lengths, and a video may be playing meanwhile.
@@ -192,7 +196,8 @@ void CoverResolver::startNext()
 {
     if (m_ytdlp.isEmpty() || !QFileInfo::exists(m_ytdlp))
         return;
-    while (m_running < kParallel && !m_queue.isEmpty()) {
+    const int parallel = watching && watching() ? kParallelWatching : kParallel;
+    while (m_running < parallel && !m_queue.isEmpty()) {
         const QString query = m_queue.dequeue();
         auto *process = new QProcess(this);
         // Python's own output encoding, so channel names keep their letters.

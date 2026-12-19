@@ -914,6 +914,9 @@ void Client::artist(const QString &id, std::function<void(ArtistPage)> done)
             for (const QJsonObject &tile : all(carousel.value("contents"), "musicTwoRowItemRenderer")) {
                 Item item = fromTwoRow(tile);
                 item.artist = page.name;
+                // "Single • 2026", "Album • 2024" or the year alone.
+                static const QRegularExpression year(QStringLiteral("\\b(19|20)\\d\\d\\b"));
+                item.year = year.match(runs(tile.value("subtitle"))).captured(0).toInt();
                 if (item.id.startsWith(QLatin1String("MPRE")) && !item.title.isEmpty())
                     *into << item;
             }

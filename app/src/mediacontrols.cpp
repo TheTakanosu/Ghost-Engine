@@ -23,6 +23,8 @@
 
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.h>
+#include <winrt/Windows.Data.Xml.Dom.h>
+#include <winrt/Windows.UI.Notifications.h>
 #include <winrt/Windows.Storage.Streams.h>
 
 namespace wm = winrt::Windows::Media;
@@ -152,6 +154,35 @@ void MediaControls::tagShortcuts()
             }
             link->Release();
         }
+    }
+}
+
+bool MediaControls::notify(const QString &title, const QString &text, QObject *context, const std::function<void()> &clicked)
+{
+    // The tray's balloon never reached Windows' notifications when tried
+    // (2026-12-19), so a toast of the app's own.
+    namespace wn = winrt::Windows::UI::Notifications;
+    try {
+        winrt::Windows::Data::Xml::Dom::XmlDocument xml;
+        const QString body = QStringLiteral("<toast><visual><binding template=\"ToastGeneric\"><text>%1</text><text>%2</text>"
+                                            "</binding></visual><audio silent=\"true\"/></toast>")
+                                 .arg(title.toHtmlEscaped(), text.toHtmlEscaped());
+        xml.LoadXml(winrt::hstring(reinterpret_cast<const wchar_t *>(body.utf16()), uint32_t(body.size())));
+        auto notifier = wn::ToastNotificationManager::CreateToastNotifier(kAppId);
+        if (notifier.Setting() != wn::NotificationSetting::Enabled)
+            return false;
+        // Kept while it can still be clicked: let go of, its click is lost.
+        static wn::ToastNotification last{nullptr};
+        last = wn::ToastNotification(xml);
+        QPointer<QObject> to(context);
+        last.Activated([to, clicked](auto &&, auto &&) {
+            if (to && clicked)
+                QMetaObject::invokeMethod(to, clicked, Qt::QueuedConnection);
+        });
+        notifier.Show(last);
+        return true;
+    } catch (const winrt::hresult_error &) {
+        return false;
     }
 }
 

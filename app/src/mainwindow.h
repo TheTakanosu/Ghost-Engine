@@ -728,6 +728,12 @@ private:
     bool m_updateAsked = false;     // the check was asked for, so say "up to date" too
     QPushButton *m_updateButton = nullptr;   // the top bar's, while something is behind
     class QSystemTrayIcon *m_tray = nullptr;
+    QString m_importedPath;   // the list its notification opens when clicked
+    void notifyWindows(const QString &title, const QString &text);
+    void openImported();
+    void unlikeVideo(const QString &id);
+    void askCovers(int round, const QStringList &targets, int from);
+    int m_coverRound = 0;   // the list whose covers are being asked for
     class TrayMenu *m_trayMenu = nullptr;
     bool m_quitting = false;        // Quit, not the window's close button kept in the tray
     QSet<int> m_failedSongs;        // entries that failed since a song last opened
@@ -748,6 +754,8 @@ private:
     QTimer m_releasesTimer;
     class QNetworkAccessManager *m_releaseNet = nullptr;
     void checkReleases();
+    void askNextRelease();
+    QStringList m_releaseQueue;   // followed channels still to ask this round
     void showReleases();
     QListWidget *m_recentPlayed = nullptr;
     QLabel *m_recentPlayedTitle = nullptr;

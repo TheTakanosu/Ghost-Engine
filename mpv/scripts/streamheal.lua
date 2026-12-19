@@ -196,6 +196,34 @@ mp.add_periodic_timer(1, function()
     end
 end)
 
+-- At its very start a video is not let play on in silence for those two
+-- seconds (Batin: "better two seconds more of loading, then picture and
+-- sound together"): no sound in the first 0.6 s of picture, and it is held
+-- and opened again from where it began.
+local began_at = nil
+mp.register_event('start-file', function() began_at = nil end)
+mp.register_event('playback-restart', function()
+    if began_at then return end
+    began_at = mp.get_property_number('time-pos') or 0
+    local id = mp.get_property_number('playlist-playing-pos')
+    local function look(left)
+        if not began_at or mp.get_property_number('playlist-playing-pos') ~= id or resume_at or tries >= 3 then return end
+        if mp.get_property_bool('pause') or mp.get_property_bool('seeking') or mp.get_property_bool('user-data/ghost/live')
+           or mp.get_property_number('audio-pts') then return end
+        local vid, aid = mp.get_property('vid'), mp.get_property('aid')
+        local path = mp.get_property('path', '')
+        local pos = mp.get_property_number('time-pos')
+        if not vid or vid == 'no' or not aid or aid == 'no' or not pos
+           or not (path:find('^https?://') or path:find('^ytdl://')) then return end
+        if pos - began_at >= 0.6 then
+            heal_sound(math.max(0, began_at))
+        elseif left > 0 then
+            mp.add_timeout(0.2, function() look(left - 1) end)
+        end
+    end
+    mp.add_timeout(0.3, function() look(15) end)
+end)
+
 
 -- A file that "ends" long before its end: YouTube refused its streams (HTTP
 -- 403) and mpv took that for the end, then played the next entry. "Switch

@@ -540,6 +540,9 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     m_homeGrid->setResizeMode(QListView::Fixed);
     m_homeGrid->setUniformItemSizes(true);
     m_homeGrid->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    // No box drawn while dragging over the cards: after "Show less from" it
+    // stayed and followed the mouse (Batin, 2026-12-07).
+    m_homeGrid->setSelectionRectVisible(false);
     m_homeGrid->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_homeGrid->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_homeGrid->setFrameShape(QFrame::NoFrame);
@@ -1674,6 +1677,13 @@ bool SearchPage::eventFilter(QObject *watched, QEvent *event)
 {
     if (m_homeGrid && watched == m_homeGrid->viewport() && event->type() == QEvent::Resize)
         QTimer::singleShot(0, this, &SearchPage::fitHomeGrid);
+    // A hidden card's press starts nothing: its release is taken below (Undo),
+    // and the grid, never told of it, went on selecting with the mouse up.
+    if (m_homeGrid && watched == m_homeGrid->viewport() && event->type() == QEvent::MouseButtonPress) {
+        QListWidgetItem *item = m_homeGrid->itemAt(static_cast<QMouseEvent *>(event)->position().toPoint());
+        if (item && item->data(tiles::kHiddenRole).toBool())
+            return true;
+    }
     // The channel's picture on a card opens the channel, as on YouTube. Its
     // place is the card delegate's: under the 16:9 thumbnail, at the left.
     if (m_homeGrid && watched == m_homeGrid->viewport() && event->type() == QEvent::MouseButtonRelease &&

@@ -86,9 +86,11 @@ class SpotifyImportDialog : public QDialog {
 public:
     explicit SpotifyImportDialog(QWidget *parent = nullptr);
     // Called with the list read and its name (asked for a track list).
-    std::function<void(const QString &name, const QVector<spotify::Track> &tracks)> onImported;
-    // Closed while it reads: it goes on out of sight, and comes back when
-    // done (said by the app, with a toast).
+    std::function<void(const QString &name, const QVector<spotify::Track> &tracks, bool away)> onImported;
+    // It stopped with an error while out of sight.
+    std::function<void(const QString &error)> onFailedAway;
+    // Closed while it reads: it goes on out of sight, and the app says when
+    // the list is there (a toast, and Windows' notification).
     std::function<void()> onHiddenWhileReading;
 
 protected:

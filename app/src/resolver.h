@@ -7,6 +7,8 @@
 #include <QSet>
 #include <QString>
 
+#include <functional>
+
 // Finds a video for a search entry nobody has played yet, only so it can have
 // a cover and a length: one "yt-dlp ytsearch1:" per query, four at a time,
 // remembered on disk. What plays is still songmatch.lua's choice; this is a
@@ -18,6 +20,8 @@ public:
     explicit CoverResolver(QObject *parent = nullptr);
 
     void setYtDlp(const QString &path) { m_ytdlp = path; }
+    // A video is on screen: the searches go one at a time meanwhile.
+    std::function<bool()> watching;
 
     // The id found earlier, or empty; an empty answer also queues the search.
     QString idFor(const QString &query);

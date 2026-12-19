@@ -26,6 +26,10 @@ public:
     // The shortcuts to this exe given that id (a few seconds after start:
     // it reads every Start menu shortcut).
     static void tagShortcuts();
+    // Windows' own notification, under the app's name; clicked runs on the
+    // app's thread. False when Windows would not take it (no Start menu
+    // shortcut, notifications off): a tray balloon can stand in.
+    static bool notify(const QString &title, const QString &text, QObject *context, const std::function<void()> &clicked);
 
     void setActive(bool active);   // something loaded
     void setPlaying(bool playing);
