@@ -24,6 +24,8 @@ public:
     // The next list mpv loads starts shuffled (or not); the app knows, mpv
     // does not say.
     void expectList(bool shuffled);
+    // Shuffle pressed on: the app puts the list in its own random order.
+    std::function<void()> onShuffle;
     // The playing song's number as the app shows it (row in the open list,
     // or its place in the file); 0 when it cannot tell.
     std::function<int()> numberFor;

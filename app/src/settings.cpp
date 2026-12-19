@@ -9,6 +9,7 @@
 #include "equalizer.h"
 #include "icons.h"
 #include "ghostdialog.h"
+#include "taste.h"
 #include "theme.h"
 #include "ytmusic.h"
 
@@ -856,6 +857,43 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     connect(m_autoplay, &QAbstractButton::toggled, this, [this](bool on) {
         if (!m_loading)
             QSettings().setValue("playback/autoplay", on);
+    });
+    // "Don't play this song" in a song's menu; a radio's song is hard to
+    // find again, so they are listed here.
+    auto *never = new QPushButton("Show");
+    connect(never, &QPushButton::clicked, this, [this, never] {
+        QMenu menu(never);
+        const QList<taste::Hidden> songs = taste::hiddenSongs();
+        // A line of its own: the menu's look leaves a section's title out.
+        menu.addAction(songs.isEmpty() ? QStringLiteral("None yet") : QStringLiteral("Click one to play it again:"))->setEnabled(false);
+        for (const taste::Hidden &h : songs.mid(0, 25))
+            menu.addAction(QString(h.name).replace('&', QStringLiteral("&&")), this, [this, h] {
+                taste::unhide(h.id, h.target, h.name);
+                if (onNeverChanged)
+                    onNeverChanged();
+            });
+        if (songs.size() > 1) {
+            menu.addSeparator();
+            menu.addAction(QStringLiteral("Play all %1 again").arg(songs.size()), this, [this, songs] {
+                for (const taste::Hidden &h : songs)
+                    taste::unhide(h.id, h.target, h.name);
+                if (onNeverChanged)
+                    onNeverChanged();
+            });
+        }
+        menu.exec(never->mapToGlobal(QPoint(0, never->height() + 4)));
+    });
+    addRow(playback, "Songs you don't play",
+           "Passed over in lists, shuffles and radios. Right-click a song and choose Don't play this song.", never);
+    m_skipSilence = new ToggleSwitch;
+    addRow(playback, "Skip silence at the end",
+           "When a song ends in silence, the next one starts. Pauses inside a song stay.", m_skipSilence);
+    connect(m_skipSilence, &QAbstractButton::toggled, this, [this](bool on) {
+        if (m_loading)
+            return;
+        QSettings().setValue("playback/skipSilence", on);
+        if (onSkipSilenceChanged)
+            onSkipSilenceChanged(on);
     });
     // Where the sound goes (Batin, 2026-12-07), as Spotify's device menu:
     // headphones while the speakers stay Windows' default.
@@ -1773,6 +1811,7 @@ void SettingsPage::load()
     m_resume->setChecked(settings.value("playback/resume", true).toBool());
     m_autoplay->setChecked(settings.value("playback/autoplay", true).toBool());
     m_normalize->setChecked(settings.value("playback/normalize", true).toBool());
+    m_skipSilence->setChecked(settings.value("playback/skipSilence", false).toBool());
     fillAudioDevices();
     m_eqOn->setChecked(equalizer::enabled());
     m_eqPanel->setVisible(equalizer::enabled());

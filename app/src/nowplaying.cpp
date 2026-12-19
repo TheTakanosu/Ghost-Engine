@@ -310,7 +310,10 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
             return;
         // Unshuffling puts the list back in its own order, the song playing
         // keeps playing.
-        m_mpv->command({m_shuffled ? "playlist-unshuffle" : "playlist-shuffle"});
+        if (!m_shuffled && onShuffle)
+            onShuffle();
+        else
+            m_mpv->command({m_shuffled ? "playlist-unshuffle" : "playlist-shuffle"});
         m_shuffled = !m_shuffled;
         showShuffle();
     });
@@ -402,6 +405,10 @@ void NowPlayingBar::setDetached(bool on)
     }
     for (const char *name : {"media-title", "path", "pause", "time-pos", "duration", "loop-file", "user-data/ghost/source"})
         onProperty(QLatin1String(name));
+    // An mpv just started names its list before it says these are songs: the
+    // bar stood detached for that moment and missed it.
+    if (m_expect >= 0)
+        onProperty(QStringLiteral("playlist-path"));
 }
 
 void NowPlayingBar::setSubtitle(const QString &artist, const QString &where)
@@ -581,7 +588,9 @@ void NowPlayingBar::onProperty(const QString &name)
     }
     if (name == "loop-file" || name == "loop-playlist")
         showRepeat();
-    if (name == "playlist-path") {
+    // Between two lists mpv says there is none: what was asked of the next one
+    // was used up on that, and a list started shuffled showed shuffle off.
+    if (name == "playlist-path" && !m_mpv->property("playlist-path").toString().isEmpty()) {
         // A new list is in its own order, unless this app asked otherwise.
         m_shuffled = m_expect == 1;
         m_expect = -1;

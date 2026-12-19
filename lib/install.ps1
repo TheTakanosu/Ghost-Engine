@@ -174,10 +174,17 @@ function Install-NodeFrom([string]$Target, [string]$Temp) {
 }
 
 function Get-Json([string]$Url) {
-    Invoke-RestMethod -Uri $Url -Headers @{
+    $headers = @{
         "Accept"     = "application/vnd.github+json"
         "User-Agent" = "Ghost-Engine-MPV-Setup"
     }
+    # Only the release run's test install sets this: a build machine shares
+    # its address, and GitHub's 60 nameless questions an hour were used up
+    # (1.8.4). Nobody else needs a token.
+    if ($env:GHOST_CI_TOKEN -and $Url -like "https://api.github.com/*") {
+        $headers["Authorization"] = "Bearer $env:GHOST_CI_TOKEN"
+    }
+    Invoke-RestMethod -Uri $Url -Headers $headers
 }
 
 # A release file, by its usual link and, when that fails, through GitHub's

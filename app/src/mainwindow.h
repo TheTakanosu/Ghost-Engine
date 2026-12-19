@@ -203,6 +203,17 @@ public:
 private:
     void undoSongEdit();
     void applyPendingOrder();
+    // Shuffle (taste.h): the list playing in an order that leans away from
+    // what was heard lately, the playing song first, then what is queued.
+    void shufflePlaying();
+    void applyPendingShuffle();
+    QVector<int> shuffleOrder(const QVector<PlaylistEntry> &entries, const QDateTime &at, quint32 seed);
+    // "Don't play this song": passed over wherever it comes up by itself.
+    bool isNever(const QString &target, const QString &name);
+    void setNever(const QString &target, const QString &name, bool on);
+    void neverAction(QMenu *menu, const QString &target, const QString &name);
+    void dropNever();
+    void markNeverRows();
     void showHome();
     void showYouTube();
     // Lights the YouTube menu's row for the page that is open, and no other:
@@ -791,6 +802,7 @@ private:
     QList<std::pair<SortKey, QPushButton *>> m_sortButtons;
     SortKey m_sortKey = SortKey::Custom;
     bool m_sortDescending = false;
+    QDateTime m_shuffleAt;         // when it was shuffled: plays since do not move its songs
     quint32 m_shuffleSeed = 0;     // the order a shuffled list is shown in
     QWidget *m_pageShuffle = nullptr;
     // The file as it was before the last drag or removal, for Ctrl+Z.
@@ -811,6 +823,7 @@ private:
     void closeExtraPlayers(bool all);
     QString m_pendingPath;
     QVector<int> m_pendingOrder;
+    bool m_pendingShuffle = false;   // the list opening is to be shuffled once it is there
     int m_pendingSerial = 0;
     // The playing list's entries, for the bar's song number.
     QString m_numberedList;

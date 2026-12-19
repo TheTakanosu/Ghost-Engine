@@ -698,6 +698,12 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "A video's red line shows as soon as you go back to the page it was on.",
             "Fixes: the bell's red dot shows when the app opens; turning a channel's notifications on again no longer announces old videos; turning the history off clears the red lines too.",
         }},
+        {QStringLiteral("1.8.5"), {
+            "Shuffle plays what you haven't heard lately first, and the songs you have had on repeat later. It also starts with a different song each time.",
+            "Don't play this song: right-click a song and it is passed over in lists, shuffles and radios. It stays in your playlist; Settings > Playback lists them and plays them again.",
+            "Skip silence at the end: when a song ends in silence, the next one starts. Off until you turn it on in Settings > Playback.",
+            "Fixes: a long list started shuffled or sorted no longer holds the app still for some seconds, and the shuffle button shows that it is on; after a shuffled list, Play starts the song the player bar shows.",
+        }},
     };
     return notes;
 }

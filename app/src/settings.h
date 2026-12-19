@@ -68,6 +68,8 @@ public:
     std::function<void(bool on)> onHistoryChanged;
     std::function<void()> onResumeChanged;
     std::function<void(bool)> onNormalizeChanged;
+    std::function<void(bool)> onSkipSilenceChanged;
+    std::function<void()> onNeverChanged;   // a song plays again
     // Sound output picked: its mpv name, empty for the system's default.
     std::function<void(const QString &device)> onAudioDeviceChanged;
     // The equalizer: one band's gain moved (its index), or -1 for the
@@ -152,6 +154,7 @@ private:
     ToggleSwitch *m_resume;
     ToggleSwitch *m_autoplay;
     ToggleSwitch *m_normalize;
+    ToggleSwitch *m_skipSilence;
     QComboBox *m_audioDevice;
     void fillAudioDevices();
     ToggleSwitch *m_eqOn = nullptr;

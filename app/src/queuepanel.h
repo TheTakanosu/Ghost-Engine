@@ -52,6 +52,7 @@ public:
     std::function<void(int index)> onPlayRecent;    // a Recently played row
     std::function<void(const QList<int> &indices)> onQueueRecent;
     std::function<void(int index, bool recent)> onArtist;
+    std::function<void(int index, bool recent)> onNever;   // "Don't play this song"
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

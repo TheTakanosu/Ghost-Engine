@@ -31,6 +31,7 @@
 #include "mediacontrols.h"
 #include <QStackedLayout>
 #include "ghostdialog.h"
+#include "taste.h"
 #include "theme.h"
 #include "tiles.h"
 
@@ -1252,6 +1253,23 @@ MainWindow::MainWindow()
                 songs << *e;
         queueSongs(songs, false);
     };
+    m_queuePanel->onNever = [this](int index, bool recent) {
+        if (recent) {
+            const QList<ListeningStats::Entry> history = m_stats.history();
+            if (index < 0 || index >= history.size())
+                return;
+            const ListeningStats::Entry &e = history[index];
+            setNever(e.id.isEmpty() ? QString() : QStringLiteral("https://www.youtube.com/watch?v=") + e.id,
+                     e.artist.isEmpty() ? e.title : e.artist + QStringLiteral(" - ") + e.title, true);
+            return;
+        }
+        const QVariantMap e = m_mpv.property("playlist").toList().value(index).toMap();
+        const QString target = e.value("filename").toString();
+        QString name = e.value("title").toString();
+        if (name.isEmpty())
+            name = m_queueTitles.value(target, m_autoplayTitles.value(target));
+        setNever(target, name, true);
+    };
     m_queuePanel->onArtist = [this](int index, bool recent) {
         if (recent) {
             const QList<ListeningStats::Entry> history = m_stats.history();
@@ -1490,6 +1508,9 @@ MainWindow::MainWindow()
     };
     m_settings->onResumeChanged = [this] { showResume(); };
     m_settings->onNormalizeChanged = [this](bool) { applyNormalize(); };
+    m_settings->onSkipSilenceChanged = [this](bool on) { m_mpv.setProperty("user-data/ghost/skip-silence", on); };
+    m_settings->onNeverChanged = [this] { markNeverRows(); };
+    m_nowPlaying->onShuffle = [this] { shufflePlaying(); };
     // At once, while it plays: mpv moves the sound over without stopping.
     m_settings->onAudioDeviceChanged = [this](const QString &) {
         if (m_mpv.connected()) {
@@ -1925,8 +1946,10 @@ MainWindow::MainWindow()
     connect(&m_mpv, &MpvClient::connectionChanged, this, [this] { m_panelSoon.start(); });
     connect(&m_mpv, &MpvClient::connectionChanged, this, [this](bool on) {
         m_eqInChain = false;   // a new mpv has none
-        if (on)
+        if (on) {
             applyNormalize();   // and the equalizer after it
+            m_mpv.setProperty("user-data/ghost/skip-silence", QSettings().value("playback/skipSilence", false).toBool());
+        }
     });
 
     QSettings settings;
@@ -2080,8 +2103,12 @@ MainWindow::MainWindow()
         }
         if (name == "playlist-pos" || name == "playlist-count" || name == "loop-playlist" || name == "loop-file")
             maybeAutoplay();
-        if (name == "playlist-count" || name == "playlist-path" || name == "path")
+        if (name == "playlist" || name == "playlist-count" || name == "playlist-path" || name == "path" ||
+            name == "playlist-pos") {
             applyPendingOrder();
+            applyPendingShuffle();
+            dropNever();
+        }
         // A song's lyrics are looked up once its length is known, which
         // tells versions of it apart.
         if (name == "duration")
@@ -3747,6 +3774,7 @@ QWidget *MainWindow::buildPlaylistPage()
             sortBy(SortKey::Custom);
         } else {
             m_shuffleSeed = QRandomGenerator::global()->generate();
+            m_shuffleAt = QDateTime::currentDateTime();
             sortBy(SortKey::Shuffled);
         }
     });
@@ -3922,6 +3950,8 @@ QWidget *MainWindow::buildPlaylistPage()
             }
             menu.addAction("Add to queue", this, [this, picked] { queueSongs(picked, false); });
             menu.addAction("Play next", this, [this, picked] { queueSongs(picked, true); });
+            if (picked.size() == 1)
+                neverAction(&menu, picked.first().target, picked.first().title);
         }
         QMenu *to = menu.addMenu(count > 1 ? QStringLiteral("Add %1 songs to playlist").arg(count) : QStringLiteral("Add to playlist"));
         to->addAction("New playlist...", this, [this] { newPlaylist(QString(), true, m_library.playlists().value(m_open).audio); });
@@ -5990,6 +6020,16 @@ void MainWindow::saveResume()
         if (m_queueIds.contains(entries[i].toMap().value("id").toLongLong()))
             --filePos;
     const QVector<PlaylistEntry> own = Playlist::peek(list).readEntries();
+    // Shuffled, or with songs passed over, mpv's place is not the file's:
+    // the song named here and the one Play started were two.
+    if (own.value(filePos).target != path) {
+        int nearest = -1;
+        for (int i = 0; i < own.size(); ++i)
+            if (own[i].target == path && (nearest < 0 || qAbs(i - filePos) < qAbs(nearest - filePos)))
+                nearest = i;
+        if (nearest >= 0)
+            filePos = nearest;
+    }
     double second = m_mpv.property("time-pos").toDouble();
     if ((playingQueued() || filePos >= own.size()) && !own.isEmpty()) {
         second = 0;
@@ -7722,7 +7762,9 @@ void MainWindow::openPlaylist(int index, bool keepView)
     const QStringList sort = QSettings().value("sort/" + QFileInfo(p.path).fileName()).toStringList();
     m_sortKey = static_cast<SortKey>(sort.value(0).toInt());
     m_shuffleSeed = sort.value(2).toUInt();
+    m_shuffleAt = QDateTime::fromString(sort.value(3), Qt::ISODate);   // none before 1.8.5: a plain shuffle
     m_sortDescending = sort.value(1) == "desc";
+    markNeverRows();
     fillDurations();
     applySort();   // and filterSongs, which shows the empty hint
     showDownloadState();
@@ -7781,7 +7823,8 @@ void MainWindow::sortBy(SortKey key)
         else
             settings.setValue("sort/" + file, QStringList{QString::number(int(m_sortKey)),
                                                           m_sortDescending ? "desc" : "asc",
-                                                          QString::number(m_shuffleSeed)});
+                                                          QString::number(m_shuffleSeed),
+                                                          m_shuffleAt.toString(Qt::ISODate)});
     }
     applySort();
 }
@@ -7802,8 +7845,21 @@ void MainWindow::applySort()
     // same permutation of the file's entries.
     QVector<int> rank(items.size());
     if (key == SortKey::Shuffled) {
-        std::iota(rank.begin(), rank.end(), 0);
-        std::shuffle(rank.begin(), rank.end(), std::mt19937(m_shuffleSeed));
+        if (m_shuffleAt.isValid()) {
+            QVector<PlaylistEntry> songs(items.size());
+            for (const QListWidgetItem *item : std::as_const(items)) {
+                const QString artist = item->data(tiles::kArtistRole).toString();
+                if (const int i = entry(item); i >= 0 && i < songs.size())
+                    songs[i] = {artist.isEmpty() ? item->text() : artist + QStringLiteral(" - ") + item->text(),
+                                item->data(Qt::UserRole).toString(), {}};
+            }
+            const QVector<int> order = shuffleOrder(songs, m_shuffleAt, m_shuffleSeed);
+            for (int place = 0; place < order.size(); ++place)
+                rank[order[place]] = place;
+        } else {
+            std::iota(rank.begin(), rank.end(), 0);
+            std::shuffle(rank.begin(), rank.end(), std::mt19937(m_shuffleSeed));
+        }
     }
     std::stable_sort(items.begin(), items.end(), [&](const QListWidgetItem *a, const QListWidgetItem *b) {
         int c = 0;
@@ -8363,6 +8419,18 @@ void MainWindow::playOpen(int row, bool shuffle)
     play(m_library.playlists()[m_open].path, shuffle, entry, sorted && !shuffle ? order : QVector<int>{});
 }
 
+// An mpv option value that may hold commas: "%<bytes>%<text>".
+static QString mpvQuoted(const QString &text)
+{
+    return QLatin1Char('%') + QString::number(text.toUtf8().size()) + QLatin1Char('%') + text;
+}
+
+// Entry ids for playorder.lua.
+static QString jsonIds(const QVariantList &ids)
+{
+    return QString::fromUtf8(QJsonDocument(QJsonArray::fromVariantList(ids)).toJson(QJsonDocument::Compact));
+}
+
 void MainWindow::applyPendingOrder()
 {
     // Once mpv has expanded the .m3u, move its entries into the shown order.
@@ -8376,16 +8444,171 @@ void MainWindow::applyPendingOrder()
         QFileInfo(m_mpv.property("path").toString()).absoluteFilePath().compare(list, Qt::CaseInsensitive) == 0 ||
         m_mpv.property("playlist-count").toInt() != m_pendingOrder.size())
         return;
-    QVector<int> at(m_pendingOrder.size());
-    std::iota(at.begin(), at.end(), 0);   // which entry sits at each place now
-    for (int place = 0; place < m_pendingOrder.size(); ++place) {
-        const int from = at.indexOf(m_pendingOrder[place]);
-        if (from != place) {
-            m_mpv.command({"playlist-move", from, place});
-            at.move(from, place);
+    const QVariantList entries = m_mpv.property("playlist").toList();
+    if (entries.size() != m_pendingOrder.size() ||
+        entries.value(m_mpv.property("playlist-pos").toInt()).toMap().value("filename") != m_mpv.property("path"))
+        return;   // the last list's still: its own comes in a moment
+    QVariantList order;
+    for (int entry : std::as_const(m_pendingOrder))
+        order << entries.value(entry).toMap().value("id");
+    m_mpv.command({"script-message", "ghost-order", jsonIds(order), "keep"});
+    m_pendingOrder.clear();
+}
+
+// -- shuffle, and songs not to play ----------------------------------------------
+
+QVector<int> MainWindow::shuffleOrder(const QVector<PlaylistEntry> &entries, const QDateTime &at, quint32 seed)
+{
+    QVector<taste::Song> songs;
+    songs.reserve(entries.size());
+    for (const PlaylistEntry &e : entries)
+        songs << taste::Song{idForTarget(e.target), e.title};
+    return taste::shuffled(songs, m_stats.history(), at, seed);
+}
+
+void MainWindow::shufflePlaying()
+{
+    const QVariantList entries = m_mpv.property("playlist").toList();
+    if (entries.size() < 2)
+        return;
+    QVariantList order, queued, restIds;
+    QVector<PlaylistEntry> rest;
+    for (const QVariant &v : entries) {
+        const QVariantMap e = v.toMap();
+        const QVariant id = e.value("id");
+        if (e.value("current").toBool()) {
+            order << id;
+        } else if (m_queueIds.contains(id.toLongLong())) {
+            queued << id;
+        } else {
+            const QString target = e.value("filename").toString();
+            const QString title = e.value("title").toString();
+            rest << PlaylistEntry{title.isEmpty() ? m_autoplayTitles.value(target) : title, target, {}};
+            restIds << id;
         }
     }
-    m_pendingOrder.clear();
+    order += queued;
+    for (int i : shuffleOrder(rest, QDateTime::currentDateTime(), QRandomGenerator::global()->generate()))
+        order << restIds[i];
+    m_mpv.command({"script-message", "ghost-order", jsonIds(order)});
+}
+
+void MainWindow::applyPendingShuffle()
+{
+    // As applyPendingOrder: once the .m3u has become its songs.
+    if (!m_pendingShuffle || !m_mpv.connected())
+        return;
+    const QString list = QFileInfo(m_pendingPath).absoluteFilePath();
+    const QString path = m_mpv.property("path").toString();
+    if (path.isEmpty() ||
+        QFileInfo(m_mpv.property("playlist-path").toString()).absoluteFilePath().compare(list, Qt::CaseInsensitive) != 0 ||
+        QFileInfo(path).absoluteFilePath().compare(list, Qt::CaseInsensitive) == 0)
+        return;
+    // mpv sends its properties one by one: only when they tell of one list.
+    const QVariantList entries = m_mpv.property("playlist").toList();
+    const int pos = m_mpv.property("playlist-pos").toInt();
+    if (entries.size() != m_mpv.property("playlist-count").toInt() || pos < 0 ||
+        entries.value(pos).toMap().value("filename").toString() != path)
+        return;
+    m_pendingShuffle = false;
+    shufflePlaying();
+}
+
+bool MainWindow::isNever(const QString &target, const QString &name)
+{
+    return !taste::hiddenSongs().isEmpty() && taste::hidden(idForTarget(target), target, name);
+}
+
+void MainWindow::setNever(const QString &target, const QString &name, bool on)
+{
+    if (target.isEmpty() && name.isEmpty())
+        return;
+    const QString id = idForTarget(target);
+    const QString shown = name.isEmpty() ? QStringLiteral("this song") : name;
+    if (on) {
+        taste::hide({id, target, shown});
+        const QString path = m_mpv.property("path").toString();
+        const bool playing = m_mpv.connected() && !path.isEmpty() && m_mpv.property("user-data/ghost/audio").toBool() &&
+                             (path == target || (!id.isEmpty() && youtube::videoId(playingTarget()) == id));
+        // Where it stood in what plays, for Undo to put it back there.
+        const QString list = playingListPath();
+        int place = -1;
+        QString line, title;
+        const QVariantList entries = m_mpv.property("playlist").toList();
+        for (int i = 0; i < entries.size() && place < 0 && m_mpv.connected(); ++i) {
+            const QVariantMap e = entries[i].toMap();
+            line = e.value("filename").toString();
+            title = e.value("title").toString();
+            if (playing ? e.value("current").toBool() : isNever(line, title))
+                place = i;
+        }
+        toastWithAction(QStringLiteral("Won't play again: %1").arg(shown), QStringLiteral("Undo"),
+                        [this, target, name, list, place, line, title, playing] {
+            setNever(target, name, false);
+            if (place < 0 || !m_mpv.connected() || playingListPath() != list)
+                return;
+            for (const QVariant &v : m_mpv.property("playlist").toList())
+                if (v.toMap().value("filename").toString() == line)
+                    return;   // still there
+            const int at = qMin(place, m_mpv.property("playlist-count").toInt());
+            QVariantList command{"loadfile", line, "insert-at", at};
+            if (!title.isEmpty())
+                command << QStringLiteral("force-media-title=") + mpvQuoted(title);
+            m_mpv.command(command);
+            if (playing)
+                m_mpv.command({"playlist-play-index", at});
+        });
+        // Playing now: on to the next one; the only one of its list stops.
+        if (playing) {
+            if (m_mpv.property("playlist-count").toInt() > 1)
+                m_mpv.command({"playlist-next"});
+            else
+                m_mpv.setProperty("pause", true);
+        }
+        dropNever();
+    } else {
+        taste::unhide(id, target, shown);
+        toast(QStringLiteral("Plays again: %1").arg(shown));
+    }
+    markNeverRows();
+}
+
+void MainWindow::neverAction(QMenu *menu, const QString &target, const QString &name)
+{
+    const bool never = isNever(target, name);
+    menu->addAction(never ? QStringLiteral("Play this song again") : QStringLiteral("Don't play this song"), this,
+                    [this, target, name, never] { setNever(target, name, !never); });
+}
+
+void MainWindow::dropNever()
+{
+    // Out of mpv's list, never out of the file. The one playing stays (it
+    // was asked for by hand), and so does one put in the queue.
+    if (taste::hiddenSongs().isEmpty() || m_pendingShuffle || !m_pendingOrder.isEmpty() || !m_mpv.connected() ||
+        !m_mpv.property("user-data/ghost/audio").toBool())
+        return;
+    QVariantList gone;
+    const QVariantList entries = m_mpv.property("playlist").toList();
+    for (const QVariant &v : entries) {
+        const QVariantMap e = v.toMap();
+        const QString target = e.value("filename").toString();
+        if (e.value("current").toBool() || m_queueIds.contains(e.value("id").toLongLong()) || m_queuePending.contains(target))
+            continue;
+        if (isNever(target, e.value("title").toString()))
+            gone << e.value("id");
+    }
+    if (!gone.isEmpty())
+        m_mpv.command({"script-message", "ghost-drop", jsonIds(gone)});
+}
+
+void MainWindow::markNeverRows()
+{
+    for (int row = 0; row < m_songs->count(); ++row) {
+        QListWidgetItem *item = m_songs->item(row);
+        const QString artist = item->data(tiles::kArtistRole).toString();
+        item->setData(tiles::kNeverRole, isNever(item->data(Qt::UserRole).toString(),
+                                                 artist.isEmpty() ? item->text() : artist + QStringLiteral(" - ") + item->text()));
+    }
 }
 
 // -- content -------------------------------------------------------------------
@@ -8797,6 +9020,17 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
     m_pictureAway = false;
     m_pendingPath = path;
     m_pendingOrder = order;
+    m_pendingShuffle = shuffle;
+    if (shuffle) {
+        // The order's own first song starts it: mpv opened the file's first
+        // and shuffled the rest, so a list always began with the same one.
+        const QVector<PlaylistEntry> entries = Playlist::peek(path).readEntries();
+        for (int i : shuffleOrder(entries, QDateTime::currentDateTime(), QRandomGenerator::global()->generate()))
+            if (!isNever(entries[i].target, entries[i].title)) {
+                startAt = i;
+                break;
+            }
+    }
     // A list that never loads should not reorder a later one.
     const int serial = ++m_pendingSerial;
     if (!order.isEmpty())
@@ -8847,8 +9081,6 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
         if (paused)
             m_mpv.setProperty("pause", true);   // before it loads: it never starts
         m_mpv.command({"loadfile", path, "replace", -1, QStringLiteral("playlist-start=%1").arg(startAt)});
-        if (shuffle)
-            QTimer::singleShot(400, this, [this] { m_mpv.command({"playlist-shuffle"}); });
         if (!paused)
             m_mpv.setProperty("pause", false);
         if (!audio && m_mpvEmbedded)
@@ -8878,8 +9110,6 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
     // The sound output picked in Settings, when it is plugged in.
     if (const QString device = audiodevices::chosen(); !device.isEmpty())
         args << QStringLiteral("--audio-device=%1").arg(device);
-    if (shuffle)
-        args << "--shuffle";
     if (m_loadPaused)
         args << "--pause";
     if (m_videoPage->listenOnly())
@@ -10820,6 +11050,8 @@ void MainWindow::foundMenu(const QVector<ytmusic::Item> &items, const QPoint &gl
             picked << PlaylistEntry{it.lineTitle(), it.target(), {}};
         menu.addAction("Add to queue", this, [this, picked] { queueSongs(picked, false); });
         menu.addAction("Play next", this, [this, picked] { queueSongs(picked, true); });
+        if (picked.size() == 1 && items.first().kind == ytmusic::Kind::Song)
+            neverAction(&menu, picked.first().target, picked.first().title);
     }
     if (items.size() == 1 && !items.first().id.isEmpty() && items.first().kind != ytmusic::Kind::Playlist) {
         const QString id = items.first().id;
@@ -11831,8 +12063,9 @@ void MainWindow::likeMenu(const QString &target, const QString &title, const QPo
     QMenu menu(this);
     if (likedHas(target)) {
         menu.addAction("Remove from Liked songs", this, [this, target, title] { toggleLiked(target, title); });
-        menu.addSeparator();
     }
+    neverAction(&menu, target, title);
+    menu.addSeparator();
     QMenu *to = &menu;
     to->addSection(QStringLiteral("Add to playlist"));
     fillAddTo(to, {PlaylistEntry{title, target, {}}}, likedPath(false));
@@ -11846,14 +12079,6 @@ void MainWindow::copyLink(const QString &id, bool song)
                                                : QStringLiteral("https://www.youtube.com/watch?v=") + id);
     toast(song ? QStringLiteral("Song link copied") : QStringLiteral("Video link copied"));
 }
-
-namespace {
-// An mpv option value that may hold commas: "%<bytes>%<text>".
-QString mpvQuoted(const QString &text)
-{
-    return QLatin1Char('%') + QString::number(text.toUtf8().size()) + QLatin1Char('%') + text;
-}
-} // namespace
 
 void MainWindow::queueSongs(const QVector<PlaylistEntry> &songs, bool next)
 {
@@ -12005,7 +12230,8 @@ void MainWindow::maybeAutoplay()
             have.insert(youtube::videoId(v.toMap().value("filename").toString()));
         int added = 0;
         for (const ytmusic::Item &it : items) {
-            if (it.id.isEmpty() || it.id == id || have.contains(it.id) || added >= 25)
+            if (it.id.isEmpty() || it.id == id || have.contains(it.id) || added >= 25 ||
+                taste::hidden(it.id, it.target(), it.lineTitle()))
                 continue;
             have.insert(it.id);
             const QString title = it.lineTitle();
@@ -12357,6 +12583,11 @@ QWidget *MainWindow::buildRecommended()
         menu.addAction("Add to this playlist", this, [this, row] { addRecommended(row); });
         menu.addAction("Play with its radio", this, [this, row] { m_searchPage->playRadio(m_recShown.value(row)); });
         menu.addAction("Go to artist", this, [this, row] { goToArtist(m_recShown.value(row).artist); });
+        menu.addAction("Don't play this song", this, [this, row] {
+            const ytmusic::Item song = m_recShown.value(row);
+            setNever(song.target(), song.lineTitle(), true);
+            showRecommended(false);   // another in its place
+        });
         menu.exec(m_recList->viewport()->mapToGlobal(pos));
     });
     m_recBox->hide();
@@ -12496,7 +12727,9 @@ void MainWindow::showRecommended(bool refresh)
     QSet<QString> inList;
     for (const PlaylistEntry &e : m_library.playlists()[m_open].readEntries())
         inList.insert(idForTarget(e.target));
-    const auto keep = [&inList](const ytmusic::Item &it) { return !inList.contains(it.id); };
+    const auto keep = [&inList](const ytmusic::Item &it) {
+        return !inList.contains(it.id) && !taste::hidden(it.id, it.target(), it.lineTitle());
+    };
     QVector<ytmusic::Item> next;
     QVector<ytmusic::Item> stillShown;
     for (const ytmusic::Item &it : m_recShown)

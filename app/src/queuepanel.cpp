@@ -604,6 +604,8 @@ void QueuePanel::menuFor(QListWidgetItem *item, const QPoint &global)
     }
     if (!row.artist.isEmpty() && count <= 1)
         menu.addAction("Go to artist", this, [this, row, recent] { if (onArtist) onArtist(row.index, recent); });
+    if (count <= 1)
+        menu.addAction("Don't play this song", this, [this, row, recent] { if (onNever) onNever(row.index, recent); });
     if (!menu.isEmpty())
         menu.exec(global);
 }

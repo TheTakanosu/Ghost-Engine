@@ -8,6 +8,7 @@
 #include "icons.h"
 #include "listheader.h"
 #include "profile.h"
+#include "taste.h"
 #include "theme.h"
 #include "thumbnails.h"
 #include "tiles.h"
@@ -1595,7 +1596,7 @@ void SearchPage::playRadio(const ytmusic::Item &song)
         // The song itself leads, whatever the radio put first.
         QVector<ytmusic::Item> queue{song};
         for (const ytmusic::Item &it : items)
-            if (it.id != song.id)
+            if (it.id != song.id && !taste::hidden(it.id, it.target(), it.lineTitle()))
                 queue << it;
         onPlay(queue, QStringLiteral("%1 radio").arg(song.title), 0, false, true);
     });

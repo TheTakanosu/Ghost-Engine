@@ -510,6 +510,8 @@ void SongDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
         bg.addRoundedRect(row, 8, 8);
         painter->fillPath(bg, selected ? theme::cardSelected() : theme::cardHover());
     }
+    if (index.data(kNeverRole).toBool())
+        painter->setOpacity(0.4);   // "Don't play this song": there, but passed over
     // The number column: the song's number, a play mark under the mouse, and
     // a speaker on the song mpv is playing.
     const bool playing = index.data(kPlayingRole).toBool();

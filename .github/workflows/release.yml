@@ -120,6 +120,8 @@ jobs:
       - name: Install from nothing
         # Windows PowerShell, as install.bat is started by a double-click.
         shell: powershell
+        env:
+          GHOST_CI_TOKEN: ${{ github.token }}
         run: ./.github/scripts/try-install.ps1 -NewDir dist
 
       - name: Keep the files with the run
