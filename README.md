@@ -63,6 +63,14 @@ the look you want.
 
 ## Install
 
+> [!IMPORTANT]
+> **Windows 11 with Smart App Control on** lets only signed programs run. Ghost
+> Engine, mpv and yt-dlp are not signed (a certificate costs money every year),
+> so Windows blocks them and the app may not even open. Setup tells you when it
+> is on. Windows can't make an exception for one app: the only way is to turn it
+> off in **Windows Security > App & browser control**, and on many versions it
+> can't be turned back on without resetting Windows. That is your call.
+
 1. Download **`Ghost-Engine-Install.zip`** from
    [Releases](https://github.com/TheTakanosu/Ghost-Engine/releases/latest)
 2. Unpack it anywhere (it makes a folder of its own)
@@ -73,14 +81,6 @@ questions on the way (where to install, a desktop shortcut, Discord Rich
 Presence). A couple of minutes on a normal connection, **no administrator
 rights**, Windows 10 (1803 or newer) or 11. The first time the app opens, a
 short tour shows you around.
-
-> [!IMPORTANT]
-> **Windows 11 with Smart App Control on** lets only signed programs run. Ghost
-> Engine, mpv and yt-dlp are not signed (a certificate costs money every year),
-> so Windows blocks them and the app may not even open. Setup tells you when it
-> is on. Windows can't make an exception for one app: the only way is to turn it
-> off in **Windows Security > App & browser control**, and on many versions it
-> can't be turned back on without resetting Windows. That is your call.
 
 **This download contains no `.exe` files.** The app is built by GitHub from
 this repository's source; mpv, yt-dlp and node come from their own projects at
