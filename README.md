@@ -37,7 +37,7 @@ fraction of the memory a browser tab or Spotify takes.
 **Everywhere**
 - **What you play, on your Discord profile**, with the thumbnail and a real
   progress bar.
-- **Themes and an accent colour** of your choice, zoom, and a **search in
+- **Themes** (Purple, Black, Light) **and an accent colour** of your choice, zoom, and a **search in
   Settings** that finds any setting.
 - **A backup** of your lists, history and settings in one zip.
 
