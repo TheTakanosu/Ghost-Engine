@@ -8,6 +8,7 @@
 #include <functional>
 
 class QKeyEvent;
+class QMouseEvent;
 class QVBoxLayout;
 
 // The app's keyboard (and mouse side button) shortcuts: one table of what
@@ -25,6 +26,7 @@ struct Action {
     QString defaultKey;
     bool whileTyping = false;   // also with the cursor in a text box
     bool repeats = false;       // a held key does it again (seek, volume)
+    bool click = false;         // done with a click on something: "Middle click", "Ctrl+Click"
 };
 
 const QVector<Action> &actions();
@@ -39,6 +41,9 @@ void resetAll();
 // The action a key press or a mouse side button is bound to, or empty.
 QString keyOf(const QKeyEvent *event);
 QString keyOfMouse(Qt::MouseButton button);
+// A click that can be bound: the wheel's, or the left button's with Ctrl,
+// Shift or Alt held. Empty for any other (a plain left click).
+QString keyOfClick(const QMouseEvent *event);
 QString actionFor(const QString &key);
 
 // "Ctrl + →" for "Ctrl+Right".

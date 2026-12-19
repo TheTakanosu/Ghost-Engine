@@ -171,6 +171,8 @@ public:
     std::function<QString(const QString &target)> lengthFor;
     std::function<QString(const QString &target)> channelFor;
     std::function<void(const QString &target)> onPick;
+    // The video of the list beside the picture at a point: target and title.
+    std::pair<QString, QString> rowAt(const QWidget *viewport, const QPoint &at) const;
     std::function<void(const QString &target, const QString &title, const QPoint &global)> onListMenu;   // right-clicked in the list
     std::function<void()> onPopOut;
     std::function<void()> onSwitchToAudio;

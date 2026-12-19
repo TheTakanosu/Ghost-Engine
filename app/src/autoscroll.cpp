@@ -1,5 +1,6 @@
 #include "autoscroll.h"
 
+#include "shortcuts.h"
 #include "tabs.h"
 #include "theme.h"
 
@@ -76,6 +77,8 @@ private:
 
 } // namespace
 
+std::function<bool(QWidget *, QMouseEvent *)> AutoScroll::taken;
+
 AutoScroll::AutoScroll(QObject *parent) : QObject(parent)
 {
     m_tick.setTimerType(Qt::PreciseTimer);
@@ -131,6 +134,8 @@ bool inItemView(QObject *watched)
 bool AutoScroll::eventFilter(QObject *watched, QEvent *event)
 {
     const QEvent::Type type = event->type();
+    if (shortcuts::capturing())
+        return false;   // the wheel may be the click being picked
     // The middle button never reaches a list: a quick second click came as a
     // double-click, which a list takes as a press, and moving the mouse with
     // the wheel held then dragged the song under it to another place
@@ -153,6 +158,8 @@ bool AutoScroll::eventFilter(QObject *watched, QEvent *event)
             return false;
         if (type != QEvent::MouseButtonRelease) {
             auto *mouse = static_cast<QMouseEvent *>(event);
+            if (taken && watched->isWidgetType() && taken(static_cast<QWidget *>(watched), mouse))
+                return true;
             if (QAbstractScrollArea *area = watched->isWidgetType() ? areaFor(static_cast<QWidget *>(watched)) : nullptr) {
                 start(area, mouse->globalPosition().toPoint());
                 return true;

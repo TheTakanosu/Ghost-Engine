@@ -6,7 +6,10 @@
 #include <QPointer>
 #include <QTimer>
 
+#include <functional>
+
 class QAbstractScrollArea;
+class QMouseEvent;
 class QWidget;
 
 // Scrolling with the middle button, as browsers do (a friend of Batin's
@@ -20,6 +23,10 @@ class AutoScroll : public QObject {
 public:
     explicit AutoScroll(QObject *parent = nullptr);
     ~AutoScroll() override;
+
+    // Asked first about a press of the wheel: true, and the press was for
+    // what is under it (a video's card: a new tab), not for scrolling.
+    static std::function<bool(QWidget *, QMouseEvent *)> taken;
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

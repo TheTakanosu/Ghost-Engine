@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 
 #include "authorcard.h"
+#include "autoscroll.h"
 #include "audiodevices.h"
 #include <thread>
 #include <QDirIterator>
@@ -792,17 +793,13 @@ MainWindow::MainWindow()
                 return;
             }
     };
+    AutoScroll::taken = [this](QWidget *on, QMouseEvent *mouse) { return tabClick(on, mouse); };
     m_videoPage->onListMenu = [this](const QString &target, const QString &title, const QPoint &at) {
         const QString id = idForTarget(target);
         QMenu menu(this);
         menu.addAction("Play", this, [this, target] { m_videoPage->onPick(target); });
         // Kept with the list it is in, so its tab goes on from there.
-        menu.addAction("Open in new tab", this, [this, target, title, id] {
-            // The row's line under the name is "channel  ·  when": the channel only.
-            const QString channel = (m_videoPage->channelFor ? m_videoPage->channelFor(target) : QString())
-                                        .section(QStringLiteral("  ·  "), 0, 0).trimmed();
-            openInTab(VideoTab{target, id, title, channel, playingListPath(), 0});
-        });
+        menu.addAction("Open in new tab", this, [this, target, title] { openRowInTab(target, title); });
         if (!id.isEmpty())
             menu.addAction("Copy video link", this, [this, id] { copyLink(id, false); });
         menu.exec(at);
@@ -4268,6 +4265,22 @@ void MainWindow::reopenAfter(const QString &path)
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    // Ctrl + click on a video (the wheel's click is asked in AutoScroll,
+    // which has it first). Its release, or a quick second press, does nothing.
+    if ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick ||
+         event->type() == QEvent::MouseButtonRelease) && watched->isWidgetType() && m_tabStrip &&
+        static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        if (event->type() == QEvent::MouseButtonRelease) {
+            if (m_tabClicked) {
+                m_tabClicked = false;
+                return true;
+            }
+        } else if (mouse->modifiers() && !shortcuts::capturing() && tabClick(static_cast<QWidget *>(watched), mouse)) {
+            m_tabClicked = true;
+            return true;
+        }
+    }
     // Qt does not see every double-click: the first after a dialog closed (a
     // playlist's description) came as two presses, and the song did not
     // play (tried 2026-12-19; twice in Batin's own log, 2026-12-12). Two
@@ -11211,6 +11224,42 @@ void MainWindow::forgetPlay(const QString &id, const QString &title, const QStri
 
 
 // "New playlist...", then every list of the library these can be added to.
+void MainWindow::openRowInTab(const QString &target, const QString &title)
+{
+    // The row's line under the name is "channel  ·  when": the channel only.
+    const QString channel = (m_videoPage->channelFor ? m_videoPage->channelFor(target) : QString())
+                                .section(QStringLiteral("  ·  "), 0, 0).trimmed();
+    openInTab(VideoTab{target, idForTarget(target), title, channel, playingListPath(), 0});
+}
+
+bool MainWindow::tabClick(QWidget *on, QMouseEvent *mouse)
+{
+    const QString action = shortcuts::actionFor(shortcuts::keyOfClick(mouse));
+    if ((action != QLatin1String("newTab") && action != QLatin1String("newTab2")) || !m_youtubeLayout)
+        return false;
+    const QPoint at = mouse->position().toPoint();
+    const bool left = mouse->button() == Qt::LeftButton;
+    if (const ytmusic::Item it = m_searchPage->videoAt(on, at, left); !it.id.isEmpty()) {
+        openInTab(VideoTab{it.target(), it.id, it.title, it.artist, QString(), 0});
+        return true;
+    }
+    if (const auto [target, title] = m_videoPage->rowAt(on, at); !target.isEmpty()) {
+        openRowInTab(target, title);
+        return true;
+    }
+    // A playlist's videos. There Ctrl and Shift with the left button pick
+    // several, to move or remove them.
+    if (!left && m_videoGrid && m_open >= 0 && on == m_songs->viewport())
+        if (QListWidgetItem *item = m_songs->itemAt(at);
+            item && QRectF(m_songs->visualItemRect(item)).adjusted(8, 8, -8, -4).contains(at)) {
+            const QString target = item->data(Qt::UserRole).toString(), id = idForTarget(target);
+            openInTab(VideoTab{target, id, item->text(), videoByline(id).section(QStringLiteral("  ·  "), 0, 0).trimmed(),
+                               m_library.playlists()[m_open].path, 0});
+            return true;
+        }
+    return false;
+}
+
 void MainWindow::openInTab(const VideoTab &tab)
 {
     // Kept, not opened: the tab waits with its name and cover. What plays

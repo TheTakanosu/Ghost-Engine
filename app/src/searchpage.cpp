@@ -1032,6 +1032,21 @@ void SearchPage::showYouTubeHome()
     noteView(QStringLiteral("ythome"), [this] { showYouTubeHome(); });
 }
 
+ytmusic::Item SearchPage::videoAt(const QWidget *viewport, const QPoint &at, bool leftClick) const
+{
+    const bool grid = m_homeGrid && viewport == m_homeGrid->viewport();
+    QListWidget *list = grid ? m_homeGrid : m_youtubeList && viewport == m_youtubeList->viewport() ? m_youtubeList : nullptr;
+    QListWidgetItem *item = list ? list->itemAt(at) : nullptr;
+    if (!item || item->data(tiles::kHiddenRole).toBool())
+        return {};
+    const QRectF rect(list->visualItemRect(item));
+    if (grid && (!rect.adjusted(8, 8, -8, -4).contains(at) ||
+                 (leftClick && tiles::VideoCardDelegate::dotsRect(rect).contains(at))))
+        return {};
+    const ytmusic::Item it = (grid ? m_home : m_ytVideos).value(item->data(tiles::kEntryRole).toInt());
+    return it.kind == ytmusic::Kind::Video ? it : ytmusic::Item();
+}
+
 void SearchPage::refreshProgress()
 {
     // A page gone back to kept the lines it was filled with: the video just

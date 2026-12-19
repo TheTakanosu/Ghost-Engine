@@ -2358,6 +2358,12 @@ void VideoPage::setSpeed(double speed)
     m_speed->setText(qFuzzyCompare(speed, 1.0) ? QStringLiteral("1x") : QStringLiteral("%1x").arg(QString::number(speed, 'g', 3)));
 }
 
+std::pair<QString, QString> VideoPage::rowAt(const QWidget *viewport, const QPoint &at) const
+{
+    QListWidgetItem *item = viewport == m_list->viewport() ? m_list->itemAt(at) : nullptr;
+    return item ? std::pair{item->data(kTargetRole).toString(), item->text()} : std::pair<QString, QString>{};
+}
+
 void VideoPage::setVolume(int volume)
 {
     if (!m_volume->isSliderDown()) {

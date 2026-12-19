@@ -43,6 +43,10 @@ const QVector<Action> &actions()
         {"cinema", "Cinema / normal view", "Video", "T"},
         {"mini", "Mini player", "Video", "I"},
         {"subtitles", "Subtitles on / off", "Video", "C"},
+        // As YouTube's own page in a browser; two ways, as there (Batin and
+        // a friend of his, 2026-12-19).
+        {"newTab", "Open a video in a new tab", "Video", "Middle click", false, false, true},
+        {"newTab2", "Open a video in a new tab, another way", "Video", "Ctrl+Click", false, false, true},
         {"search", "Search", "Go to", "Ctrl+K", true},
         {"librarySearch", "Search in Your Library", "Go to", "Ctrl+Shift+F", true},
         {"goBack", "Back", "Go to", "Alt+Left"},
@@ -126,6 +130,22 @@ QString keyOfMouse(Qt::MouseButton button)
     return {};
 }
 
+QString keyOfClick(const QMouseEvent *event)
+{
+    if (event->button() != Qt::MiddleButton && event->button() != Qt::LeftButton)
+        return {};
+    QString held;
+    if (event->modifiers() & Qt::ControlModifier)
+        held += QStringLiteral("Ctrl+");
+    if (event->modifiers() & Qt::ShiftModifier)
+        held += QStringLiteral("Shift+");
+    if (event->modifiers() & Qt::AltModifier)
+        held += QStringLiteral("Alt+");
+    if (event->button() == Qt::MiddleButton)
+        return held + QStringLiteral("Middle click");
+    return held.isEmpty() ? QString() : held + QStringLiteral("Click");
+}
+
 QString actionFor(const QString &key)
 {
     if (key.isEmpty())
@@ -142,6 +162,8 @@ QString display(const QString &key)
         return QStringLiteral("None");
     if (key.startsWith(QLatin1String("Mouse")))
         return key;
+    if (key.endsWith(QLatin1String("lick")))
+        return QString(key).replace('+', QStringLiteral(" + "));
     QString text = QKeySequence::fromString(key, QKeySequence::PortableText).toString(QKeySequence::NativeText);
     if (text.isEmpty())
         text = key;
@@ -203,13 +225,13 @@ protected:
             return;
         }
         const QString key = keyOf(event);
-        if (!key.isEmpty())
+        if (!key.isEmpty() && !byClick())
             pick(key);
     }
     void mousePressEvent(QMouseEvent *event) override
     {
         if (m_picking) {
-            const QString key = keyOfMouse(event->button());
+            const QString key = byClick() ? keyOfClick(event) : keyOfMouse(event->button());
             if (!key.isEmpty()) {
                 pick(key);
                 return;
@@ -229,12 +251,17 @@ protected:
     }
 
 private:
+    bool byClick() const
+    {
+        const Action *a = shortcuts::find(m_id);
+        return a && a->click;
+    }
     void start()
     {
         m_picking = true;
         g_capturing = true;
         setChecked(true);
-        setText(QStringLiteral("Press a key..."));
+        setText(byClick() ? QStringLiteral("Ctrl, Shift or Alt + click, or the wheel...") : QStringLiteral("Press a key..."));
         grabKeyboard();
         grabMouse();
     }
@@ -300,7 +327,10 @@ protected:
                 update();
             }
         } else if (t == QEvent::MouseButtonPress || t == QEvent::MouseButtonRelease) {
-            const QString name = keyOfMouse(static_cast<QMouseEvent *>(event)->button());
+            const Qt::MouseButton button = static_cast<QMouseEvent *>(event)->button();
+            const QString name = button == Qt::LeftButton     ? QStringLiteral("Click")
+                                 : button == Qt::MiddleButton ? QStringLiteral("Middle click")
+                                                              : keyOfMouse(button);
             if (!name.isEmpty()) {
                 if (t == QEvent::MouseButtonPress)
                     m_down.insert(name);
@@ -494,6 +524,9 @@ private:
         x = np; add(x, 4.25, "kp:1", "1"); add(x, 4.25, "kp:2", "2"); add(x, 4.25, "kp:3", "3"); add(x, 4.25, "kp:Enter", "Ent", 1, 2);
         x = np; add(x, 5.25, "kp:0", "0", 2); add(x, 5.25, "kp:.", ".");
         // A mouse: the two side buttons on its left flank can be given things to do.
+        // Its left button and its wheel, for clicks.
+        x = kMouseX + 0.22; add(x, 1.95, "Click", "L", 0.68, 0.9);
+        x = kMouseX + 0.95; add(x, 1.7, "Middle click", "", 0.5, 1.1);
         x = kMouseX - 0.2; add(x, 3.0, "Mouse 5", "M5", 0.7, 0.8);
         x = kMouseX - 0.2; add(x, 3.9, "Mouse 4", "M4", 0.7, 0.8);
     }
@@ -547,7 +580,8 @@ ShortcutsPage::ShortcutsPage(QWidget *parent) : QWidget(parent)
     auto *title = new QLabel("Keyboard shortcuts");
     title->setObjectName("pageTitle");
     auto *about = new QLabel("Click a key on the right of an action, then press the key you want. A mouse's side buttons "
-                             "work too. Esc leaves it as it was, Backspace leaves it with none. Lit keys do something; "
+                             "work too, and a video's new tab takes a click: the wheel, or Ctrl, Shift or Alt with the left button. "
+                             "Esc leaves it as it was, Backspace leaves it with none. Lit keys do something; "
                              "point at one to see what.");
     about->setObjectName("statLabel");
     about->setWordWrap(true);
