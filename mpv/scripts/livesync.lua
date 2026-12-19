@@ -36,33 +36,56 @@ local sound_only = false
 -- streams opened very late). For a stream it is swapped for a short look
 -- ahead (200 ms frames, 5 of them), and the app's own is put back for the
 -- next file.
-local kept_norm = nil
+--
+-- A video is the same on a slow line, or when YouTube hands it out slowly:
+-- the sound comes in step with the picture, at 1.3 times the speed it plays,
+-- and the first picture stood still for 5 to 11 s until those 7.5 s were in
+-- (Batin, 2026-12-19: "videos open slowly on the music side"; measured on
+-- six songs as videos: 0.2-0.6 s without the filter, up to 11 s with it). So
+-- with a picture it looks 1 s ahead (250 ms frames, 9 of them: the gain is
+-- within 1 dB of the app's own on average). Songs as sound come much faster
+-- than they play, and keep the app's.
+local VIDEO = "dynaudnorm=f=250:g=9:p=0.9:m=4"
+local LIVE = "dynaudnorm=f=200:g=5:p=0.9:m=4"
+local kept_norm = nil     -- the app's own graph, while one of these stands in
+local put_norm = nil      -- the one standing in
+
+local function norm_graph()
+    for _, f in ipairs(mp.get_property_native("af", {}) or {}) do
+        if f.label == "ghostnorm" and f.name == "lavfi" and f.params then return f.params.graph end
+    end
+end
+
+-- First in the chain: the app keeps its equalizer after it.
+local function set_norm(graph)
+    mp.commandv("af", "remove", "@ghostnorm")
+    mp.commandv("af", "pre", "@ghostnorm:lavfi=[" .. graph .. "]")
+end
+
 local function restore_norm()
     if not kept_norm then return end
     -- Only over the short one this put there: turned off (or set again) in
     -- the app meanwhile, the app's choice stands.
-    for _, f in ipairs(mp.get_property_native("af", {}) or {}) do
-        if f.label == "ghostnorm" and f.params and (f.params.graph or ""):find("f=200:g=5", 1, true) then
-            mp.commandv("af", "remove", "@ghostnorm")
-            mp.commandv("af", "add", kept_norm)
-            break
-        end
-    end
-    kept_norm = nil
+    if norm_graph() == put_norm then set_norm(kept_norm) end
+    kept_norm, put_norm = nil, nil
 end
-local function quick_norm()
-    for _, f in ipairs(mp.get_property_native("af", {}) or {}) do
-        if f.label == "ghostnorm" and f.name == "lavfi" and f.params and f.params.graph then
-            local graph = f.params.graph
-            if not graph:find("f=200:g=5", 1, true) then
-                kept_norm = "@ghostnorm:lavfi=[" .. graph .. "]"
-                mp.commandv("af", "remove", "@ghostnorm")
-                mp.commandv("af", "add", "@ghostnorm:lavfi=[dynaudnorm=f=200:g=5:p=0.9:m=4]")
-            end
-            return
-        end
-    end
+
+local function short_norm(graph)
+    local now = norm_graph()
+    if not now or now == graph then return end
+    if now ~= put_norm then kept_norm = now end
+    put_norm = graph
+    set_norm(graph)
 end
+local function quick_norm() short_norm(LIVE) end
+
+-- Before the sound is set up, so nothing already heard is cut.
+mp.add_hook("on_preloaded", 50, function()
+    if mp.get_property("vid") ~= "no" and not mp.get_property_native("user-data/ghost/live")
+            and mp.get_property("path", ""):find("^%a+://") then
+        short_norm(VIDEO)
+    end
+end)
 
 -- The app shows "LIVE" and "Go live" by this.
 mp.register_event("start-file", function()

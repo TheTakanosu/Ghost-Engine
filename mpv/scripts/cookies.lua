@@ -184,9 +184,29 @@ local GIVE_UP = 3
 local failures = {}
 local hinted = false
 
+-- An entry yt-dlp did answer for, whose addresses then would not open: that
+-- is YouTube refusing that one answer (HTTP 403), as it does for one in three
+-- to eight, signed in or not. The next answer is as a rule fine and takes
+-- 2 s; with the browser's cookies it took 4 and YouTube then had mpv wait 5
+-- more before the address could be used, ten seconds for nothing (Batin,
+-- 2026-12-19). So the first two such failures are asked again plainly.
+local answered = {}
+local refused = {}
+mp.add_hook("on_load", 90, function()
+    local id = current_entry_id()
+    if not id then return end
+    local open = mp.get_property("stream-open-filename", "")
+    answered[id] = open:find("^edl://") ~= nil or open:find("googlevideo.com", 1, true) ~= nil
+end)
+
 mp.register_event("end-file", function(event)
     if event.reason ~= "error" or not event.playlist_entry_id then return end
     local id = event.playlist_entry_id
+    if answered[id] and not needs_login[id] and (refused[id] or 0) < 2 then
+        refused[id] = (refused[id] or 0) + 1
+        mp.msg.info("YouTube refused this answer's addresses, asking again without cookies")
+        return
+    end
     needs_login[id] = true
     ask_youtube_about_cookies(entry_url(id))
 

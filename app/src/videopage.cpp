@@ -11,6 +11,8 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QApplication>
+#include <QDialog>
+#include <QSet>
 #include <QElapsedTimer>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -550,7 +552,7 @@ private:
 class MiniFace : public Floating {
 public:
     std::function<void()> clicked;
-    std::function<void(const QPoint &)> moved;
+    std::function<void(const QPoint &, bool sized)> moved;
     QWidget *carry = nullptr;   // the mini player's window
     QList<QWidget *> buttons;
 
@@ -600,7 +602,7 @@ protected:
         if (sizing)
             mini->endSizing();
         if (moved)
-            moved(carry->pos());
+            moved(carry->pos(), sizing);
     }
     void mousePressEvent(QMouseEvent *event) override
     {
@@ -1534,6 +1536,45 @@ void VideoPage::placeOverPicture(const QRect &picture, const QRect &visible)
     // 2026-12-18: it showed on top, the clicks went under).
     if (!QApplication::activeModalWidget())
         m_corners->raise();
+    keepUnderDialogs();
+}
+
+void VideoPage::keepUnderDialogs()
+{
+    // A dialog that leaves the app free (Import from Spotify) is not modal,
+    // so the checks above passed it by: the all but clear mask lay over it,
+    // a click on its text box paused the video behind and one on its Import
+    // button sought it (Batin, 2026-12-19: "the video freezes while a
+    // playlist is imported"). Put right behind the dialog rather than the
+    // dialog lifted, which would bring it over other programs' windows.
+    QSet<HWND> dialogs;
+    for (QWidget *w : QApplication::topLevelWidgets())
+        if (w->isVisible() && qobject_cast<QDialog *>(w))
+            dialogs.insert(reinterpret_cast<HWND>(w->winId()));
+    if (dialogs.isEmpty())
+        return;
+    HWND lowest = nullptr;
+    bool wrong = false;   // one of ours is over a dialog
+    QSet<HWND> ours;
+    const QList<QWidget *> floating{m_corners, m_controls, m_upNext, m_seekPreview};
+    for (QWidget *w : floating)
+        if (w && w->isVisible())
+            ours.insert(reinterpret_cast<HWND>(w->winId()));
+    bool seen = false;
+    for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT)) {
+        if (dialogs.contains(h)) {
+            lowest = h;
+            wrong = wrong || seen;
+        } else if (ours.contains(h)) {
+            seen = true;
+        }
+    }
+    if (!lowest || !wrong)
+        return;
+    for (QWidget *w : floating)   // the last one put there is the topmost
+        if (w && w->isVisible())
+            SetWindowPos(reinterpret_cast<HWND>(w->winId()), lowest, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
 
 void VideoPage::setOwner(QWidget *window)
@@ -1550,6 +1591,7 @@ void VideoPage::setOwner(QWidget *window)
             if (over && over->isVisible())
                 SetWindowPos(reinterpret_cast<HWND>(over->winId()), HWND_TOP, 0, 0, 0, 0,
                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        keepUnderDialogs();
     };
     catcher->doubleClicked = [this] {
         // The first click of the two paused it.
@@ -1893,7 +1935,7 @@ QWidget *VideoPage::buildMini()
     face->carry = window;
     window->face = face;
     face->clicked = [this] { if (onRestore) onRestore(); };
-    face->moved = [this](const QPoint &at) { if (onMiniMoved) onMiniMoved(at); };
+    face->moved = [this](const QPoint &at, bool sized) { if (onMiniMoved) onMiniMoved(at, sized); };
     m_miniPlay = new icons::IconButton(icons::Icon::Pause, 40, "Play / pause", face);
     m_miniPlay->setRound(QColor(255, 255, 255, 230), Qt::white, QColor(16, 15, 20));
     connect(m_miniPlay, &QAbstractButton::clicked, this, [this] { if (onTogglePause) onTogglePause(); });
@@ -2070,6 +2112,7 @@ void VideoPage::placeUpNext(const QRect &picture)
     m_upNext->setGeometry(QRect(picture.center() - QPoint(size.width() / 2, size.height() / 2), size));
     m_upNext->show();
     m_upNext->raise();
+    keepUnderDialogs();
 }
 
 void VideoPage::setRepeat(bool on)

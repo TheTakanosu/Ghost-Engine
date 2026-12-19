@@ -71,6 +71,8 @@ public:
     void setSurfaceVisibleArea(const QRect &area);   // its own coordinates; empty: all
     // The window over the picture's visible part (global coordinates).
     void placeOverPicture(const QRect &picture, const QRect &visible);
+    // The picture's floating windows go under any dialog that is open.
+    void keepUnderDialogs();
     // The page's scrolling area, the part of the window the picture may show in.
     QWidget *viewport() const;
     QAbstractScrollArea *scrollArea() const;
@@ -236,7 +238,7 @@ public:
     std::function<void()> onGoLive;        // back to a stream's live edge
     std::function<void()> onRestore;       // the mini player was clicked
     std::function<void()> onCloseMini;
-    std::function<void(const QPoint &at)> onMiniMoved;   // dragged there
+    std::function<void(const QPoint &at, bool sized)> onMiniMoved;   // dragged there, or by an edge
     std::function<void(const QSize &size)> onMiniResized;
 
 protected:

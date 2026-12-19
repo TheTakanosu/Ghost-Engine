@@ -164,8 +164,20 @@ mp.register_event("end-file", stop_loading)
 -- though the next extraction of the same song plays fine. mpv treats that as
 -- a broken file and jumps to the next entry, so songs seemed to skip at
 -- random. Give each entry a couple of fresh extractions before moving on.
+-- More of them when yt-dlp did answer and only the addresses were refused:
+-- that is the luck of the draw (up to one answer in three, 2026-12-19) and
+-- each try takes 2 s; a video that is gone gets no answer at all.
 local MAX_RETRIES = 2
+local MAX_REFUSALS = 4
 local retries = {}
+local answered = {}
+mp.add_hook("on_load", 90, function()
+    local pos = mp.get_property_number("playlist-playing-pos", -1)
+    local id = pos >= 0 and mp.get_property_number("playlist/" .. pos .. "/id")
+    if not id then return end
+    local open = mp.get_property("stream-open-filename", "")
+    answered[id] = open:find("^edl://") ~= nil or open:find("googlevideo.com", 1, true) ~= nil
+end)
 
 -- A song whose own video is gone from YouTube ("Video unavailable") failed
 -- every try, and mpv went on to the next song as if it were this one (Batin,
@@ -183,9 +195,10 @@ mp.register_event("end-file", function(event)
 
     for index, entry in ipairs(mp.get_property_native("playlist", {})) do
         if entry.id == id then
-            if tried < MAX_RETRIES then
+            local most = answered[id] and MAX_REFUSALS or MAX_RETRIES
+            if tried < most then
                 retries[id] = tried + 1
-                mp.msg.warn(string.format("Could not open this song, trying again (%d/%d)", tried + 1, MAX_RETRIES))
+                mp.msg.warn(string.format("Could not open this song, trying again (%d/%d)", tried + 1, most))
                 mp.commandv("playlist-play-index", tostring(index - 1))
                 return
             end

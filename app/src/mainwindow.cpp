@@ -670,12 +670,7 @@ MainWindow::MainWindow()
             m_watched.insert(id, line.section(QLatin1Char('|'), 1).toDouble());
         }
     }
-    m_searchPage->progressFor = [this](const QString &id) {
-        const double part = m_watched.value(id, 0.0);
-        if (part > 0)
-            playLog(QStringLiteral("DEBUG progress %1 = %2").arg(id).arg(part));
-        return part;
-    };
+    m_searchPage->progressFor = [this](const QString &id) { return m_watched.value(id, 0.0); };
     m_searchPage->watchedVideos = [this] {
         QStringList first, rest;
         QSet<QString> channels;
@@ -887,14 +882,17 @@ MainWindow::MainWindow()
         activateWindow();
         showVideoPage();
     };
-    m_videoPage->onMiniMoved = [this](const QPoint &at) {
+    m_videoPage->onMiniMoved = [this](const QPoint &at, bool sized) {
         // Let go near a corner of the page, it takes that corner, as
         // Discord's does (Batin, 2026-12-18), and keeps it as the window
         // moves or changes size; anywhere else, it stays where it was put.
         QWidget *mini = m_videoPage->miniWindow();
         const QRect pages(m_pages->mapToGlobal(QPoint()), m_pages->size());
         const QSize size = mini->size();
-        const int gap = 16, reach = qRound(90 * theme::zoom());
+        // Sized by an edge, it stays where the edge was let go: it jumped to
+        // the corner near it (Batin, 2026-12-19). In its corner still (the
+        // far edge pulled), it keeps that corner.
+        const int gap = 16, reach = sized ? 3 : qRound(90 * theme::zoom());
         const QPoint corners[4] = {QPoint(pages.left() + gap, pages.top() + gap),
                                    QPoint(pages.right() - size.width() - gap, pages.top() + gap),
                                    QPoint(pages.left() + gap, pages.bottom() - size.height() - gap),
@@ -8997,11 +8995,9 @@ void MainWindow::placeSurface()
     const bool empty = m_mpv.connected() && m_mpv.property("playlist-count").toInt() == 0;
     const bool listen = (m_videoPage->listenOnly() && !m_mpv.property("user-data/ghost/audio").toBool()) ||
                         (m_videoPage->coverShown() && !previewing) || empty;
-    // On the music side a YouTube video is the island's, not the corner's
-    // (the sides kept apart, Batin, 2026-12-18), unless the corner player
-    // was asked for there. A song's own video stays the music side's.
-    const bool musicSide = !m_youtubeLayout && !m_miniAsked && !m_mpv.property("user-data/ghost/audio").toBool();
-    const bool mini = video && !onPage && !inPanel && !m_miniClosed && (!m_pictureAway || previewing) && !listen && !musicSide;
+    // The music side keeps the corner player too: kept off it for a day, and
+    // wanted back (Batin, 2026-12-19).
+    const bool mini = video && !onPage && !inPanel && !m_miniClosed && (!m_pictureAway || previewing) && !listen;
     QWidget *miniWindow = m_videoPage->miniWindow();
     if ((m_surfaceDrag || m_surfaceHeld) && (onPage || inPanel)) {
         // Put away until the edge is let go; the thumbnail stands in.
@@ -9113,6 +9109,7 @@ void MainWindow::placeSurface()
             controls->hide();
         else if (controls->isVisible())
             controls->raise();
+        m_videoPage->keepUnderDialogs();
     } else {
         controls->hide();
     }
@@ -9256,6 +9253,7 @@ void MainWindow::watchVideoMouse()
             controls->show();
             controls->raise();
         }
+        m_videoPage->keepUnderDialogs();
     } else {
         ++m_videoMouseStill;
     }
@@ -12430,6 +12428,13 @@ void MainWindow::importSpotify()
             return;
         }
         toast(QStringLiteral("Imported %1 songs: %2").arg(tracks.size()).arg(name));
+        // On the YouTube side, or with a video on its page, the list waits in
+        // the library: opening it took the page from the video being watched
+        // (2026-12-19).
+        if (m_youtubeLayout || m_pages->currentWidget() == m_videoPage) {
+            rescan();
+            return;
+        }
         reopenAfter(path);
     };
     dialog->show();

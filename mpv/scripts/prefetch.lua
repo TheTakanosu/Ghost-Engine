@@ -6,9 +6,11 @@
 -- opens its stream is handed to mpv directly: ytdl_hook leaves a googlevideo
 -- address alone (it is not on its include list), so nothing waits.
 --
--- Only for a song list played as sound, the one case with a single stream
--- and the format ghost.lua set for the list (no file-local format on that
--- entry). Anything else, an answer that no longer fits (another format,
+-- For a song list played as sound (a single stream, the format ghost.lua set
+-- for the list) and, since 2026-12-19, for one switched to videos: picture and
+-- sound, put together as ytdl_hook does, in the format the app named for them
+-- (Batin: "videos open slowly on the music side"; each waited for yt-dlp).
+-- Anything else, an answer that no longer fits (another format,
 -- other yt-dlp options, an address about to expire) or none at all, and the
 -- song opens as it always did. If the address fails, ytdl_hook's on_load_fail
 -- and ghost.lua's retry take it from there, and the retry asks yt-dlp again.
@@ -49,6 +51,72 @@ local function songs_as_sound(path)
     return true
 end
 
+-- A song list switched to videos ("Switch to video"), or this one song of it.
+local function songs_as_video(path)
+    if mp.get_property_native("user-data/ghost/audio") ~= true then return false end
+    if mp.get_property_native("user-data/ghost/video-mode") == true then return true end
+    local once = mp.get_property_native("user-data/ghost/video-once")
+    return type(once) == "string" and once ~= "" and once == path
+end
+
+-- The format an entry opens with; nil: left to ytdl_hook. The next entry
+-- plays as sound after a "Mini video" of this one song.
+local function format_for(path)
+    local format
+    if songs_as_video(path) then
+        format = mp.get_property_native("user-data/ghost/video-format")
+    elseif songs_as_sound(path) then
+        format = mp.get_property("options/ytdl-format", "")
+    end
+    if type(format) ~= "string" or format == "" or format == "ytdl" then return nil end
+    return format
+end
+
+-- The picture's and the sound's address as one file, ytdl_hook's way.
+local function both_streams(formats)
+    if type(formats) ~= "table" or #formats ~= 2 then return nil end
+    local edl = "edl://"
+    for i, f in ipairs(formats) do
+        local url = f.url
+        if type(url) ~= "string" or not url:find("^https://") or f.fragments
+                or (f.protocol and f.protocol ~= "https" and f.protocol ~= "m3u8_native") then
+            return nil
+        end
+        edl = edl .. (i > 1 and ";" or "") .. "!new_stream;!no_clip;!no_chapters;%" .. #url .. "%" .. url
+    end
+    return edl, formats[1].url, formats[2].url
+end
+
+-- Is the address any good? Some answers (3 of 24 to 18 of 60, measured
+-- 2026-12-19) come with every address refused (HTTP 403) from the start, and
+-- a song opened from one had to be asked for again with the listener
+-- waiting. Tried here while the song before still plays, by an mpv of its
+-- own that plays a tenth of a second into nothing (0.2 s; Windows' curl is
+-- refused where mpv is not, so it cannot tell).
+local MPV = mp.find_config_file("mpv.com") or "mpv"
+
+local function try_address(url, agent, done)
+    local args = {MPV, "--no-config", "--load-scripts=no", "--ytdl=no", "--vid=no", "--ao=null",
+                  "--untimed", "--length=0.1", "--really-quiet"}
+    if agent then table.insert(args, "--user-agent=" .. agent) end
+    table.insert(args, "--")
+    table.insert(args, url)
+    local over = false
+    local function finish(good)
+        if over then return end
+        over = true
+        done(good)
+    end
+    mp.command_native_async({
+        name = "subprocess", args = args, capture_stdout = true, capture_stderr = true, playback_only = false,
+    }, function(ok, result)
+        -- 2: the file could not be played. Anything else says nothing about
+        -- the address, and it is kept as it always was.
+        finish(not (ok and result and result.status == 2))
+    end)
+    mp.add_timeout(5, function() finish(true) end)
+end
+
 local function keep(id, answer)
     if not ready[id] then table.insert(order, id) end
     ready[id] = answer
@@ -57,10 +125,10 @@ local function keep(id, answer)
     end
 end
 
-local function ask(id)
-    if ready[id] or asking[id] then return end
-    local format = mp.get_property("options/ytdl-format", "")
-    if format == "" or format == "ytdl" then return end
+local ask
+function ask(id, format, again)
+    if not format or asking[id] then return end
+    if ready[id] and ready[id].format == format then return end
     local raw = mp.get_property_native("options/ytdl-raw-options") or {}
     local command = {YTDLP, "--no-warnings", "-J", "--flat-playlist", "--no-playlist", "--format", format}
     for param, arg in pairs(raw) do
@@ -87,25 +155,47 @@ local function ask(id)
             if after then after() end
             return
         end
-        -- One stream over https only: a merged video+audio pick, a live
-        -- stream or a fragmented one is ytdl_hook's to put together.
-        local url = json.url
-        if type(url) ~= "string" or not url:find("^https://") or json.requested_formats
-                or json.is_live or json.fragments then
-            mp.msg.verbose("prefetch: " .. id .. " is not a single stream, left to ytdl_hook")
+        -- One stream over https, or a picture and a sound: a live stream or
+        -- a fragmented one is ytdl_hook's to put together.
+        local url, first = json.url, json.url
+        local sound = url
+        local headers = json.http_headers
+        if json.requested_formats then
+            url, first, sound = both_streams(json.requested_formats)
+            headers = url and json.requested_formats[1].http_headers
+        elseif type(url) ~= "string" or not url:find("^https://") or json.fragments then
+            url = nil
+        end
+        if not url or json.is_live then
+            mp.msg.verbose("prefetch: " .. id .. " is not plain https streams, left to ytdl_hook")
             if after then after() end
             return
         end
-        keep(id, {
-            url = url,
-            expire = tonumber(url:match("[?&]expire=(%d+)")),
-            format = format,
-            options = options,
-            headers = json.http_headers,
-            json = json,
-        })
-        mp.msg.verbose("prefetch: " .. id .. " ready")
-        if after then after() end
+        asking[id] = true
+        waiting[id] = after
+        try_address(sound, headers and headers["User-Agent"], function(good)
+            asking[id] = nil
+            local late = waiting[id]
+            waiting[id] = nil
+            if not good and (again or 0) < 3 then
+                mp.msg.info("prefetch: " .. id .. "'s addresses are refused, asking for new ones")
+                waiting[id] = late
+                ask(id, format, (again or 0) + 1)
+                return
+            end
+            if good then
+                keep(id, {
+                    url = url,
+                    expire = tonumber(first:match("expire[=/](%d+)")),
+                    format = format,
+                    options = options,
+                    headers = headers,
+                    json = json,
+                })
+                mp.msg.verbose("prefetch: " .. id .. " ready")
+            end
+            if late then late() end
+        end)
     end)
 end
 
@@ -126,13 +216,13 @@ end
 -- Asks for the next entry: a YouTube address at once, a search through
 -- songmatch.lua, which answers with ghost-upcoming once it has the video.
 local function ask_next()
-    if not songs_as_sound(mp.get_property("path", "")) then return end
     local next_pos, filename = next_entry()
-    watched = filename
-    if not next_pos then return end
+    local format = filename and format_for(filename)
+    watched = (filename or "") .. "|" .. (format or "")
+    if not next_pos or not format then return end
     local id = video_id(filename)
     if id then
-        ask(id)
+        ask(id, format)
     elseif (filename or ""):find("^ytdl://ytsearch") then
         mp.commandv("script-message", "ghost-resolve-next", tostring(next_pos))
     end
@@ -156,15 +246,15 @@ end)
 mp.add_periodic_timer(3, function()
     if timer or mp.get_property_native("idle-active") then return end
     local _, filename = next_entry()
-    if filename ~= watched then ask_next() end
+    -- Switched to videos or back: the same song, in the other format.
+    if (filename or "") .. "|" .. (filename and format_for(filename) or "") ~= watched then ask_next() end
 end)
 
 mp.register_script_message("ghost-upcoming", function(pos, url)
-    local next_pos = next_entry()
-    if tonumber(pos) ~= next_pos then return end
-    if not songs_as_sound(mp.get_property("path", "")) then return end
+    local next_pos, filename = next_entry()
+    if not next_pos or tonumber(pos) ~= next_pos then return end
     local id = video_id(url)
-    if id then ask(id) end
+    if id then ask(id, format_for(filename)) end
 end)
 
 local TAGS = {
@@ -188,7 +278,7 @@ mp.add_hook("on_load", 9, function(hook)
     if not id then return end
     -- Skipped to before its answer came: that answer is waited for (it is
     -- already on its way) rather than asking yt-dlp a second time.
-    if not ready[id] and asking[id] and songs_as_sound(path) then
+    if not ready[id] and asking[id] and format_for(path) then
         hook:defer()
         local done = false
         local function go()
@@ -211,8 +301,9 @@ function use(id, path)
     for i, kept in ipairs(order) do
         if kept == id then table.remove(order, i) break end
     end
-    if not songs_as_sound(path) then return end
-    if answer.format ~= mp.get_property("options/ytdl-format", "") or answer.options ~= raw_options() then
+    local format = format_for(path)
+    if not format then return end
+    if answer.format ~= format or answer.options ~= raw_options() then
         mp.msg.verbose("prefetch: " .. id .. " was asked for with other options, left to ytdl_hook")
         return
     end

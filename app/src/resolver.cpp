@@ -9,11 +9,24 @@
 #include <QTextStream>
 #include <QTimer>
 
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
 namespace {
 
 // Each search is a 2-4 s yt-dlp run; four at once fills a new list in a
 // minute or so and still leaves the connection to the song playing.
 constexpr int kParallel = 4;
+
+// After everything else that wants the processor: these are only for covers
+// and lengths, and a video may be playing meanwhile.
+void inBackground(QProcess *process)
+{
+    process->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+        args->flags |= BELOW_NORMAL_PRIORITY_CLASS;
+    });
+}
 
 void appendLine(const QString &path, const QString &line)
 {
@@ -133,6 +146,7 @@ void CoverResolver::startUploads()
         m_uploadRunning = false;
         startUploads();
     });
+    inBackground(process);
     process->start(m_ytdlp, args);
 }
 
@@ -186,6 +200,7 @@ void CoverResolver::startNext()
         env.insert("PYTHONIOENCODING", "utf-8");
         env.insert("PYTHONUTF8", "1");
         process->setProcessEnvironment(env);
+        inBackground(process);
         ++m_running;
         connect(process, &QProcess::finished, this, [this, process, query] {
             // id <TAB> seconds <TAB> channel

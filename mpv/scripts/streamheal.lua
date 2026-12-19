@@ -242,3 +242,96 @@ mp.register_event('end-file', function(event)
         end
     end
 end)
+
+-- The refusal itself (Batin, 2026-12-19: "the video began and for TEN
+-- seconds it had no sound"). About one answer in eight from YouTube comes
+-- with addresses that are refused from the first moment (HTTP 403), picture
+-- and sound alike, and stay refused however long one waits; the next answer
+-- is fine (measured: 3 of 24). The sound watch above did bring it back, but
+-- only after two silent seconds, a second of timers and a whole new opening.
+-- mpv logs the refusal as it happens, mostly before the first picture: the
+-- video is opened again right then, from where it was going to start.
+-- Songs as sound fail outright instead, and ghost.lua tries those again.
+local refused_tries, refused_at = 0, -100
+local wanted_start = nil     -- the second this file was asked to begin at
+local refused_seen = -100    -- when a 403 was last logged
+local loaded = false         -- this file is open: one that never opened is ghost.lua's to retry
+local bare_refusal = false   -- a 403 that did not say which address it was
+
+mp.add_hook('on_load', 5, function()
+    if resume_at then return end   -- opened again by us: its place is kept
+    wanted_start = tonumber(mp.get_property('start', '') or '')
+end)
+
+mp.register_event('start-file', function() loaded = false end)
+mp.register_event('end-file', function() loaded = false end)
+
+local function playing_video()
+    local vid = mp.get_property('vid')
+    local path = mp.get_property('path', '')
+    return vid and vid ~= 'no' and not mp.get_property_bool('user-data/ghost/live')
+        and (path:find('^https?://') or path:find('^ytdl://'))
+end
+
+local function heal_refusal()
+    if resume_at or not loaded or not playing_video() then return end
+    local now = mp.get_time()
+    -- Well past the last one: a new trouble (a long video's addresses run
+    -- out after some six hours), with tries of its own.
+    if now - refused_at > 120 then refused_tries = 0 end
+    if refused_tries >= 4 then return end
+    refused_tries, refused_at = refused_tries + 1, now
+    local pos = mp.get_property_number('time-pos') or 0
+    if pos < 1 and wanted_start and wanted_start > pos then pos = wanted_start end
+    msg.warn(string.format('YouTube refused this answer\'s addresses (403): asking for new ones, from %.1f (%d/4)',
+                           pos, refused_tries))
+    resume_at = math.max(0, pos)
+    last_heal = now
+    mp.commandv('playlist-play-index', 'current')
+end
+
+-- A refusal that named no address can be a subtitle's: only when a stream
+-- of the video did stop short is it the video's.
+local function stopped_short()
+    local duration = mp.get_property_number('duration')
+    local state = mp.get_property_native('demuxer-cache-state')
+    if not duration or not state or not state['eof'] then return false end
+    for _, stream in ipairs(state['ts-per-stream'] or {}) do
+        local kind, stop = stream['type'], stream['cache-end']
+        if (kind == 'video' or kind == 'audio') and (not stop or stop < duration - 3) then return true end
+    end
+    return false
+end
+
+-- The refused address is one of the file playing now: mpv may have gone on
+-- to the next entry by the time its message gets here, and that one is not
+-- to be opened again for it.
+local refused_ei = nil
+local function of_this_file()
+    if not refused_ei then return false end
+    return (mp.get_property('stream-open-filename', '')):find(refused_ei, 1, true) ~= nil
+end
+
+-- Refused as the file opened (the sound alone, the picture being fine).
+mp.register_event('file-loaded', function()
+    loaded = true
+    if mp.get_time() - refused_seen < 5 and of_this_file() then heal_refusal() end
+end)
+
+mp.enable_messages('error')
+mp.register_event('log-message', function(e)
+    local text = e.text or ''
+    if text:find('Failed to open https://[^/]*googlevideo%.com/videoplayback') then
+        bare_refusal = false
+        refused_ei = text:match('[?&]ei=([^&]+)') or text:match('/ei/([^/]+)')
+        if mp.get_time() - refused_seen < 2 and of_this_file() then heal_refusal() end
+    elseif text:find('HTTP error 403', 1, true) then
+        refused_seen = mp.get_time()
+        bare_refusal = true
+        mp.add_timeout(0.5, function()
+            if not bare_refusal then return end
+            bare_refusal = false
+            if stopped_short() then heal_refusal() end
+        end)
+    end
+end)
