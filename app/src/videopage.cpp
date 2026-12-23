@@ -215,22 +215,25 @@ protected:
 // hand). Painted here: a style sheet does not hold on these floating windows.
 class UpNextCard : public Floating {
 public:
-    QString title;
-    QString channel;
-    QString length;          // "17:54" on the picture
-    QPixmap cover;           // the next video's picture (Batin, 2026-12-18: words alone looked bare)
+    // One video counted down to (Autoplay on), or up to three to choose from,
+    // side by side, as YouTube's end screen (Batin, 2026-12-23). Where three
+    // do not fit, the first alone with its Play button.
+    QVector<VideoPage::NextUp> videos;
+    bool row = false;        // the three side by side
     int left = 0;            // seconds still to count; 0: no count
     QPushButton *play = nullptr;
     QPushButton *cancel = nullptr;
     QTimer tick;
+    std::function<void(int)> picked;
 
     // As YouTube's (Batin, 2026-12-23: a small picture in a box at an odd
     // place): the count over a large picture, the name and the channel under
     // it, the buttons as wide as the picture together. The video behind is
     // dimmed by the mask, so the card has no box of its own.
-    static constexpr int kCount = 28, kButtons = 36;
+    static constexpr int kCount = 28, kButtons = 36, kGap = 20;
     static int textTall() { return QFontMetrics(titleFont()).lineSpacing() * 2 + 26; }
     static int tall(int wide) { return kCount + wide * 9 / 16 + 12 + textTall() + 12 + kButtons; }
+    static int rowTall(int wide) { return kCount + wide * 9 / 16 + 12 + textTall(); }
     static QFont titleFont()
     {
         QFont f = QApplication::font();
@@ -238,9 +241,29 @@ public:
         f.setWeight(QFont::DemiBold);
         return f;
     }
-    QRect picture() const { return {0, kCount, width(), width() * 9 / 16}; }
+    int shown() const { return row ? int(videos.size()) : qMin(1, int(videos.size())); }
+    QRect picture(int i) const
+    {
+        const int n = qMax(1, shown());
+        const int wide = (width() - (n - 1) * kGap) / n;
+        return {i * (wide + kGap), kCount, wide, wide * 9 / 16};
+    }
+    // The video under the mouse: its picture, and in a row its words too.
+    int at(const QPoint &point) const
+    {
+        for (int i = 0; i < shown(); ++i) {
+            QRect r = picture(i);
+            if (row)
+                r.setBottom(height());
+            if (r.contains(point))
+                return i;
+        }
+        return -1;
+    }
     void lay()
     {
+        cancel->setVisible(!row && left > 0);
+        play->setVisible(!row);
         const int y = height() - kButtons;
         if (cancel->isVisibleTo(this)) {
             const int half = (width() - 8) / 2;
@@ -253,15 +276,17 @@ public:
 
 protected:
     void resizeEvent(QResizeEvent *) override { lay(); }
+    void mousePressEvent(QMouseEvent *event) override { m_pressed = at(event->position().toPoint()); }
     void mouseReleaseEvent(QMouseEvent *event) override
     {
-        if (event->button() == Qt::LeftButton && picture().contains(event->position().toPoint()))
-            play->click();
+        const int i = at(event->position().toPoint());
+        if (event->button() == Qt::LeftButton && i >= 0 && i == m_pressed && picked)
+            picked(i);
+        m_pressed = -1;
     }
-    void mouseMoveEvent(QMouseEvent *event) override
-    {
-        setCursor(picture().contains(event->position().toPoint()) ? Qt::PointingHandCursor : Qt::ArrowCursor);
-    }
+    void mouseMoveEvent(QMouseEvent *event) override { light(at(event->position().toPoint())); }
+    void leaveEvent(QEvent *) override { light(-1); }
+    void hideEvent(QHideEvent *) override { light(-1); }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
@@ -273,7 +298,7 @@ protected:
         p.setFont(f);
         p.setPen(QColor(200, 200, 206));
         const QRect head(0, 0, width(), kCount - 6);
-        const QString said = left > 0 ? QStringLiteral("Up next in ") : QStringLiteral("Up next");
+        const QString said = left > 0 ? QStringLiteral("Up next in ") : row ? QStringLiteral("Watch next") : QStringLiteral("Up next");
         p.drawText(head, Qt::AlignLeft | Qt::AlignVCenter, said);
         if (left > 0) {
             const int past = QFontMetrics(f).horizontalAdvance(said);
@@ -282,7 +307,22 @@ protected:
             p.setPen(Qt::white);
             p.drawText(head.adjusted(past, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, QString::number(left));
         }
-        const QRect pic = picture();
+        for (int i = 0; i < shown(); ++i)
+            paintVideo(p, videos[i], picture(i), row && i == m_over);
+    }
+
+private:
+    void light(int i)
+    {
+        setCursor(i >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
+        if (m_over == i)
+            return;
+        m_over = i;
+        update();
+    }
+    void paintVideo(QPainter &p, const VideoPage::NextUp &video, const QRect &pic, bool lit)
+    {
+        const QPixmap &cover = video.cover;
         QPainterPath round;
         round.addRoundedRect(QRectF(pic), 10, 10);
         p.save();
@@ -295,37 +335,54 @@ protected:
             p.fillRect(pic, QColor(40, 40, 48));
         }
         p.restore();
-        if (!length.isEmpty()) {
+        if (lit) {
+            p.setPen(QPen(QColor(255, 255, 255, 230), 2));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(QRectF(pic).adjusted(1, 1, -1, -1), 9, 9);
+        }
+        if (!video.length.isEmpty()) {
             QFont tiny = font();
             tiny.setPointSizeF(9);
             tiny.setWeight(QFont::DemiBold);
             const QFontMetrics fm(tiny);
-            const QRectF badge(pic.right() - fm.horizontalAdvance(length) - 16, pic.bottom() - fm.height() - 11,
-                               fm.horizontalAdvance(length) + 10, fm.height() + 4);
+            const QRectF badge(pic.right() - fm.horizontalAdvance(video.length) - 16, pic.bottom() - fm.height() - 11,
+                               fm.horizontalAdvance(video.length) + 10, fm.height() + 4);
             QPainterPath b;
             b.addRoundedRect(badge, 5, 5);
             p.fillPath(b, QColor(0, 0, 0, 200));
             p.setFont(tiny);
             p.setPen(Qt::white);
-            p.drawText(badge, Qt::AlignCenter, length);
+            p.drawText(badge, Qt::AlignCenter, video.length);
         }
         const QFontMetrics fm(titleFont());
         p.setFont(titleFont());
         p.setPen(Qt::white);
-        const QRect box(0, pic.bottom() + 12, width(), fm.lineSpacing() * 2);
-        const QString shown = fm.elidedText(title, Qt::ElideRight, width() * 2 - 24);
+        const QRect box(pic.left(), pic.bottom() + 12, pic.width(), fm.lineSpacing() * 2);
+        // Two lines, broken at words: cut until it fits them, with its "…".
+        QString shown = video.title;
+        const auto fits = [&](const QString &text) {
+            return fm.boundingRect(QRect(0, 0, box.width(), 10000), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, text).height() <=
+                   fm.lineSpacing() * 2;
+        };
+        for (QString left = video.title; !fits(shown) && left.contains(QLatin1Char(' '));) {
+            left.truncate(left.lastIndexOf(QLatin1Char(' ')));
+            shown = left + QStringLiteral("…");
+        }
         p.drawText(box, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, shown);
-        if (!channel.isEmpty()) {
+        if (!video.channel.isEmpty()) {
             const int used = qMin(box.height(), fm.boundingRect(box, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, shown).height());
             QFont minor = font();
             minor.setPointSizeF(10);
             p.setFont(minor);
             p.setPen(QColor(170, 170, 176));
             const QFontMetrics sm(minor);
-            p.drawText(QRect(0, box.top() + used + 3, width(), sm.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                       sm.elidedText(channel, Qt::ElideRight, width()));
+            p.drawText(QRect(pic.left(), box.top() + used + 3, pic.width(), sm.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                       sm.elidedText(video.channel, Qt::ElideRight, pic.width()));
         }
     }
+
+    int m_over = -1;
+    int m_pressed = -1;
 };
 
 // A button of the Up next card: a pill, "Play now" the brighter one.
@@ -1260,23 +1317,24 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
             if (--card->left <= 0) {
                 card->tick.stop();
                 if (onUpNextPlay)
-                    onUpNextPlay();
+                    onUpNextPlay(0);
                 return;
             }
             card->update();
         });
         connect(card->play, &QPushButton::clicked, this, [this, card] {
+            card->picked(0);
+        });
+        card->picked = [this, card](int i) {
             card->tick.stop();
             if (onUpNextPlay)
-                onUpNextPlay();
-        });
-        connect(card->cancel, &QPushButton::clicked, this, [card] {
-            // Stays, without its count: Play is still there.
+                onUpNextPlay(i);
+        };
+        connect(card->cancel, &QPushButton::clicked, this, [this, card] {
+            // Not that one: three to choose from, as with Autoplay off.
             card->tick.stop();
-            card->left = 0;
-            card->cancel->hide();
-            card->lay();
-            card->update();
+            if (onUpNextCancel)
+                onUpNextCancel();
         });
         m_upNext = card;
     }
@@ -2245,22 +2303,31 @@ void VideoPage::setAutoplay(bool on)
                               : QStringLiteral("Autoplay is off: the video stops at its end"));
 }
 
-void VideoPage::setUpNextCover(const QPixmap &cover)
+QVector<VideoPage::Entry> VideoPage::related() const
+{
+    QVector<Entry> out;
+    for (int i = 0; i < m_relatedList->count(); ++i)
+        out.append({m_relatedList->item(i)->text(), m_relatedList->item(i)->data(kTargetRole).toString()});
+    return out;
+}
+
+void VideoPage::setUpNextCover(const QString &id, const QPixmap &cover)
 {
     auto *card = static_cast<UpNextCard *>(m_upNext);
-    card->cover = cover;
+    for (NextUp &video : card->videos)
+        if (video.id == id)
+            video.cover = cover;
     card->update();
 }
 
-void VideoPage::showUpNext(const QString &title, const QString &channel, const QString &length, const QPixmap &cover, int seconds)
+void VideoPage::showUpNext(const QVector<NextUp> &videos, int seconds)
 {
     auto *card = static_cast<UpNextCard *>(m_upNext);
-    card->title = title.trimmed();   // a list's lines begin with a space
-    card->channel = channel;
-    card->length = length;
-    card->cover = cover;
+    card->videos = videos;
+    for (NextUp &video : card->videos)
+        video.title = video.title.trimmed();   // a list's lines begin with a space
     card->left = seconds;
-    card->cancel->setVisible(seconds > 0);
+    card->row = false;   // placeUpNext sees whether they fit
     card->lay();
     card->update();
     if (seconds > 0)
@@ -2293,6 +2360,31 @@ void VideoPage::placeUpNext(const QRect &picture)
     // A little over YouTube's quarter of the picture's width, as long as it stands
     // clear of the controls along the bottom.
     const int room = picture.height() - 110;
+    auto *card = static_cast<UpNextCard *>(m_upNext);
+    if (const int n = int(card->videos.size()); m_upNextOn && n > 1 && card->left <= 0) {
+        const int gaps = (n - 1) * UpNextCard::kGap;
+        int each = qMin(qBound(150, picture.width() / 4, 380), (picture.width() - 48 - gaps) / n);
+        while (each >= 150 && UpNextCard::rowTall(each) > room)
+            each -= 10;
+        if (each >= 150) {
+            if (!card->row) {
+                card->row = true;
+                card->update();
+            }
+            dimPicture(true);
+            const QSize size(each * n + gaps, UpNextCard::rowTall(each));
+            card->setGeometry(QRect(QPoint(picture.center().x() - size.width() / 2, picture.top() + (room - size.height()) / 2 + 20), size));
+            card->lay();
+            card->show();
+            card->raise();
+            keepUnderDialogs();
+            return;
+        }
+    }
+    if (card->row) {
+        card->row = false;
+        card->update();
+    }
     int wide = qBound(240, picture.width() * 3 / 10, 480);
     while (wide > 140 && UpNextCard::tall(wide) > room)
         wide -= 10;
@@ -2304,6 +2396,7 @@ void VideoPage::placeUpNext(const QRect &picture)
     dimPicture(true);
     const QSize size(wide, UpNextCard::tall(wide));
     m_upNext->setGeometry(QRect(QPoint(picture.center().x() - size.width() / 2, picture.top() + (room - size.height()) / 2 + 20), size));
+    card->lay();
     m_upNext->show();
     m_upNext->raise();
     keepUnderDialogs();

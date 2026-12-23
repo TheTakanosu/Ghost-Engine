@@ -300,7 +300,10 @@ private:
     int m_heals = 0;                 // how often, for that one, lately
     QElapsedTimer m_healClock;       // since the last time
     bool m_stripDrag = false;
-    int m_upNextPos = -1;            // the entry the Up next card names (disliked ones passed over)        // the splitter dragged from the YouTube menu's shadow strip
+    // What the Up next card offers: entries of mpv's list (disliked ones
+    // passed over), or (pos -1) suggestions from under a playlist.
+    struct UpNext { QString target; QString title; int pos = -1; };
+    QVector<UpNext> m_upNext;        // the splitter dragged from the YouTube menu's shadow strip
     static int rating(const QString &id);   // 1 liked, -1 disliked, 0 neither
     ytmusic::Item playingVideoItem() const;   // the video page's video
     QString m_audioLang;             // the dub picked (empty: original)
@@ -620,7 +623,6 @@ private:
     void writeWatched();
     double keptSecond(const QString &id) const;   // where a video opened again goes on from, 0 for its start
     int m_miniCorner = 3;   // the page corner the corner player keeps (0 TL, 1 TR, 2 BL, 3 BR), -1 where dropped        // @ghosteq is in mpv's audio filters now
-    QString m_upNextId;              // the Up next card's video, for its picture
     QString m_panelFacts;            // the video whose credits the panel shows
     QString m_panelChannel;          // and its channel, the artist's
     QTimer m_panelSoon;
@@ -711,7 +713,7 @@ private:
     int m_relatedEmpty = 0;           // pages in a row that brought nothing new
     QSet<QString> m_extendedLists;
     bool searchOpen() const;
-    void offerNextVideo();   // a video ended: the Up next card
+    void offerNextVideo(bool count = true);   // count: down to the next, when Autoplay is on   // a video ended: the Up next card
     QString m_keepOpen;      // what mpv's keep-open was set to here
     bool m_playNextUnpaused = false;   // Up next's Play: unpause the next once it begins
     bool openPlayingChannel(bool always = false);   // a playing YouTube video's channel, on the YouTube side   // the search box over the window

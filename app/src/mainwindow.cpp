@@ -1126,16 +1126,29 @@ MainWindow::MainWindow()
         if (m_videoPage->upNextShown())
             offerNextVideo();   // the card shown again the new way
     };
-    m_videoPage->onUpNextPlay = [this] {
+    m_videoPage->onUpNextCancel = [this] { offerNextVideo(false); };
+    m_videoPage->onUpNextPlay = [this](int which) {
+        const UpNext next = m_upNext.value(which);
         m_videoPage->hideUpNext();
         // At its end mpv paused it (keep-open), and unpaused there it paused
         // again at once, still at the end: the next one is unpaused once it
         // has begun (seen, 2026-11-20).
         m_playNextUnpaused = true;
-        // The one the card named: disliked ones between are passed over.
-        const int count = m_mpv.property("playlist-count").toInt();
-        if (m_upNextPos > m_mpv.property("playlist-pos").toInt() + 1 && m_upNextPos < count)
-            playVideoEntry(m_upNextPos);
+        // The one the card named: disliked ones between are passed over. By
+        // its line, as the list may have changed since the card came up.
+        if (next.pos < 0) {
+            if (!next.target.isEmpty() && m_videoPage->onPickRelated)
+                m_videoPage->onPickRelated(next.target, next.title);
+            return;
+        }
+        const QVariantList entries = m_mpv.property("playlist").toList();
+        int pos = next.pos;
+        if (entries.value(pos).toMap().value("filename").toString() != next.target)
+            for (pos = entries.size() - 1; pos >= 0; --pos)
+                if (entries[pos].toMap().value("filename").toString() == next.target)
+                    break;
+        if (pos >= 0 && pos != m_mpv.property("playlist-pos").toInt() + 1)
+            playVideoEntry(pos);
         else
             stepEntry(1);
     };
@@ -2940,8 +2953,10 @@ QWidget *MainWindow::buildTopBar()
     m_tabStrip->onMore = [this](const QPoint &at) { showAllTabs(at); };
     m_chromeButtons << m_tabStrip;   // clicked, not a place to drag the window by
     connect(&m_covers, &ThumbnailCache::ready, this, [this](const QString &id) {
-        if (!m_upNextId.isEmpty() && id == m_upNextId)
-            m_videoPage->setUpNextCover(m_covers.get(id, ThumbnailCache::Size::Hero));
+        if (m_videoPage->upNextShown())
+            for (const UpNext &next : std::as_const(m_upNext))
+                if (idForTarget(next.target) == id)
+                    m_videoPage->setUpNextCover(id, m_covers.get(id, ThumbnailCache::Size::Hero));
     });
     connect(&m_covers, &ThumbnailCache::ready, m_tabStrip, [this](const QString &id) {
         m_tabStrip->update();
@@ -10262,7 +10277,7 @@ bool MainWindow::openPlayingChannel(bool always)
     return true;
 }
 
-void MainWindow::offerNextVideo()
+void MainWindow::offerNextVideo(bool count)
 {
     // Opened at a kept second that was its very end: from its start, not
     // the Up next card a moment after Play (Batin, 2026-11-20).
@@ -10316,31 +10331,51 @@ void MainWindow::offerNextVideo()
             return;
         }
     }
-    // The next one not disliked here (Batin, 2026-11-21: Dislike reaches
-    // Up next too).
-    int nextPos = pos + 1;
+    // The next ones not disliked here (Batin, 2026-11-21: Dislike reaches
+    // Up next too): one to count down to when Autoplay is on, three to
+    // choose from when it is off (Batin, 2026-12-23). A playlist offers its
+    // own next video first, then what YouTube suggests under it.
+    m_upNext.clear();
+    if (pos < 0) {
+        m_videoPage->hideUpNext();
+        return;
+    }
     const QStringList disliked = QSettings().value("youtube/disliked").toStringList();
-    while (nextPos < entries.size() &&
-           disliked.contains(youtube::videoId(entries[nextPos].toMap().value("filename").toString())))
-        ++nextPos;
-    m_upNextPos = nextPos;
-    if (pos < 0 || nextPos >= entries.size()) {
+    QSet<QString> taken{youtube::videoId(m_mpv.property("path").toString())};
+    const auto offer = [&](const QString &target, const QString &title, int at) {
+        const QString id = youtube::videoId(target);
+        if (disliked.contains(id) || (!id.isEmpty() && taken.contains(id)))
+            return;
+        taken.insert(id);
+        m_upNext.append({target, title, at});
+    };
+    const QVector<VideoPage::Entry> related = m_videoPage->related();
+    const int own = related.isEmpty() ? 3 : 1;
+    for (int i = pos + 1; i < entries.size() && m_upNext.size() < own; ++i) {
+        const QVariantMap entry = entries[i].toMap();
+        const QString target = entry.value("filename").toString();
+        QString title = entry.value("title").toString();
+        if (title.isEmpty())
+            title = m_queueTitles.value(target, m_autoplayTitles.value(target, m_suggestedTitles.value(target)));
+        offer(target, title.isEmpty() ? target : title, i);
+    }
+    const bool counts = count && !m_upNext.isEmpty() && QSettings().value("video/autoplay", false).toBool();
+    if (counts)
+        m_upNext.resize(1);
+    else
+        for (int i = 0; i < related.size() && m_upNext.size() < 3; ++i)
+            offer(related[i].target, related[i].title, -1);
+    if (m_upNext.isEmpty()) {
         m_videoPage->hideUpNext();   // the last: nothing comes next
         return;
     }
-    const QVariantMap next = entries[nextPos].toMap();
-    const QString target = next.value("filename").toString();
-    QString title = next.value("title").toString();
-    if (title.isEmpty())
-        title = m_queueTitles.value(target, m_autoplayTitles.value(target, m_suggestedTitles.value(target)));
-    if (title.isEmpty())
-        title = target;
-    const bool autoplay = QSettings().value("video/autoplay", false).toBool();
-    // The title is often "Channel - Name" for songs; videos carry their own.
-    const QString nextId = idForTarget(target);
-    m_upNextId = nextId;
-    m_videoPage->showUpNext(title, m_resolver.channelFor(nextId), m_videoPage->lengthFor(target),
-                            m_covers.get(nextId, ThumbnailCache::Size::Hero), autoplay ? 8 : 0);
+    QVector<VideoPage::NextUp> videos;
+    for (const UpNext &next : std::as_const(m_upNext)) {
+        const QString id = idForTarget(next.target);
+        videos.append({id, next.title, m_resolver.channelFor(id), m_videoPage->lengthFor(next.target),
+                       m_covers.get(id, ThumbnailCache::Size::Hero)});
+    }
+    m_videoPage->showUpNext(videos, counts ? 8 : 0);
     schedulePlace();
 }
 

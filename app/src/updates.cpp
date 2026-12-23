@@ -799,7 +799,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "An update that goes wrong puts everything back by itself, and Settings > Updates can go back to the version before.",
             "YouTube's Home learns: from the minutes you really watch, the channels and the subjects, for good and not only from your last plays. What you left half way and the next episode come first, new videos of the channels you follow in between; what you keep passing over goes.",
             "New here? Pick what you like on YouTube's Home and it starts with the week's most watched where you live. Not interested, on a card's menu, and Settings > Privacy > Start over keep it yours.",
-            "The end of a video shows the next one large, with its length and channel, as on YouTube.",
+            "The end of a video, as on YouTube: with Autoplay on it counts down to the next one, with Autoplay off it shows three to choose from.",
             "Shuffle stays on for the next playlist, as in Spotify, until you turn it off.",
             "Tips: one line, once, when a feature could help. Settings > Updates turns them off.",
             "Memory use has a fourth step, Highest, for a PC with memory to spare.",

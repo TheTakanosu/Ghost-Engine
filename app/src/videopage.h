@@ -93,8 +93,16 @@ public:
     // one's name, and with Autoplay on a count down to it (Batin,
     // 2026-11-20). `seconds` 0: no count, only Play.
     QWidget *upNext() const { return m_upNext; }
-    void showUpNext(const QString &title, const QString &channel, const QString &length, const QPixmap &cover, int seconds);
-    void setUpNextCover(const QPixmap &cover);   // once it has come
+    struct NextUp {
+        QString id;
+        QString title;
+        QString channel;
+        QString length;   // "17:54" on the picture
+        QPixmap cover;
+    };
+    // One counted down to, or (seconds 0) up to three to choose from.
+    void showUpNext(const QVector<NextUp> &videos, int seconds);
+    void setUpNextCover(const QString &id, const QPixmap &cover);   // once it has come
     void hideUpNext();
     bool upNextShown() const { return m_upNextOn; }
     void placeUpNext(const QRect &picture);   // global; hidden when empty
@@ -127,6 +135,7 @@ public:
     // (setRelated), as on YouTube. Else the list is the whole side.
     void setList(const QString &name, const QVector<Entry> &entries, bool playlist = false);
     void setRelated(const QVector<Entry> &entries, bool more = false);   // more: after those there
+    QVector<Entry> related() const;   // those under a playlist, as they stand
     std::function<void(const QString &target, const QString &title)> onPickRelated;
     std::function<double(const QString &target)> watchedFor;   // 0..1, a row's red line
     void setPlaying(const QString &target, const QString &title, const QString &channel, const QString &link);
@@ -238,7 +247,8 @@ public:
     std::function<void(int height)> onQuality;       // 0: best
     std::function<void()> onRepeat;                  // repeat this video on or off
     std::function<void()> onAutoplay;                // Autoplay on or off
-    std::function<void()> onUpNextPlay;              // the Up next card's Play / its count reached 0
+    std::function<void(int)> onUpNextPlay;           // one of the Up next card's: clicked, or its count reached 0
+    std::function<void()> onUpNextCancel;            // the count stopped
     std::function<void(bool on)> onListenOnly;       // sound only, or the video again
     std::function<void(double speed)> onSpeed;
     std::function<void(int volume)> onVolume;
