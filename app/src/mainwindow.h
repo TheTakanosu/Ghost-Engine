@@ -666,6 +666,7 @@ private:
     // mini player) while a video plays and another page is open; the bar of
     // controls over it shows while the mouse moves on the picture.
     void placeSurface();
+    void keepMiniInCorner();
     void placeWithPage();
     // While a panel edge is dragged mpv's window is put away and the
     // thumbnail shows in its place: resized on every step, mpv held up the
@@ -725,7 +726,8 @@ private:
     bool m_surfaceOnPage = false;
     bool m_miniClosed = false;      // the mini player was closed for this video
     std::optional<QPoint> m_miniAt; // where it was dragged to
-    QSize m_miniPages;              // the page's size when it was put in its corner
+    QRect m_miniPages;              // the page, on the screen, when it was put in its corner
+    std::optional<QPoint> m_pinnedAt; // where it is while pinned over other programs
     int m_miniWidth = 0;            // as it was sized (0: the default)
     QPointer<QWidget> m_beforeVideo; // the page the video page was opened over
     QPointer<class SpotifyImportDialog> m_spotifyImport;   // Import from Spotify, while open

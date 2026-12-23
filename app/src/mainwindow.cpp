@@ -992,6 +992,13 @@ MainWindow::MainWindow()
         // Discord's does (Batin, 2026-12-18), and keeps it as the window
         // moves or changes size; anywhere else, it stays where it was put.
         QWidget *mini = m_videoPage->miniWindow();
+        // Pinned, it is over every program and has nothing to do with the
+        // page: it took the corners of an app lying behind another window
+        // (Batin, 2026-12-24). The corner it had is kept for the unpinning.
+        if (m_videoPage->miniPinned()) {
+            m_pinnedAt = at;
+            return;
+        }
         const QRect pages(m_pages->mapToGlobal(QPoint()), m_pages->size());
         const QSize size = mini->size();
         // Sized by an edge, it stays where the edge was let go: it jumped to
@@ -1018,6 +1025,21 @@ MainWindow::MainWindow()
         }
         m_miniAt = where;
         QSettings().setValue("video/miniAt", where);
+    };
+    m_videoPage->onMiniPinned = [this](bool on) {
+        if (on) {
+            m_pinnedAt = m_videoPage->miniWindow()->pos();
+            return;
+        }
+        // The app's again: back in the corner it had, or, if it was in none,
+        // left where it is.
+        m_pinnedAt.reset();
+        if (m_miniCorner < 0) {
+            m_miniAt = m_videoPage->miniWindow()->pos();
+            QSettings().setValue("video/miniAt", *m_miniAt);
+        }
+        m_miniPages = QRect();
+        schedulePlace();
     };
     m_miniCorner = QSettings().value("video/miniCorner", 3).toInt();
     m_videoPage->onMiniResized = [this](const QSize &size) {
@@ -5099,6 +5121,7 @@ void MainWindow::moveEvent(QMoveEvent *event)
 {
     QMainWindow::moveEvent(event);
     saveGeometrySoon();
+    keepMiniInCorner();
     schedulePlace();   // the windows over the picture follow
     // Dropped on another screen's top edge, Windows maximises it there but
     // puts the normal place back where the drag began; Qt still calls the
@@ -10094,6 +10117,23 @@ void MainWindow::schedulePlace()
         m_placeTimer->start();   // once, after the layout has settled
 }
 
+// The corner player in a corner of the page keeps that corner as the window is
+// moved and as the page changes size: the song bar coming in under it, the
+// player covered the bar's Play button (2026-12-24). Pinned, it stays put.
+void MainWindow::keepMiniInCorner()
+{
+    QWidget *mini = m_videoPage ? m_videoPage->miniWindow() : nullptr;
+    if (!mini || !mini->isVisible() || isMinimized() || m_videoPage->miniPinned() || m_videoPage->miniSizing() ||
+        m_miniCorner < 0 || m_miniCorner > 3)
+        return;
+    const QRect pages(m_pages->mapToGlobal(QPoint()), m_pages->size());
+    if (pages == m_miniPages)
+        return;
+    m_miniPages = pages;
+    mini->move(m_miniCorner % 2 ? pages.right() - mini->width() - 16 : pages.left() + 16,
+               m_miniCorner >= 2 ? pages.bottom() - mini->height() - 16 : pages.top() + 16);
+}
+
 void MainWindow::placeSurface()
 {
     NativeSurface *surface = m_videoPage->surface();
@@ -10176,23 +10216,20 @@ void MainWindow::placeSurface()
         const QSize size(w, int(w / aspect));
         const QRect pages(m_pages->mapToGlobal(QPoint()), m_pages->size());
         QPoint at = m_miniAt.value_or(QPoint(pages.right() - size.width() - 16, pages.bottom() - size.height() - 16));
-        // In a corner: that corner of the page as it is now.
-        if (m_miniCorner >= 0 && m_miniCorner < 4)
+        // Pinned, it is the screen's: where it was left. In a corner: that
+        // corner of the page as it is now.
+        if (m_videoPage->miniPinned() && m_pinnedAt)
+            at = *m_pinnedAt;
+        else if (m_miniCorner >= 0 && m_miniCorner < 4)
             at = QPoint(m_miniCorner % 2 ? pages.right() - size.width() - 16 : pages.left() + 16,
                         m_miniCorner >= 2 ? pages.bottom() - size.height() - 16 : pages.top() + 16);
         if (const QScreen *screen = QGuiApplication::screenAt(at + QPoint(size.width() / 2, size.height() / 2)); !screen)
             at = QPoint(pages.right() - size.width() - 16, pages.bottom() - size.height() - 16);
         if (!miniWindow->isVisible()) {
             miniWindow->setGeometry(QRect(at, size));
-            m_miniPages = pages.size();
-        } else if (m_miniCorner >= 0 && m_miniPages != pages.size() && !m_videoPage->miniSizing() &&
-                   QGuiApplication::mouseButtons() == Qt::NoButton) {
-            // The page took another size under it: the song bar came in as
-            // the video's page was left, and the player, put in the corner of
-            // the taller page, covered the bar's Play button (2026-12-24).
-            miniWindow->move(QPoint(m_miniCorner % 2 ? pages.right() - miniWindow->width() - 16 : pages.left() + 16,
-                                    m_miniCorner >= 2 ? pages.bottom() - miniWindow->height() - 16 : pages.top() + 16));
-            m_miniPages = pages.size();
+            m_miniPages = pages;
+        } else {
+            keepMiniInCorner();
         }
         m_videoPage->setSurfaceCorner(0);   // the window's own corners are round
         m_videoPage->setSurfaceVisibleArea(QRect());

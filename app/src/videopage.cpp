@@ -2146,6 +2146,8 @@ QWidget *VideoPage::buildMini()
         pin->setToolTip(m_pinned ? "Stop keeping on top" : "Keep on top of other windows");
         window->pinned = m_pinned;
         window->applyPin(m_owner);
+        if (onMiniPinned)
+            onMiniPinned(m_pinned);
     });
     face->zoomed = [window](double factor) { window->zoomBy(factor); };
     auto *close = miniButton(QString(QChar(0xE8BB)), "Close (pauses the video)");

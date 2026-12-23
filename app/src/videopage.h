@@ -260,6 +260,7 @@ public:
     std::function<void()> onGoLive;        // back to a stream's live edge
     std::function<void()> onRestore;       // the mini player was clicked
     std::function<void()> onCloseMini;
+    std::function<void(bool on)> onMiniPinned;
     std::function<void(const QPoint &at, bool sized)> onMiniMoved;   // dragged there, or by an edge
     std::function<void(const QSize &size)> onMiniResized;
 
