@@ -108,6 +108,18 @@ QString linkify(const QString &text)
     return out;
 }
 
+// A window the app has put away stays away. Windows, or another program that
+// hides every window and brings them back, could show it again behind Qt's
+// back: the mini player's empty frame, its buttons working, stood over the
+// video's own page (Batin, 2026-12-24). Qt marks a window visible before it
+// shows it, so its own showing is never stopped.
+static void keepPutAway(const QWidget *w, void *message)
+{
+    const MSG *msg = static_cast<MSG *>(message);
+    if (msg->message == WM_WINDOWPOSCHANGING && !w->isVisible())
+        reinterpret_cast<WINDOWPOS *>(msg->lParam)->flags &= ~UINT(SWP_SHOWWINDOW);
+}
+
 // A see-through window of its own, kept over the picture by the main window
 // that owns it: nothing the app paints can be on top of mpv's window.
 class Floating : public QWidget {
@@ -119,6 +131,13 @@ public:
         setAttribute(Qt::WA_ShowWithoutActivating);
     }
     int corner = 12;   // the picture's, so nothing shows past its round corners
+
+protected:
+    bool nativeEvent(const QByteArray &, void *message, qintptr *) override
+    {
+        keepPutAway(this, message);
+        return false;
+    }
 };
 
 // The controls over the picture's bottom edge, on a shade that fades into
@@ -620,6 +639,7 @@ protected:
     }
     bool nativeEvent(const QByteArray &, void *message, qintptr *result) override
     {
+        keepPutAway(this, message);
         const MSG *msg = static_cast<MSG *>(message);
         if (msg->message == WM_SHOWWINDOW && !msg->wParam && msg->lParam == SW_PARENTCLOSING && pinned) {
             // The main window is being minimised: Windows hides the windows
@@ -788,6 +808,7 @@ protected:
     {
         // The main window is being minimised: Windows hides every window in
         // its chain, this one too. Pinned, the buttons stay with the picture.
+        keepPutAway(this, message);
         const MSG *msg = static_cast<MSG *>(message);
         if (msg->message == WM_SHOWWINDOW && !msg->wParam && msg->lParam == SW_PARENTCLOSING && carry
             && static_cast<MiniWindow *>(carry)->pinned) {
