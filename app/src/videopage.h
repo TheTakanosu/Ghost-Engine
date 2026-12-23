@@ -396,6 +396,7 @@ private:
     bool m_expanded = false;
     bool m_hasDescription = false;
     bool m_pinned = false;      // the mini player kept above other programs
+    QString m_pageOf;           // the video the page was last put at its top for
     QWidget *m_owner = nullptr; // the main window
 public:
     bool miniPinned() const { return m_pinned; }

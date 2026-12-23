@@ -2292,6 +2292,13 @@ void VideoPage::setPlaying(const QString &target, const QString &title, const QS
         QString id = ytmusic::videoIdIn(link);
         if (id.isEmpty())
             id = ytmusic::videoIdIn(target);
+        // Another video starts at the top of its page, as on YouTube: left
+        // down in one's comments, the next opened there, its picture out of
+        // sight (Batin, 2026-12-24). The same video gone back to stays put.
+        if (!id.isEmpty() && id != m_pageOf) {
+            m_pageOf = id;
+            m_page->verticalScrollBar()->setValue(0);
+        }
         m_comments->setVideo(QSettings().value("video/comments", true).toBool() ? id : QString());
         QTimer::singleShot(0, this, &VideoPage::checkComments);
     }
