@@ -155,6 +155,11 @@ public:
     void searchYouTube(const QString &query, const QString &next,
                        std::function<void(QVector<Item>, QString next)> done);
 
+    // Videos of the week for some words, by YouTube's own filters: the most
+    // watched, or in its own order; or the month's. Any number at once.
+    enum class Of { WeekByViews, Week, Month };
+    void topVideos(const QString &query, Of of, std::function<void(QVector<Item>)> done);
+
     // What YouTube shows beside a video to watch next (~20), the way its
     // home page is made: the YouTube mode's home is built from these.
     void related(const QString &videoId, std::function<void(QVector<Item>)> done);

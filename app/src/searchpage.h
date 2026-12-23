@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QPixmap>
 #include <QSet>
+#include <QTimer>
 #include <QWidget>
 
 #include <functional>
@@ -116,6 +117,9 @@ public:
     std::function<QStringList()> watchedVideos;
     // What the home (All) is made from, by how much was really watched.
     struct HomeTaste {
+        std::function<double(const ytmusic::Item &)> score;   // how well a video fits
+        bool early = false;                 // little is known yet: subjects help out
+        QStringList topics;                 // subjects picked, or the usual ones while early
         QStringList seeds;                  // videos to ask beside, the most telling first
         QStringList follow;                 // followed channels, those watched most first
         QVector<ytmusic::Item> goOn;        // left in the middle lately
@@ -215,6 +219,23 @@ private:
     void homeRound();                       // the next screenful, from several places at once
     QSet<QString> m_homeTitles;             // shown already, as plainTitle or series and episode
     int m_homeLive = 0;
+    int m_homeVersion = 0;                  // what homeVersion said when the page was made
+    // A new listener's first page (Batin, 2026-12-23): the week's most
+    // watched where they live, by subject, and these to pick from. It gives
+    // way to what is watched by itself.
+    QWidget *m_topicBox = nullptr;
+    QTimer m_topicSoon;
+    void showTopics();
+    QTimer m_inSight;                       // cards that stayed in view count as shown
+public:
+    std::function<int()> homeVersion;       // another number once there is more to go by
+    std::function<bool()> goingBack;        // Back or Forward: the page as it was left
+    std::function<bool()> wantsTopics;      // still little to go by
+    std::function<void(const QStringList &ids)> onHomeShown;
+    std::function<void(const QString &id)> onHomeOpened;
+    bool onHome() const;                    // the home made for the viewer, no chip, search or channel
+    void putAway(const QString &id);        // "Not interested": its card goes
+private:
     void markHidden(const QString &channelId, bool hidden);
     QStringList m_homeFollow;       // followed channels not yet asked for their newest
     QSet<QString> m_homeFollowAll;  // every followed channel

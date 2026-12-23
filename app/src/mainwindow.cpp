@@ -711,86 +711,69 @@ MainWindow::MainWindow()
         }
         return first + rest;
     };
+    m_searchPage->homeVersion = [this] { return m_interests.version(); };
+    m_searchPage->goingBack = [this] { return m_navigating; };
+    m_searchPage->wantsTopics = [this] { return m_interests.seeds(6).size() < 6 && following().size() < 5; };
+    m_searchPage->onHomeShown = [this](const QStringList &ids) {
+        if (!m_private && ListeningStats::keepsHistory())
+            m_interests.shown(ids);
+    };
+    m_searchPage->onHomeOpened = [this](const QString &id) { m_interests.opened(id); };
     m_searchPage->homeTaste = [this] {
-        // By the minutes really watched, halved every week: a video open for
-        // half a minute counted as much as one seen to its end, and a few
-        // opened by the way led the page for days (Batin, 2026-12-23).
+        // From Interests: two months of videos were lost on the history,
+        // whose last 1000 plays are mostly songs (Batin, 2026-12-23).
+        interestsPast();
         SearchPage::HomeTaste out;
-        const QDateTime now = QDateTime::currentDateTime();
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
         const QStringList disliked = QSettings().value("youtube/disliked").toStringList();
-        const QStringList liked = QSettings().value("youtube/liked").toStringList();
-        struct Seed { QString id, group; double score; int episode = 0; };
-        QVector<Seed> seeds;
-        QHash<QString, double> channels;   // name -> how much
-        QSet<QString> seen;
-        for (const ListeningStats::Entry &e : m_stats.history()) {
-            if (!e.video || e.id.isEmpty() || seen.contains(e.id))
+        QList<Interests::Video> latest = m_interests.videos().values();
+        std::sort(latest.begin(), latest.end(), [](const Interests::Video &a, const Interests::Video &b) { return a.at > b.at; });
+        for (const Interests::Video &v : std::as_const(latest)) {
+            const double part = m_watched.value(v.id, v.length > 0 ? qMin(1.0, v.minutes * 60 / v.length) : -1);
+            if (v.minutes < 2 && part < 0.5)
                 continue;
-            seen.insert(e.id);
-            const int length = m_resolver.durationFor(e.id);
-            const double part = m_watched.value(e.id, -1);
-            // Before parts were kept: a few minutes, as good a guess as any.
-            const double minutes = part >= 0 && length > 0 ? part * length / 60.0 : 3.0;
-            const double days = qMax(0.0, e.at.secsTo(now) / 86400.0);
-            const Episode episode = episodeIn(e.title);
-            const QString channel = e.artist.trimmed().toLower();
-            if (minutes >= 2 || part > 0.5) {
-                out.titles.insert(plainTitle(e.title));
-                if (episode.number > 0 && (part < 0 || part > 0.5))
-                    out.seriesAt[episode.series] = qMax(out.seriesAt.value(episode.series), episode.number);
-            }
-            const double score = std::log2(1 + minutes) * std::pow(0.5, days / 7.0) * (liked.contains(e.id) ? 1.5 : 1.0);
-            if (!channel.isEmpty())
-                channels[channel] += score;
-            if (minutes >= 1.5 && !disliked.contains(e.id))
-                seeds.append({e.id, episode.number > 0 ? episode.series : channel.isEmpty() ? e.id : channel, score, episode.number});
+            out.titles.insert(plainTitle(v.title));
+            const Episode episode = episodeIn(v.title);
+            if (episode.number > 0 && (part < 0 || part > 0.5))
+                out.seriesAt[episode.series] = qMax(out.seriesAt.value(episode.series), episode.number);
             // Left in the middle in the last ten days: on from there.
-            if (out.goOn.size() < 2 && part > 0.05 && part < 0.9 && minutes >= 3 && days < 10 && length > 0 &&
-                !disliked.contains(e.id)) {
+            if (out.goOn.size() < 2 && part > 0.05 && part < 0.9 && v.minutes >= 3 && now - v.at < 10 * 86400 && v.length > 0 &&
+                !disliked.contains(v.id) && m_watched.contains(v.id)) {
                 ytmusic::Item it;
                 it.kind = ytmusic::Kind::Video;
-                it.id = e.id;
-                it.title = e.title;
-                it.artist = e.artist;
-                it.duration = lengthText(length);
+                it.id = v.id;
+                it.title = v.title;
+                it.artist = v.channel;
+                it.channelId = v.channelId;
+                it.duration = lengthText(v.length);
                 out.goOn << it;
             }
         }
-        for (const QString &id : liked.mid(0, 12))
-            if (!seen.contains(id))
-                seeds.append({id, id, 2.0});
-        std::stable_sort(seeds.begin(), seeds.end(), [](const Seed &a, const Seed &b) { return a.score > b.score; });
-        // A series is asked beside its latest episode, where the next one is.
-        QHash<QString, int> latest;
-        for (int i = 0; i < seeds.size(); ++i)
-            if (seeds[i].episode > 0 && (!latest.contains(seeds[i].group) || seeds[i].episode > seeds[latest[seeds[i].group]].episode))
-                latest.insert(seeds[i].group, i);
-        for (int i = 0; i < seeds.size(); ++i)
-            if (seeds[i].episode > 0)
-                if (const int to = latest.take(seeds[i].group); to > i)   // the first of its group
-                    std::swap(seeds[i].id, seeds[to].id);
-        // One of each series or channel first, then the seconds.
-        QSet<QString> groups;
-        QStringList later;
-        for (const Seed &s : std::as_const(seeds)) {
-            if (groups.contains(s.group)) {
-                later << s.id;
-            } else {
-                groups.insert(s.group);
-                out.seeds << s.id;
-            }
+        out.seeds = m_interests.seeds(24);
+        out.score = [this](const ytmusic::Item &it) { return m_interests.score(it); };
+        const QStringList liked = QSettings().value("youtube/liked").toStringList();
+        for (const QString &id : liked.mid(0, 6))
+            if (!out.seeds.contains(id))
+                out.seeds << id;
+        out.early = m_interests.seeds(6).size() < 6;
+        out.topics = Interests::picked();
+        if (out.early) {
+            // Those picked twice as often as the usual ones.
+            QStringList usual{"Gaming", "Series", "Comedy", "Music", "Technology", "Football", "Movies", "Documentaries"};
+            if (!out.topics.isEmpty())
+                usual = usual.mid(0, 0);
+            out.topics += usual;
         }
-        out.seeds = (out.seeds + later).mid(0, 18);
         // The channels followed: those watched most, one of the rest after
         // each, drawn anew every time, so all of them get to show.
         QStringList often, seldom;
         auto all = following();
         std::shuffle(all.begin(), all.end(), *QRandomGenerator::global());
-        std::stable_sort(all.begin(), all.end(), [&channels](const auto &a, const auto &b) {
-            return channels.value(a.second.trimmed().toLower()) > channels.value(b.second.trimmed().toLower());
+        std::stable_sort(all.begin(), all.end(), [this](const auto &a, const auto &b) {
+            return m_interests.channel(a.second) > m_interests.channel(b.second);
         });
         for (const auto &[id, name] : std::as_const(all))
-            (channels.value(name.trimmed().toLower()) > 0.3 ? often : seldom) << id;
+            (m_interests.channel(name) > 0.1 ? often : seldom) << id;
         while (!often.isEmpty() || !seldom.isEmpty()) {
             if (!often.isEmpty())
                 out.follow << often.takeFirst();
@@ -800,15 +783,8 @@ MainWindow::MainWindow()
         return out;
     };
     m_searchPage->watchedChannels = [this] {
-        QHash<QString, int> plays;
-        for (const ListeningStats::Entry &e : m_stats.history())
-            if (e.video && !e.artist.trimmed().isEmpty())
-                ++plays[e.artist.trimmed()];
-        QStringList names = plays.keys();
-        std::sort(names.begin(), names.end(), [&plays](const QString &a, const QString &b) {
-            return plays.value(a) != plays.value(b) ? plays.value(a) > plays.value(b) : a < b;
-        });
-        return names;
+        interestsPast();
+        return m_interests.topChannels(60);
     };
     m_searchPage->onOpenLibrary = [this](const QString &path) {
         const auto &all = m_library.playlists();
@@ -1682,13 +1658,21 @@ MainWindow::MainWindow()
     m_settings->onEqualizerChanged = [this](int band) { applyEqualizer(band); };
     m_settings->onHistoryChanged = [this](bool on) {
         m_stats.setKeepHistory(on);
-        if (!on)
+        if (!on) {
             forgetWatched(QString());   // "Turning it off deletes it": the red lines too
+            m_interests.clear();
+        }
         refreshProfile();
+    };
+    m_settings->onResetHome = [this] {
+        m_interests.clear();
+        Interests::setPicked({});
+        toast("Your YouTube home starts over");
     };
     m_settings->onClearHistory = [this] {
         m_stats.clearHistory();
         forgetWatched(QString());   // the red lines on the cards are history too
+        m_interests.clear();
         refreshProfile();
         toast("History cleared");
     };
@@ -6549,6 +6533,60 @@ void MainWindow::refreshProfile()
     m_profilePage->setSince(m_stats.since(), m_stats.empty());
 }
 
+void MainWindow::tellInterests()
+{
+    const double seconds = m_interestSeconds;
+    m_interestSeconds = 0;
+    if (seconds <= 0 || m_interestNow.id.isEmpty() || m_private || !ListeningStats::keepsHistory())
+        return;
+    // Its name and channel, while it is still what mpv has.
+    if (youtube::videoId(m_mpv.property("path").toString()) == m_interestNow.id) {
+        m_interestNow.title = m_mpv.property("media-title").toString();
+        m_interestNow.channel = m_mpv.property("metadata/by-key/uploader").toString();
+        if (m_ratedId == m_interestNow.id)
+            m_interestNow.channelId = m_videoChannelId;
+        if (!m_mpv.property("user-data/ghost/live").toBool())
+            m_interestNow.length = int(m_mpv.property("duration").toDouble());
+    }
+    m_interests.watched(m_interestNow, seconds);
+}
+
+void MainWindow::interestsPast()
+{
+    // The history's videos, those it had already dropped (the counts keep
+    // every one, without its day), and the red lines for how much of each.
+    if (!m_interests.needsPast())
+        return;
+    QList<Interests::Video> past;
+    QSet<QString> there;
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const auto minutes = [this](const QString &id, int plays) {
+        const int length = m_resolver.durationFor(id);
+        if (const auto part = m_watched.constFind(id); part != m_watched.cend() && length > 0)
+            return *part * length / 60.0;
+        // Unknown: a play is counted from half a minute on; a few minutes
+        // each, no more than the video has.
+        const double each = length > 0 ? qMin(4.0, length / 60.0 * 0.5) : 3.0;
+        return qMin(30.0, each * plays);
+    };
+    if (ListeningStats::keepsHistory())
+        for (const ListeningStats::Entry &e : m_stats.history())
+            if (e.video && !e.id.isEmpty() && !there.contains(e.id)) {
+                there.insert(e.id);
+                past.append({e.id, e.title, e.artist, QString(), m_resolver.durationFor(e.id), minutes(e.id, e.times),
+                             e.at.toSecsSinceEpoch()});
+            }
+    const qint64 oldest = past.isEmpty() ? now : past.last().at;
+    const qint64 since = m_stats.since().isValid() ? m_stats.since().toSecsSinceEpoch() : oldest;
+    if (ListeningStats::keepsHistory())
+        for (const ListeningStats::Song &s : m_stats.topVideos(5000))
+            if (!s.id.isEmpty() && !there.contains(s.id)) {
+                there.insert(s.id);
+                past.append({s.id, s.title, s.artist, QString(), m_resolver.durationFor(s.id), minutes(s.id, s.plays), (oldest + since) / 2});
+            }
+    m_interests.setPast(past);
+}
+
 void MainWindow::trackListening()
 {
     // Only seconds actually heard: a seek or a pause adds nothing.
@@ -6568,6 +6606,18 @@ void MainWindow::trackListening()
     if (m_mpv.property("pause").toBool() || step <= 0 || step > 2)
         return;
     m_listenSeconds += step;
+    // For YouTube's Home: the minutes really watched, told as they pass.
+    if (!m_mpv.property("user-data/ghost/audio").toBool()) {
+        const QString id = youtube::videoId(path);
+        if (id != m_interestNow.id) {
+            tellInterests();
+            m_interestNow = {};
+            m_interestNow.id = id;
+        }
+        m_interestSeconds += step;
+        if (m_interestSeconds >= 20)
+            tellInterests();
+    }
     if (m_listenCounted || m_listenSeconds < 30 || path.isEmpty())
         return;
     m_listenCounted = true;
@@ -10607,10 +10657,6 @@ QVector<ytmusic::Item> MainWindow::rankRelated(const QVector<ytmusic::Item> &ite
     // to see less of, and videos disliked, go.
     const QStringList less = QSettings().value("youtube/showLess").toStringList();
     const QStringList disliked = QSettings().value("youtube/disliked").toStringList();
-    QHash<QString, int> watched;
-    for (const ListeningStats::Entry &e : m_stats.history())
-        if (e.video && !e.artist.trimmed().isEmpty())
-            ++watched[e.artist.trimmed().toLower()];
     QSet<QString> followedIds, followedNames;
     for (const auto &[id, name] : following()) {
         followedIds << id;
@@ -10627,10 +10673,12 @@ QVector<ytmusic::Item> MainWindow::rankRelated(const QVector<ytmusic::Item> &ite
             score = 3;
         else if (followedIds.contains(it.channelId) || followedNames.contains(name))
             score = 2;
-        else if (watched.value(name) >= 2)
+        else if (m_interests.channel(name) > 0.2)
             score = 1;
         scored.append({score, it});
     }
+    // Put away on Home, it does not come back beside a video.
+    scored.erase(std::remove_if(scored.begin(), scored.end(), [this](const auto &a) { return m_interests.putAway(a.second.id); }), scored.end());
     std::stable_sort(scored.begin(), scored.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
     QVector<ytmusic::Item> out;
     for (const auto &s : std::as_const(scored))
@@ -11941,6 +11989,12 @@ void MainWindow::foundMenu(const QVector<ytmusic::Item> &items, const QPoint &gl
         const bool on = follows(it.channelId);
         menu.addAction(on ? QStringLiteral("Unfollow %1").arg(it.artist) : QStringLiteral("Follow %1").arg(it.artist), this,
                        [this, it, on] { setFollowing(it.channelId, it.artist, !on); });
+        if (m_searchPage->onHome())
+            menu.addAction("Not interested", this, [this, it] {
+                m_interests.notInterested(it);
+                m_searchPage->putAway(it.id);
+                toast("Noted: less like this on your home");
+            });
         if (!on)
             menu.addAction(QStringLiteral("Show less from %1").arg(it.artist), this,
                            [this, it] { m_searchPage->showLess(it.channelId); });
@@ -12299,6 +12353,7 @@ int MainWindow::rating(const QString &id)
 
 void MainWindow::forgetPlay(const QString &id, const QString &title, const QString &artist)
 {
+    m_interests.forget(id);
     const int removed = m_stats.forget(id, title, artist);
     if (!removed)
         return;

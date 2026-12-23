@@ -2,6 +2,7 @@
 
 #include <functional>
 
+#include "interests.h"
 #include "library.h"
 #include "lyrics.h"
 #include "offline.h"
@@ -564,6 +565,11 @@ private:
     QString m_sharedAvatarUrl;
     void showSharedBy(const QString &tag);
     ListeningStats m_stats;
+    Interests m_interests;           // what YouTube's Home is made from
+    Interests::Video m_interestNow;  // the video on, and the seconds of it not told yet
+    double m_interestSeconds = 0;
+    void tellInterests();
+    void interestsPast();            // once, from what the app knew before
     Wrapped m_wrapped;
     int m_historyShown = 20;      // rows of History on the profile; "Show more" adds 50
     bool m_videosSorted = false;  // old song counts that were videos, moved over once

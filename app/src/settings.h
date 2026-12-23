@@ -76,6 +76,7 @@ public:
     // whole of it (turned on or off, a preset).
     std::function<void(int band)> onEqualizerChanged;
     std::function<void()> onClearHistory;
+    std::function<void()> onResetHome;      // YouTube's Home starts over
     // Private session: on until it is turned off or the app closes.
     std::function<void(bool on)> onPrivateChanged;
     void setPrivate(bool on);

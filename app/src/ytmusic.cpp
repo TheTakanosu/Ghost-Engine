@@ -360,6 +360,43 @@ void Client::setUnreachable(bool off)
     m_probe.start();
 }
 
+namespace {
+
+QVector<Item> videoRows(const QJsonObject &answer)
+{
+    QVector<Item> items;
+    for (const QJsonObject &row : all(answer, "videoRenderer")) {
+        Item item;
+        item.kind = Kind::Video;
+        item.id = row.value("videoId").toString();
+        item.title = runs(row.value("title"));
+        item.artist = runs(row.value("ownerText"));
+        item.channelId = first(row.value("ownerText"), "browseEndpoint").value("browseId").toString();
+        item.avatar = picture(first(row, "channelThumbnailWithLinkRenderer").value("thumbnail"));
+        item.duration = runs(row.value("lengthText"));   // empty for a live stream
+        QStringList extra;
+        for (const char *key : {"shortViewCountText", "publishedTimeText"}) {
+            const QString text = runs(row.value(key));
+            if (!text.isEmpty())
+                extra << text;
+        }
+        item.extra = extra.join(QStringLiteral("  •  "));
+        item.thumbnail = picture(row.value("thumbnail"));
+        if (!item.id.isEmpty() && !item.title.isEmpty())
+            items << item;
+    }
+    return items;
+}
+
+} // namespace
+
+void Client::topVideos(const QString &query, Of of, std::function<void(QVector<Item>)> done)
+{
+    const QString filter = of == Of::Month ? QStringLiteral("EgQIBBAB") : of == Of::Week ? QStringLiteral("EgQIAxAB")
+                                                                                         : QStringLiteral("CAMSBAgDEAE=");
+    post("search", {{"query", query}, {"params", filter}}, [done](const QJsonObject &answer) { done(videoRows(answer)); }, true);
+}
+
 void Client::searchYouTube(const QString &query, const QString &next,
                            std::function<void(QVector<Item>, QString)> done)
 {
@@ -374,27 +411,7 @@ void Client::searchYouTube(const QString &query, const QString &next,
     post("search", body, [this, serial, done](const QJsonObject &answer) {
         if (serial != m_youtubeSerial)
             return;
-        QVector<Item> items;
-        for (const QJsonObject &row : all(answer, "videoRenderer")) {
-            Item item;
-            item.kind = Kind::Video;
-            item.id = row.value("videoId").toString();
-            item.title = runs(row.value("title"));
-            item.artist = runs(row.value("ownerText"));
-            item.channelId = first(row.value("ownerText"), "browseEndpoint").value("browseId").toString();
-            item.avatar = picture(first(row, "channelThumbnailWithLinkRenderer").value("thumbnail"));
-            item.duration = runs(row.value("lengthText"));   // empty for a live stream
-            QStringList extra;
-            for (const char *key : {"shortViewCountText", "publishedTimeText"}) {
-                const QString text = runs(row.value(key));
-                if (!text.isEmpty())
-                    extra << text;
-            }
-            item.extra = extra.join(QStringLiteral("  •  "));
-            item.thumbnail = picture(row.value("thumbnail"));
-            if (!item.id.isEmpty() && !item.title.isEmpty())
-                items << item;
-        }
+        const QVector<Item> items = videoRows(answer);
         done(items, first(answer, "continuationCommand").value("token").toString());
     }, true);
 }

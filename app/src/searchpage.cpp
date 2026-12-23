@@ -1,6 +1,8 @@
 #include "searchpage.h"
 #include "episodes.h"
+#include "interests.h"
 
+#include <QGridLayout>
 #include <QRandomGenerator>
 #include <memory>
 #include <QApplication>
@@ -517,6 +519,63 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
             fillHome(true);
     });
     homeColumn->addWidget(m_homeStatus);
+    m_topicBox = new QWidget;
+    {
+        auto *column = new QVBoxLayout(m_topicBox);
+        column->setContentsMargins(8, 4, 0, 6);
+        column->setSpacing(10);
+        auto *name = new QLabel(QStringLiteral("What do you like?"));
+        name->setObjectName("sectionTitle");
+        auto *about = new QLabel;
+        about->setObjectName("heroInfo");
+        about->setWordWrap(true);
+        about->setText(QStringLiteral("Pick a few, or just search and watch: this page learns from what you watch, on this PC only. "
+                                      "Coming from YouTube? <a href=\"import\" style=\"color: %1;\">Import your subscriptions</a>")
+                           .arg(theme::accentText().name()));
+        connect(about, &QLabel::linkActivated, this, [this] { if (onImportSubscriptions) onImportSubscriptions(); });
+        auto *grid = new QGridLayout;
+        grid->setHorizontalSpacing(8);
+        grid->setVerticalSpacing(8);
+        const QStringList topics = Interests::topics();
+        for (int i = 0; i < topics.size(); ++i) {
+            auto *chip = new QPushButton(topics[i]);
+            chip->setObjectName("chip");
+            chip->setCheckable(true);
+            chip->setCursor(Qt::PointingHandCursor);
+            chip->setChecked(Interests::picked().contains(topics[i]));
+            connect(chip, &QPushButton::clicked, this, [this, topic = topics[i]](bool on) {
+                QStringList now = Interests::picked();
+                now.removeAll(topic);
+                if (on)
+                    now.prepend(topic);
+                Interests::setPicked(now);
+                m_topicSoon.start();
+            });
+            grid->addWidget(chip, i / 6, i % 6);
+        }
+        grid->setColumnStretch(6, 1);
+        column->addWidget(name);
+        column->addWidget(about);
+        column->addLayout(grid);
+    }
+    m_topicBox->hide();
+    homeColumn->addWidget(m_topicBox);
+    // A few picked one after another make one new page.
+    m_topicSoon.setSingleShot(true);
+    m_topicSoon.setInterval(700);
+    connect(&m_topicSoon, &QTimer::timeout, this, [this] { if (onHome()) fillHome(true); });
+    m_inSight.setSingleShot(true);
+    m_inSight.setInterval(2500);
+    connect(&m_inSight, &QTimer::timeout, this, [this] {
+        if (!onHome() || !onHomeShown || !window()->isActiveWindow())
+            return;
+        QStringList ids;
+        const QRect view = m_homeGrid->viewport()->rect();
+        for (int i = 0; i < m_homeGrid->count(); ++i)
+            if (view.contains(m_homeGrid->visualItemRect(m_homeGrid->item(i)).center()))
+                ids << m_homeGrid->item(i)->data(Qt::UserRole).toString();
+        onHomeShown(ids);
+    });
     // Back online after the Windows start (or a dropped tunnel): what came
     // to nothing is asked for again, the home and a search alike.
     connect(&m_client, &ytmusic::Client::online, this, [this] {
@@ -611,6 +670,8 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     connect(m_homeGrid, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
         if (item->data(tiles::kHiddenRole).toBool())
             return;   // put away: only its Undo
+        if (onHome() && onHomeOpened)
+            onHomeOpened(item->data(Qt::UserRole).toString());
         if (onPlay)
             onPlay(m_home, m_homeChannel.isEmpty() ? QStringLiteral("YouTube") : m_homeChannel,
                    item->data(tiles::kEntryRole).toInt(), false, false);
@@ -629,6 +690,7 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     });
     // Near the end of what is there, the next videos are fetched.
     connect(m_homeGrid->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+        m_inSight.start();
         if (value > m_homeGrid->verticalScrollBar()->maximum() - 600)
             homeMore();
     });
@@ -990,6 +1052,27 @@ void SearchPage::prepareYouTubeHome()
         fillHome(true);
 }
 
+bool SearchPage::onHome() const
+{
+    return isVisible() && m_views->currentWidget() == m_homePage && m_homeChannel.isEmpty() && m_homeChannelId.isEmpty() &&
+           !m_homeSearch && !m_homeFixed;
+}
+
+void SearchPage::showTopics()
+{
+    m_topicBox->setVisible(m_homeChannel.isEmpty() && m_homeChannelId.isEmpty() && !m_homeSearch && !m_homeFixed &&
+                           wantsTopics && wantsTopics());
+}
+
+void SearchPage::putAway(const QString &id)
+{
+    for (int i = 0; i < m_homeGrid->count(); ++i)
+        if (m_homeGrid->item(i)->data(Qt::UserRole).toString() == id) {
+            delete m_homeGrid->takeItem(i);
+            return;   // its place in m_home stays: the others are numbered by it
+        }
+}
+
 void SearchPage::showYouTubeHome()
 {
     showChannelHeader(false);
@@ -1024,6 +1107,10 @@ void SearchPage::showYouTubeHome()
             chip->setChecked(chip->text() == QLatin1String("All"));
         fillHome(true);
     } else if (m_home.isEmpty() && !m_homeLoading) {
+        fillHome(true);
+    } else if (m_homeChannel.isEmpty() && homeVersion && homeVersion() != m_homeVersion && !(goingBack && goingBack())) {
+        // Something was watched since: Home follows it, as it is opened, not
+        // only on F5 or the next start. Gone Back to, it is as it was left.
         fillHome(true);
     }
     QTimer::singleShot(0, this, &SearchPage::fitHomeGrid);
@@ -1072,6 +1159,7 @@ void SearchPage::showVideos(const QString &title, const QVector<ytmusic::Item> &
     showYouTubeHome();
     ++m_homeSerial;
     m_homeFixed = true;
+    showTopics();
     m_homeSearch = false;
     m_homeChannelId.clear();
     m_homeLoading = false;
@@ -1303,6 +1391,7 @@ void SearchPage::fillHome(bool reset)
         m_homeSeeds = m_homeSeeds.mid(0, 18);
         m_homeTitles.clear();
         m_homeLive = 0;
+        m_homeVersion = homeVersion ? homeVersion() : 0;
         m_taste = homeTaste && m_homeChannel.isEmpty() ? homeTaste() : HomeTaste();
         if (!m_taste.seeds.isEmpty())
             m_homeSeeds = m_taste.seeds;
@@ -1340,7 +1429,7 @@ void SearchPage::fillHome(bool reset)
             }
         m_homeGrid->verticalScrollBar()->setValue(0);
     }
-    if (!m_homeChannel.isEmpty() || (m_homeSeeds.isEmpty() && m_homeQueries.isEmpty())) {
+    if (!m_homeChannel.isEmpty() || (m_homeSeeds.isEmpty() && m_homeQueries.isEmpty() && m_taste.topics.isEmpty())) {
         // A chip, or nothing watched or searched yet: a YouTube search fills the grid.
         QString query = m_homeChannel;
         if (query.isEmpty()) {
@@ -1361,6 +1450,7 @@ void SearchPage::fillHome(bool reset)
 
 void SearchPage::homeMore()
 {
+    showTopics();
     if (m_homeFixed || m_homeLoading || (!m_homeGrid->isVisible() && !m_home.isEmpty()))
         return;
     const int serial = m_homeSerial;
@@ -1408,8 +1498,9 @@ void SearchPage::homeMore()
         });
         return;
     }
-    const bool search = !m_homeChannel.isEmpty() || (m_homeSeeds.isEmpty() && m_homeQueries.isEmpty() && m_home.isEmpty())
-                        || (m_homeSeeds.isEmpty() && m_homeQueries.isEmpty() && !m_homeNext.isEmpty());
+    const bool mixed = m_homeChannel.isEmpty() && !m_homeSearch && homeTaste;
+    const bool search = !m_homeChannel.isEmpty() || (!mixed && m_homeSeeds.isEmpty() && m_homeQueries.isEmpty() && m_home.isEmpty())
+                        || (!mixed && m_homeSeeds.isEmpty() && m_homeQueries.isEmpty() && !m_homeNext.isEmpty());
     if (search) {
         if (!m_home.isEmpty() && m_homeNext.isEmpty())
             return;   // the search's last page is there
@@ -1431,23 +1522,6 @@ void SearchPage::homeMore()
 }
 
 namespace {
-
-// "3 days ago", "3d ago", "2mo ago" in days; -1 when it says nothing.
-int daysOld(const QString &extra)
-{
-    static const QRegularExpression ago(QStringLiteral(R"((\d+)\s*(second|minute|min|hour|day|week|month|mo|year|s|m|h|d|w|y)[a-z]*\s+ago)"),
-                                        QRegularExpression::CaseInsensitiveOption);
-    const auto m = ago.match(extra);
-    if (!m.hasMatch())
-        return -1;
-    const int n = m.captured(1).toInt();
-    const QString unit = m.captured(2).toLower();
-    if (unit == QLatin1String("day") || unit == QLatin1String("d")) return n;
-    if (unit.startsWith(QLatin1Char('w'))) return n * 7;
-    if (unit == QLatin1String("month") || unit == QLatin1String("mo")) return n * 30;
-    if (unit.startsWith(QLatin1Char('y'))) return n * 365;
-    return 0;
-}
 
 bool onAir(const ytmusic::Item &it)
 {
@@ -1475,7 +1549,7 @@ void SearchPage::homeRound()
                 (known.contains(m_home[i].artist.trimmed().toLower()) || m_homeFollowAll.contains(m_home[i].channelId)))
                 m_homeSeeds << m_home[i].id;
     }
-    if (m_homeSeeds.isEmpty() && m_homeFollow.isEmpty() && m_homeQueries.isEmpty())
+    if (m_homeSeeds.isEmpty() && m_homeFollow.isEmpty() && m_homeQueries.isEmpty() && m_taste.topics.isEmpty())
         return;
     struct Round {
         QVector<QVector<ytmusic::Item>> from;
@@ -1497,7 +1571,20 @@ void SearchPage::homeRound()
                 m_homeSeen.remove(it.id);   // watched, but not to its end
                 picked << it;
             }
-        // Turn by turn, one from each place; a place's own order kept. Never
+        // Each place's best first: YouTube's own order there, and how well
+        // each fits what is watched, with a little chance so F5 is not the
+        // same page again.
+        if (m_taste.score)
+            for (auto &items : round->from) {
+                QVector<QPair<double, ytmusic::Item>> order;
+                for (int i = 0; i < items.size(); ++i)
+                    order.append({m_taste.score(items[i]) - i * 0.05 + QRandomGenerator::global()->generateDouble() * 0.35, items[i]});
+                std::stable_sort(order.begin(), order.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+                items.clear();
+                for (const auto &one : std::as_const(order))
+                    items << one.second;
+            }
+        // Turn by turn, one from each place, so none leads the page. Never
         // a channel or a series beside itself, nor more than two of a series.
         QHash<QString, int> ofSeries;
         QStringList last;
@@ -1523,6 +1610,13 @@ void SearchPage::homeRound()
             }
             if (onAir(it) && m_homeLive >= 1 + m_home.size() / 24)
                 return false;
+            int alike = 0;
+            for (const ytmusic::Item &other : std::as_const(picked))
+                alike += Interests::alike(it, other);
+            if (alike >= 2)
+                return false;   // a page of "I Survived 1000 Days in ..."
+            if (m_taste.score && m_taste.score(it) < -5)
+                return false;   // shown often and never opened, or "Not interested"
             if (apart)
                 for (const QString &key : keys(it))
                     if (!key.isEmpty() && last.contains(key))
@@ -1547,11 +1641,13 @@ void SearchPage::homeRound()
                     if (const Episode e = episodeIn(it.title); e.number > 0 && m_taste.seriesAt.value(e.series, 0) > 0 &&
                         e.number == m_taste.seriesAt.value(e.series) + 1 && !ofSeries.contains(e.series) && fits(it, false))
                         take(it);
+        QHash<const void *, int> count;   // four of a place at most
         for (bool any = true; any;) {
             any = false;
             for (auto &items : round->from)
                 for (int i = 0; i < items.size(); ++i)
-                    if (fits(items[i], true)) {
+                    if (count.value(&items) < 4 && fits(items[i], true)) {
+                        ++count[&items];
                         take(items.takeAt(i));
                         any = true;
                         break;
@@ -1560,6 +1656,7 @@ void SearchPage::homeRound()
         // Nothing at all because nothing answered: said, and filled in by
         // itself once the network is back (ytmusic::Client::online).
         const bool added = appendHome(picked) > 0;
+        m_inSight.start();
         if (m_home.isEmpty() && m_client.unreachable()) {
             m_homeStatus->setText(QStringLiteral("Can't reach YouTube right now. This page fills in by itself when the "
                                                  "connection is back, or <a href=\"retry\" style=\"color: %1;\">try again</a>.")
@@ -1599,20 +1696,32 @@ void SearchPage::homeRound()
     }
     while (follow.size() < 4 && !m_homeFollow.isEmpty())
         follow << m_homeFollow.takeFirst();
-    const QString query = m_homeQueries.isEmpty() || m_homeTurn++ % 2 ? QString() : m_homeQueries.takeFirst();
+    // Searched but little watched yet: what was searched for says the most.
+    const int turn = m_homeTurn++;
+    QStringList queries;
+    while (!m_homeQueries.isEmpty() && queries.size() < (m_taste.early ? 2 : 1 - turn % 2))
+        queries << m_homeQueries.takeFirst();
+    // Subjects: four while little is known, then one now and then of those
+    // picked. Each in turn, the week's most watched first, then the month's.
+    QStringList topics;
+    if (!m_taste.topics.isEmpty()) {
+        const int want = m_taste.early ? qBound(1, 6 - int(seeds.size() * 2 + queries.size()), 5) : turn % 2;
+        for (int i = 0; i < qMin<int>(want, m_taste.topics.size()); ++i)
+            topics << m_taste.topics[(turn * want + i) % m_taste.topics.size()];
+    }
+    const bool month = turn * qMax<int>(1, topics.size()) / qMax<int>(1, m_taste.topics.size()) % 2;
+    if (seeds.isEmpty() && follow.isEmpty() && queries.isEmpty() && turn > 12) {
+        m_homeLoading = false;
+        return;   // subjects alone: a dozen screens of them is enough
+    }
     // Counted first: an answer may come before the last is asked.
     ++round->waiting;
     for (int i = 0; i < qMax(seeds.size(), follow.size()); ++i) {
         if (i < seeds.size()) {
             const int at = place();
             m_client.related(seeds[i], [arrive, at](QVector<ytmusic::Item> items) {
-                // The top two as they come; of the ten under them two by
-                // chance, so F5 is not the same page again. Further down
-                // YouTube's side list drifts off the subject.
-                QVector<ytmusic::Item> pick = items.mid(0, 2), rest = items.mid(2, 10);
-                while (!rest.isEmpty())
-                    pick << rest.takeAt(QRandomGenerator::global()->bounded(int(rest.size())));
-                arrive(at, pick.mid(0, 8));
+                // Further down YouTube's side list drifts off the subject.
+                arrive(at, items.mid(0, 14));
             });
         }
         if (i < follow.size()) {
@@ -1636,9 +1745,18 @@ void SearchPage::homeRound()
             });
         }
     }
-    if (!query.isEmpty()) {
+    for (const QString &query : std::as_const(queries)) {
         const int at = place();
-        m_client.searchYouTube(query, QString(), [arrive, at](QVector<ytmusic::Item> items, QString) { arrive(at, items.mid(0, 2)); });
+        m_client.topVideos(query, ytmusic::Client::Of::Month, [arrive, at, few = !m_taste.early](QVector<ytmusic::Item> items) { arrive(at, items.mid(0, few ? 2 : 10)); });
+    }
+    for (const QString &topic : std::as_const(topics)) {
+        const int at = place();
+        const auto of = month ? ytmusic::Client::Of::Month
+                        : Interests::topicsByViews() ? ytmusic::Client::Of::WeekByViews : ytmusic::Client::Of::Week;
+        m_client.topVideos(Interests::topicQuery(topic), of, [arrive, at](QVector<ytmusic::Item> items) {
+            items.erase(std::remove_if(items.begin(), items.end(), [](const ytmusic::Item &it) { return !Interests::fitForAll(it); }), items.end());
+            arrive(at, items.mid(0, 12));
+        });
     }
     if (--round->waiting <= 0)
         finish();

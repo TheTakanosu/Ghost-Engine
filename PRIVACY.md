@@ -16,6 +16,7 @@ Discord bot is a separate project.
 | Songs you download | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine\offline` |
 | Covers, lyrics and song details, kept so they load fast | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine\cache` |
 | What you have listened to (play counts, a count for each year of songs, videos, artists, days, hours and time listened, and your history: the last 1,000 plays of the last 90 days) | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine\listening.json` |
+| What your YouTube home is made from: the videos you watched and how long, how much you watch each channel and subject (words from the titles), and the home's cards you passed over | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine\interests.json` |
 | Your profile's banner, and the song or lyric lines you put on it | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine` and the registry |
 | Lyrics pictures you make | only where you save them, or the clipboard; a picture of your own you use for one is not kept |
 | Your Discord name and avatar, for the profile card | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine` |
@@ -23,10 +24,11 @@ Discord bot is a separate project.
 | Player settings and `cookies.txt`, if you add one | the mpv folder (`C:\mpv` by default); yt-dlp is given a copy in `%TEMP%`, so the file itself is never rewritten |
 | A short log of what the player did, only if you turn it on in mpv.conf (`script-opts-append=ghost-log=<path>`); off by default | where that line says; it starts empty each time and stops at 5 MB |
 | A crash report, if the app ever crashes | `%TEMP%\GhostEngine-crash.txt`; it is never sent anywhere |
-| A backup, if you make one (Settings > Backup): your lists, listening history, profile pictures, playlist covers and settings; not your downloads or cookies | only the zip you choose; a restore first keeps what you had in `Documents\Ghost Engine before restore <date>.zip` |
+| A backup, if you make one (Settings > Backup): your lists, listening history, what your YouTube home is made from, profile pictures, playlist covers and settings; not your downloads or cookies | only the zip you choose; a restore first keeps what you had in `Documents\Ghost Engine before restore <date>.zip` |
 
 The history can be turned off or cleared in Settings > Privacy; turning it
-off deletes it. Deleting these removes everything Ghost Engine knows.
+off deletes it. Both empty `interests.json` too, a private session writes
+nothing to it, and **Start over** there empties it alone. Deleting these removes everything Ghost Engine knows.
 `uninstall.bat` removes the mpv folder and the shortcuts only; the rest stays
 until you delete it, so your playlists and downloads survive a reinstall.
 

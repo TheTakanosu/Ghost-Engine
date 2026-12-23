@@ -25,7 +25,7 @@ namespace {
 constexpr const char *kMarker = "ghost-backup.json";
 
 // The app's own files beside the lists, by name under its data folder.
-const QStringList kDataFiles{QStringLiteral("listening.json"), QStringLiteral("profile-avatar.png"),
+const QStringList kDataFiles{QStringLiteral("listening.json"), QStringLiteral("interests.json"), QStringLiteral("profile-avatar.png"),
                              QStringLiteral("profile-banner.jpg"), QStringLiteral("profile-picture.png")};
 const QStringList kDataFolders{QStringLiteral("playlist-covers"), QStringLiteral("pictures")};
 

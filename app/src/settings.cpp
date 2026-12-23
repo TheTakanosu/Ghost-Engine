@@ -1505,6 +1505,15 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
             onClearHistory();
     });
     addRow(privacyRows, "Your history", QString(), clearHistory);
+    auto *resetHome = new QPushButton("Start over");
+    connect(resetHome, &QPushButton::clicked, this, [this] {
+        if (ghost::Box::question(this, "YouTube's Home", "Forget what your YouTube home has learned? Your history, playlists and the "
+                                 "channels you follow stay.", QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes &&
+            onResetHome)
+            onResetHome();
+    });
+    addRow(privacyRows, "YouTube's Home",
+           "Made on this PC from the videos you watch and how long. Start over to have it forget them.", resetHome);
     m_private = new ToggleSwitch;
     addRow(privacyRows, "Private session",
            "Until you turn it off or close Ghost Engine: nothing goes to your history or top songs, and Discord shows nothing.",
