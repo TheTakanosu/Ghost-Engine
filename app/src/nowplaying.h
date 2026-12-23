@@ -30,6 +30,8 @@ public:
     // or its place in the file); 0 when it cannot tell.
     std::function<int()> numberFor;
     // The whole "N of M" (or "From queue"); empty: worked out from mpv's list.
+    std::function<void(bool on)> onShuffleMode;   // its button turned: kept for the next lists
+    static bool shuffleMode();
     std::function<void(int by)> onStep;   // next (1), previous (-1)
     std::function<QString()> positionText;
     void refreshPosition();

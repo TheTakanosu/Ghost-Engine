@@ -114,6 +114,15 @@ public:
     void setYouTubeMode(bool youtube);
     // The videos watched here, newest first, and the channels watched most.
     std::function<QStringList()> watchedVideos;
+    // What the home (All) is made from, by how much was really watched.
+    struct HomeTaste {
+        QStringList seeds;                  // videos to ask beside, the most telling first
+        QStringList follow;                 // followed channels, those watched most first
+        QVector<ytmusic::Item> goOn;        // left in the middle lately
+        QHash<QString, int> seriesAt;       // a series, and the last episode watched of it
+        QSet<QString> titles;               // what was watched, as plainTitle
+    };
+    std::function<HomeTaste()> homeTaste;
     std::function<QStringList()> watchedChannels;
 
     // A song's radio, then onPlay; the song alone when there is none.
@@ -202,6 +211,10 @@ private:
     QStringList m_homeQueries;    // recent YouTube searches still to show a few of
     QHash<QString, int> m_homeByChannel;   // on the home so far, per channel
     int m_homeTurn = 0;
+    HomeTaste m_taste;
+    void homeRound();                       // the next screenful, from several places at once
+    QSet<QString> m_homeTitles;             // shown already, as plainTitle or series and episode
+    int m_homeLive = 0;
     void markHidden(const QString &channelId, bool hidden);
     QStringList m_homeFollow;       // followed channels not yet asked for their newest
     QSet<QString> m_homeFollowAll;  // every followed channel

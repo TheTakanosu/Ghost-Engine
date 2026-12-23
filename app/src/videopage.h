@@ -93,7 +93,7 @@ public:
     // one's name, and with Autoplay on a count down to it (Batin,
     // 2026-11-20). `seconds` 0: no count, only Play.
     QWidget *upNext() const { return m_upNext; }
-    void showUpNext(const QString &title, const QString &channel, const QPixmap &cover, int seconds);
+    void showUpNext(const QString &title, const QString &channel, const QString &length, const QPixmap &cover, int seconds);
     void setUpNextCover(const QPixmap &cover);   // once it has come
     void hideUpNext();
     bool upNextShown() const { return m_upNextOn; }
@@ -259,6 +259,7 @@ protected:
 
 private:
     void fitList();
+    void dimPicture(bool on);   // behind the Up next card
     void fitPlayer();
     void placeScreen();
     QWidget *buildControls();

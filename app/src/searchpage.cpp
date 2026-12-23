@@ -1,4 +1,8 @@
 #include "searchpage.h"
+#include "episodes.h"
+
+#include <QRandomGenerator>
+#include <memory>
 #include <QApplication>
 
 #include <QSet>
@@ -1297,6 +1301,11 @@ void SearchPage::fillHome(bool reset)
         for (const QString &id : m_homeSeeds)
             m_homeSeen.insert(id);   // watched already: not offered again
         m_homeSeeds = m_homeSeeds.mid(0, 18);
+        m_homeTitles.clear();
+        m_homeLive = 0;
+        m_taste = homeTaste && m_homeChannel.isEmpty() ? homeTaste() : HomeTaste();
+        if (!m_taste.seeds.isEmpty())
+            m_homeSeeds = m_taste.seeds;
         m_homeByChannel.clear();
         m_homeTurn = 0;
         // What was searched on the YouTube side lately, beside what was
@@ -1312,6 +1321,8 @@ void SearchPage::fillHome(bool reset)
                     m_homeFollowAll.insert(id);
                 }
             }
+        if (!m_taste.follow.isEmpty())
+            m_homeFollow = m_taste.follow;
         m_homeQueries.clear();
         if (m_homeChannel.isEmpty())
             for (const QString &q : QSettings().value("search/recentYouTube").toStringList()) {
@@ -1320,6 +1331,9 @@ void SearchPage::fillHome(bool reset)
                 // titled "https://youtu.be/dQw4w9WgXcQ" (Batin, 2026-12-07).
                 if (q.contains(QLatin1String("://")) || q.contains(QLatin1String("youtu.be/")) ||
                     q.contains(QLatin1String("youtube.com/")) || !ytmusic::videoIdIn(q).isEmpty())
+                    continue;
+                // Searched to find an episode: the series has its own place.
+                if (const Episode e = episodeIn(q); m_taste.seriesAt.contains(e.number > 0 ? e.series : plainTitle(q)))
                     continue;
                 if (m_homeQueries.size() < 6 && !m_homeQueries.contains(q, Qt::CaseInsensitive))
                     m_homeQueries << q;
@@ -1413,57 +1427,43 @@ void SearchPage::homeMore()
         });
         return;
     }
-    // All, by turns: beside a watched video, a followed channel's newest,
-    // beside another watched video, a recent search's top. Four of each, the
-    // top four: further down YouTube's side list drifts off the subject (a
-    // German speech beside a German-themed video, Batin 2026-11-20), and
-    // eight at a time filled the first rows from the one video watched last.
-    // Again until the grid runs past the window's bottom: more came only
-    // with the scroll bar near its end, and twelve cards that fit the
-    // window left nothing to scroll (Batin, 2026-11-20: Home stopped at 12).
-    const auto again = [this](bool added) {
-        if (!added || m_homeGrid->count() < 12) {
-            QTimer::singleShot(0, this, &SearchPage::homeMore);
-            return;
-        }
-        QTimer::singleShot(120, this, [this] {
-            const QScrollBar *bar = m_homeGrid->verticalScrollBar();
-            if (bar->maximum() - bar->value() < 600)
-                homeMore();
-        });
-    };
-    // Five turns: three beside watched videos, one a followed channel's,
-    // one a recent search's. With four, searches took a quarter of the page
-    // and the page read as made from searches (Batin, 2026-12-18: "only the
-    // search history counts"); what was watched leads now.
-    const int turn = m_homeTurn++ % 5;
-    if (turn == 1 && !m_homeFollow.isEmpty()) {
-        const QString channel = m_homeFollow.takeFirst();
-        m_homeLoading = true;
-        m_client.channelVideos(channel, QString(), [this, add, again, serial, channel](ytmusic::ChannelPage page) {
-            if (serial != m_homeSerial)
-                return;
-            for (ytmusic::Item &it : page.videos) {
-                if (it.artist.isEmpty())
-                    it.artist = page.name;
-                if (it.channelId.isEmpty())
-                    it.channelId = channel;
-                if (it.avatar.isEmpty())
-                    it.avatar = page.avatar;
-            }
-            again(add(page.videos.mid(0, 3)));
-        });
-        return;
-    }
-    if ((turn == 3 || m_homeSeeds.isEmpty()) && !m_homeQueries.isEmpty()) {
-        const QString query = m_homeQueries.takeFirst();
-        m_homeLoading = true;
-        m_client.searchYouTube(query, QString(), [add, again](QVector<ytmusic::Item> items, QString) {
-            again(add(items.mid(0, 6)));
-        });
-        return;
-    }
-    // The watched videos used up: beside the grid's own cards, but only
+    homeRound();
+}
+
+namespace {
+
+// "3 days ago", "3d ago", "2mo ago" in days; -1 when it says nothing.
+int daysOld(const QString &extra)
+{
+    static const QRegularExpression ago(QStringLiteral(R"((\d+)\s*(second|minute|min|hour|day|week|month|mo|year|s|m|h|d|w|y)[a-z]*\s+ago)"),
+                                        QRegularExpression::CaseInsensitiveOption);
+    const auto m = ago.match(extra);
+    if (!m.hasMatch())
+        return -1;
+    const int n = m.captured(1).toInt();
+    const QString unit = m.captured(2).toLower();
+    if (unit == QLatin1String("day") || unit == QLatin1String("d")) return n;
+    if (unit.startsWith(QLatin1Char('w'))) return n * 7;
+    if (unit == QLatin1String("month") || unit == QLatin1String("mo")) return n * 30;
+    if (unit.startsWith(QLatin1Char('y'))) return n * 365;
+    return 0;
+}
+
+bool onAir(const ytmusic::Item &it)
+{
+    return it.duration.isEmpty() || it.duration.compare(QLatin1String("LIVE"), Qt::CaseInsensitive) == 0;
+}
+
+} // namespace
+
+void SearchPage::homeRound()
+{
+    // A screenful from several places at once, then mixed card by card, as
+    // YouTube's home is (Batin, 2026-12-23: "things I could watch, but
+    // something feels different"). Before, six from beside one video stood
+    // in a row, then six from beside the next, and the 152 channels followed
+    // had one turn in five, always from the top of the list.
+    // The watched videos used up: beside the page's own cards, but only
     // those of a channel watched or followed. Beside any card, the page
     // wandered from one side list to the next, off what was watched.
     if (m_homeSeeds.isEmpty()) {
@@ -1475,17 +1475,175 @@ void SearchPage::homeMore()
                 (known.contains(m_home[i].artist.trimmed().toLower()) || m_homeFollowAll.contains(m_home[i].channelId)))
                 m_homeSeeds << m_home[i].id;
     }
-    if (m_homeSeeds.isEmpty()) {
-        if (!m_homeFollow.isEmpty() || !m_homeQueries.isEmpty())
-            QTimer::singleShot(0, this, &SearchPage::homeMore);
+    if (m_homeSeeds.isEmpty() && m_homeFollow.isEmpty() && m_homeQueries.isEmpty())
         return;
-    }
-    const QString seed = m_homeSeeds.takeFirst();
-    m_homeSeeded.insert(seed);
+    struct Round {
+        QVector<QVector<ytmusic::Item>> from;
+        int waiting = 0;
+        bool shown = false;
+    };
+    const auto round = std::make_shared<Round>();
+    const int serial = m_homeSerial;
+    const bool firstRound = m_home.isEmpty();
     m_homeLoading = true;
-    m_client.related(seed, [add, again](QVector<ytmusic::Item> items) {
-        again(add(items.mid(0, 6)));
-    });
+    const auto finish = [this, round, serial, firstRound] {
+        if (round->shown || serial != m_homeSerial)
+            return;
+        round->shown = true;
+        m_homeLoading = false;
+        QVector<ytmusic::Item> picked;
+        if (firstRound)
+            for (const ytmusic::Item &it : std::as_const(m_taste.goOn)) {
+                m_homeSeen.remove(it.id);   // watched, but not to its end
+                picked << it;
+            }
+        // Turn by turn, one from each place; a place's own order kept. Never
+        // a channel or a series beside itself, nor more than two of a series.
+        QHash<QString, int> ofSeries;
+        QStringList last;
+        const auto keys = [](const ytmusic::Item &it) {
+            const Episode e = episodeIn(it.title);
+            return QStringList{it.channelId.isEmpty() ? it.artist.trimmed().toLower() : it.channelId, e.number > 0 ? e.series : QString()};
+        };
+        const auto fits = [&](const ytmusic::Item &it, bool apart) {
+            if (m_homeSeen.contains(it.id))
+                return false;
+            const Episode e = episodeIn(it.title);
+            const QString title = e.number > 0 ? e.series + QLatin1Char('#') + QString::number(e.number) : plainTitle(it.title);
+            if (m_homeTitles.contains(title) || m_taste.titles.contains(plainTitle(it.title)))
+                return false;   // another upload of one shown or watched
+            if (e.number > 0) {
+                const int at = m_taste.seriesAt.value(e.series, 0);
+                // Of a series being watched, what comes next; not what was
+                // seen, nor an episode from its middle.
+                if (at > 0 && (e.number <= at || e.number > at + 2))
+                    return false;
+                if (ofSeries.value(e.series) >= 2)
+                    return false;
+            }
+            if (onAir(it) && m_homeLive >= 1 + m_home.size() / 24)
+                return false;
+            if (apart)
+                for (const QString &key : keys(it))
+                    if (!key.isEmpty() && last.contains(key))
+                        return false;
+            return true;
+        };
+        const auto take = [&](const ytmusic::Item &it) {
+            const Episode e = episodeIn(it.title);
+            m_homeTitles.insert(e.number > 0 ? e.series + QLatin1Char('#') + QString::number(e.number) : plainTitle(it.title));
+            if (e.number > 0)
+                ++ofSeries[e.series];
+            m_homeLive += onAir(it);
+            picked << it;
+            last += keys(it);
+            while (last.size() > 6)
+                last.removeFirst();
+        };
+        // The next episode of what is being watched comes first of all.
+        if (firstRound)
+            for (const auto &items : std::as_const(round->from))
+                for (const ytmusic::Item &it : items)
+                    if (const Episode e = episodeIn(it.title); e.number > 0 && m_taste.seriesAt.value(e.series, 0) > 0 &&
+                        e.number == m_taste.seriesAt.value(e.series) + 1 && !ofSeries.contains(e.series) && fits(it, false))
+                        take(it);
+        for (bool any = true; any;) {
+            any = false;
+            for (auto &items : round->from)
+                for (int i = 0; i < items.size(); ++i)
+                    if (fits(items[i], true)) {
+                        take(items.takeAt(i));
+                        any = true;
+                        break;
+                    }
+        }
+        // Nothing at all because nothing answered: said, and filled in by
+        // itself once the network is back (ytmusic::Client::online).
+        const bool added = appendHome(picked) > 0;
+        if (m_home.isEmpty() && m_client.unreachable()) {
+            m_homeStatus->setText(QStringLiteral("Can't reach YouTube right now. This page fills in by itself when the "
+                                                 "connection is back, or <a href=\"retry\" style=\"color: %1;\">try again</a>.")
+                                      .arg(theme::accentText().name()));
+            m_homeStatus->show();
+            return;
+        }
+        // Again until the grid runs past the window's bottom: more came only
+        // with the scroll bar near its end, and twelve cards that fit the
+        // window left nothing to scroll (Batin, 2026-11-20).
+        if (!added || m_homeGrid->count() < 12) {
+            QTimer::singleShot(0, this, &SearchPage::homeMore);
+            return;
+        }
+        QTimer::singleShot(120, this, [this] {
+            const QScrollBar *bar = m_homeGrid->verticalScrollBar();
+            if (bar->maximum() - bar->value() < 600)
+                homeMore();
+        });
+    };
+    const auto place = [round] {
+        round->from.append(QVector<ytmusic::Item>());
+        ++round->waiting;
+        return int(round->from.size()) - 1;
+    };
+    const auto arrive = [round, finish](int at, const QVector<ytmusic::Item> &items) {
+        round->from[at] = items;
+        if (--round->waiting <= 0)
+            finish();
+    };
+    // Places in the order their cards take turns: beside a watched video, a
+    // followed channel's newest, and so on, a recent search last.
+    QStringList seeds, follow;
+    while (seeds.size() < 3 && !m_homeSeeds.isEmpty()) {
+        seeds << m_homeSeeds.takeFirst();
+        m_homeSeeded.insert(seeds.last());
+    }
+    while (follow.size() < 4 && !m_homeFollow.isEmpty())
+        follow << m_homeFollow.takeFirst();
+    const QString query = m_homeQueries.isEmpty() || m_homeTurn++ % 2 ? QString() : m_homeQueries.takeFirst();
+    // Counted first: an answer may come before the last is asked.
+    ++round->waiting;
+    for (int i = 0; i < qMax(seeds.size(), follow.size()); ++i) {
+        if (i < seeds.size()) {
+            const int at = place();
+            m_client.related(seeds[i], [arrive, at](QVector<ytmusic::Item> items) {
+                // The top two as they come; of the ten under them two by
+                // chance, so F5 is not the same page again. Further down
+                // YouTube's side list drifts off the subject.
+                QVector<ytmusic::Item> pick = items.mid(0, 2), rest = items.mid(2, 10);
+                while (!rest.isEmpty())
+                    pick << rest.takeAt(QRandomGenerator::global()->bounded(int(rest.size())));
+                arrive(at, pick.mid(0, 8));
+            });
+        }
+        if (i < follow.size()) {
+            const int at = place();
+            const QString channel = follow[i];
+            m_client.channelVideos(channel, QString(), [arrive, at, channel](ytmusic::ChannelPage page) {
+                QVector<ytmusic::Item> fresh;
+                for (ytmusic::Item &it : page.videos) {
+                    const int days = daysOld(it.extra);
+                    if (fresh.size() >= 2 || days < 0 || days > 30)
+                        continue;   // new videos are what a followed channel is for
+                    if (it.artist.isEmpty())
+                        it.artist = page.name;
+                    if (it.channelId.isEmpty())
+                        it.channelId = channel;
+                    if (it.avatar.isEmpty())
+                        it.avatar = page.avatar;
+                    fresh << it;
+                }
+                arrive(at, fresh);
+            });
+        }
+    }
+    if (!query.isEmpty()) {
+        const int at = place();
+        m_client.searchYouTube(query, QString(), [arrive, at](QVector<ytmusic::Item> items, QString) { arrive(at, items.mid(0, 2)); });
+    }
+    if (--round->waiting <= 0)
+        finish();
+    // One slow answer does not keep the page empty.
+    QTimer::singleShot(5000, this, finish);
 }
 
 void SearchPage::showLess(const QString &channelId)

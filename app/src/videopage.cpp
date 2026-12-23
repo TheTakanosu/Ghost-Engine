@@ -217,80 +217,147 @@ class UpNextCard : public Floating {
 public:
     QString title;
     QString channel;
+    QString length;          // "17:54" on the picture
     QPixmap cover;           // the next video's picture (Batin, 2026-12-18: words alone looked bare)
     int left = 0;            // seconds still to count; 0: no count
     QPushButton *play = nullptr;
     QPushButton *cancel = nullptr;
     QTimer tick;
 
-    bool wide() const { return width() >= 380; }
+    // As YouTube's (Batin, 2026-12-23: a small picture in a box at an odd
+    // place): the count over a large picture, the name and the channel under
+    // it, the buttons as wide as the picture together. The video behind is
+    // dimmed by the mask, so the card has no box of its own.
+    static constexpr int kCount = 28, kButtons = 36;
+    static int textTall() { return QFontMetrics(titleFont()).lineSpacing() * 2 + 26; }
+    static int tall(int wide) { return kCount + wide * 9 / 16 + 12 + textTall() + 12 + kButtons; }
+    static QFont titleFont()
+    {
+        QFont f = QApplication::font();
+        f.setPointSizeF(12);
+        f.setWeight(QFont::DemiBold);
+        return f;
+    }
+    QRect picture() const { return {0, kCount, width(), width() * 9 / 16}; }
     void lay()
     {
-        const int h = play->sizeHint().height();
-        const int pw = play->sizeHint().width();
-        const int cw = cancel->isVisibleTo(this) ? cancel->sizeHint().width() : 0;
-        const int gap = cw > 0 ? 8 : 0;
-        const int x = (width() - pw - cw - gap) / 2;
-        play->setGeometry(x, height() - h - 16, pw, h);
-        cancel->setGeometry(x + pw + gap, height() - h - 16, cw, h);
+        const int y = height() - kButtons;
+        if (cancel->isVisibleTo(this)) {
+            const int half = (width() - 8) / 2;
+            cancel->setGeometry(0, y, half, kButtons);
+            play->setGeometry(width() - half, y, half, kButtons);
+        } else {
+            play->setGeometry(0, y, width(), kButtons);
+        }
     }
 
 protected:
     void resizeEvent(QResizeEvent *) override { lay(); }
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton && picture().contains(event->position().toPoint()))
+            play->click();
+    }
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        setCursor(picture().contains(event->position().toPoint()) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
-        QPainterPath box;
-        box.addRoundedRect(QRectF(rect()), 14, 14);
-        p.fillPath(box, QColor(12, 12, 16, 225));
+        p.fillRect(rect(), QColor(0, 0, 0, 1));   // the mouse stays on the card between its parts
         QFont f = font();
-        f.setPointSizeF(9);
-        f.setWeight(QFont::DemiBold);
+        f.setPointSizeF(10);
         p.setFont(f);
-        p.setPen(QColor(200, 200, 210));
-        p.drawText(QRect(16, 12, width() - 32, 20), Qt::AlignHCenter | Qt::AlignVCenter,
-                   left > 0 ? QStringLiteral("Up next in %1").arg(left) : QStringLiteral("Up next"));
-        // The picture at the left, 16:9, the name beside it.
-        int textLeft = 16;
-        const int top = 40;
-        if (wide()) {
-            const QRect pic(16, top, 160, 90);
-            QPainterPath round;
-            round.addRoundedRect(QRectF(pic), 8, 8);
-            p.save();
-            p.setClipPath(round);
-            if (!cover.isNull()) {
-                const QPixmap scaled = cover.scaled(pic.size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-                p.drawPixmap(pic, scaled, QRect((scaled.width() - pic.width()) / 2, (scaled.height() - pic.height()) / 2,
-                                                pic.width(), pic.height()));
-            } else {
-                p.fillRect(pic, QColor(40, 40, 48));
-            }
-            p.restore();
-            textLeft = pic.right() + 14;
+        p.setPen(QColor(200, 200, 206));
+        const QRect head(0, 0, width(), kCount - 6);
+        const QString said = left > 0 ? QStringLiteral("Up next in ") : QStringLiteral("Up next");
+        p.drawText(head, Qt::AlignLeft | Qt::AlignVCenter, said);
+        if (left > 0) {
+            const int past = QFontMetrics(f).horizontalAdvance(said);
+            f.setWeight(QFont::Bold);
+            p.setFont(f);
+            p.setPen(Qt::white);
+            p.drawText(head.adjusted(past, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, QString::number(left));
         }
-        const int textWidth = width() - textLeft - 16;
-        f.setPointSizeF(11.5);
-        p.setFont(f);
+        const QRect pic = picture();
+        QPainterPath round;
+        round.addRoundedRect(QRectF(pic), 10, 10);
+        p.save();
+        p.setClipPath(round);
+        if (!cover.isNull()) {
+            const qreal scale = qMax(pic.width() / qreal(cover.width()), pic.height() / qreal(cover.height()));
+            const QSizeF cut(pic.width() / scale, pic.height() / scale);
+            p.drawPixmap(QRectF(pic), cover, QRectF(QPointF((cover.width() - cut.width()) / 2, (cover.height() - cut.height()) / 2), cut));
+        } else {
+            p.fillRect(pic, QColor(40, 40, 48));
+        }
+        p.restore();
+        if (!length.isEmpty()) {
+            QFont tiny = font();
+            tiny.setPointSizeF(9);
+            tiny.setWeight(QFont::DemiBold);
+            const QFontMetrics fm(tiny);
+            const QRectF badge(pic.right() - fm.horizontalAdvance(length) - 16, pic.bottom() - fm.height() - 11,
+                               fm.horizontalAdvance(length) + 10, fm.height() + 4);
+            QPainterPath b;
+            b.addRoundedRect(badge, 5, 5);
+            p.fillPath(b, QColor(0, 0, 0, 200));
+            p.setFont(tiny);
+            p.setPen(Qt::white);
+            p.drawText(badge, Qt::AlignCenter, length);
+        }
+        const QFontMetrics fm(titleFont());
+        p.setFont(titleFont());
         p.setPen(Qt::white);
-        const QFontMetrics fm(f);
-        const int lines = wide() ? 3 : 2;
-        const QRect titleBox(textLeft, top, textWidth, fm.lineSpacing() * lines);
-        p.drawText(titleBox, (wide() ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignTop | Qt::TextWordWrap,
-                   fm.elidedText(title, Qt::ElideRight, textWidth * lines - 24));
+        const QRect box(0, pic.bottom() + 12, width(), fm.lineSpacing() * 2);
+        const QString shown = fm.elidedText(title, Qt::ElideRight, width() * 2 - 24);
+        p.drawText(box, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, shown);
         if (!channel.isEmpty()) {
+            const int used = qMin(box.height(), fm.boundingRect(box, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, shown).height());
             QFont minor = font();
-            minor.setPointSizeF(9);
+            minor.setPointSizeF(10);
             p.setFont(minor);
-            p.setPen(QColor(170, 170, 180));
+            p.setPen(QColor(170, 170, 176));
             const QFontMetrics sm(minor);
-            p.drawText(QRect(textLeft, titleBox.bottom() + 4, textWidth, sm.height()),
-                       (wide() ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter,
-                       sm.elidedText(channel, Qt::ElideRight, textWidth));
+            p.drawText(QRect(0, box.top() + used + 3, width(), sm.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                       sm.elidedText(channel, Qt::ElideRight, width()));
         }
     }
+};
+
+// A button of the Up next card: a pill, "Play now" the brighter one.
+class CardButton : public QPushButton {
+public:
+    CardButton(const QString &text, bool strong, QWidget *parent) : QPushButton(text, parent), m_strong(strong)
+    {
+        setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(Qt::NoFocus);
+        setAttribute(Qt::WA_Hover);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        QPainterPath pill;
+        pill.addRoundedRect(QRectF(rect()), height() / 2.0, height() / 2.0);
+        const int base = m_strong ? 78 : 38;
+        const int up = isDown() ? 30 : underMouse() ? 18 : 0;
+        p.fillPath(pill, QColor(base + up, base + up, base + up + 2, 245));
+        QFont f = font();
+        f.setPointSizeF(10);
+        f.setWeight(QFont::DemiBold);
+        p.setFont(f);
+        p.setPen(Qt::white);
+        p.drawText(rect(), Qt::AlignCenter, text());
+    }
+
+private:
+    bool m_strong;
 };
 
 // Laid over the visible part of the picture. Its corners are the page's
@@ -301,6 +368,7 @@ protected:
 class CornerMask : public Floating {
 public:
     QRect picture;             // the whole picture, in this window's coordinates
+    bool dim = false;          // the video behind the Up next card
     std::function<void()> clicked;
     std::function<void()> doubleClicked;
     std::function<void(QWheelEvent *)> wheeled;
@@ -323,7 +391,7 @@ protected:
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        p.fillRect(rect(), QColor(0, 0, 0, 1));
+        p.fillRect(rect(), QColor(0, 0, 0, dim ? 205 : 1));
         if (corner <= 0)
             return;
         QPainterPath outside;
@@ -1183,12 +1251,10 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     m_controls = buildControls();
     {
         auto *card = new UpNextCard;
-        card->play = textButton(QStringLiteral("Play now"), "Play the next video");
-        card->cancel = textButton(QStringLiteral("Cancel"), "Stay on this video");
-        card->play->setParent(card);
-        card->cancel->setParent(card);
-        static_cast<FlatButton *>(card->play)->setOn(true);   // lit: the one to press
-        card->resize(380, 160);
+        card->play = new CardButton(QStringLiteral("Play now"), true, card);
+        card->cancel = new CardButton(QStringLiteral("Cancel"), false, card);
+        card->setMouseTracking(true);
+        card->resize(320, UpNextCard::tall(320));
         card->tick.setInterval(1000);
         connect(&card->tick, &QTimer::timeout, this, [this, card] {
             if (--card->left <= 0) {
@@ -1209,7 +1275,6 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
             card->tick.stop();
             card->left = 0;
             card->cancel->hide();
-            card->play->setText(QStringLiteral("Play"));
             card->lay();
             card->update();
         });
@@ -2187,15 +2252,15 @@ void VideoPage::setUpNextCover(const QPixmap &cover)
     card->update();
 }
 
-void VideoPage::showUpNext(const QString &title, const QString &channel, const QPixmap &cover, int seconds)
+void VideoPage::showUpNext(const QString &title, const QString &channel, const QString &length, const QPixmap &cover, int seconds)
 {
     auto *card = static_cast<UpNextCard *>(m_upNext);
-    card->title = title;
+    card->title = title.trimmed();   // a list's lines begin with a space
     card->channel = channel;
+    card->length = length;
     card->cover = cover;
     card->left = seconds;
     card->cancel->setVisible(seconds > 0);
-    card->play->setText(seconds > 0 ? QStringLiteral("Play now") : QStringLiteral("Play"));
     card->lay();
     card->update();
     if (seconds > 0)
@@ -2205,22 +2270,40 @@ void VideoPage::showUpNext(const QString &title, const QString &channel, const Q
     m_upNextOn = true;
 }
 
+void VideoPage::dimPicture(bool on)
+{
+    auto *mask = static_cast<CornerMask *>(m_corners);
+    if (mask->dim != on) {
+        mask->dim = on;
+        mask->update();
+    }
+}
+
 void VideoPage::hideUpNext()
 {
     auto *card = static_cast<UpNextCard *>(m_upNext);
     card->tick.stop();
     m_upNextOn = false;
     card->hide();
+    dimPicture(false);
 }
 
 void VideoPage::placeUpNext(const QRect &picture)
 {
-    if (!m_upNextOn || picture.width() < 300 || picture.height() < 200) {
+    // A little over YouTube's quarter of the picture's width, as long as it stands
+    // clear of the controls along the bottom.
+    const int room = picture.height() - 110;
+    int wide = qBound(240, picture.width() * 3 / 10, 480);
+    while (wide > 140 && UpNextCard::tall(wide) > room)
+        wide -= 10;
+    if (!m_upNextOn || picture.width() < 300 || UpNextCard::tall(wide) > room) {
         m_upNext->hide();
+        dimPicture(false);
         return;
     }
-    const QSize size(qMin(460, picture.width() - 40), 200);
-    m_upNext->setGeometry(QRect(picture.center() - QPoint(size.width() / 2, size.height() / 2), size));
+    dimPicture(true);
+    const QSize size(wide, UpNextCard::tall(wide));
+    m_upNext->setGeometry(QRect(QPoint(picture.center().x() - size.width() / 2, picture.top() + (room - size.height()) / 2 + 20), size));
     m_upNext->show();
     m_upNext->raise();
     keepUnderDialogs();

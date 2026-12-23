@@ -1,5 +1,7 @@
 #include "nowplaying.h"
 
+#include <QSettings>
+
 #include "icons.h"
 #include "mpvclient.h"
 #include "settings.h"
@@ -306,8 +308,14 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
             m_mpv->command({"cycle", "pause"});
     });
     connect(m_shuffle, &QAbstractButton::clicked, this, [this] {
-        if (!m_mpv->connected() || m_detached)
+        if (!m_mpv->connected() || m_detached) {
+            // Nothing playing: for the list played next.
+            if (onShuffleMode)
+                onShuffleMode(!shuffleMode());
+            m_shuffled = shuffleMode();
+            showShuffle();
             return;
+        }
         // Unshuffling puts the list back in its own order, the song playing
         // keeps playing.
         if (!m_shuffled && onShuffle)
@@ -315,6 +323,8 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
         else
             m_mpv->command({m_shuffled ? "playlist-unshuffle" : "playlist-shuffle"});
         m_shuffled = !m_shuffled;
+        if (onShuffleMode)
+            onShuffleMode(m_shuffled);
         showShuffle();
     });
     connect(m_repeat, &QAbstractButton::clicked, this, [this] {
@@ -450,6 +460,11 @@ void NowPlayingBar::setSubtitle(const QString &artist, const QString &where)
     m_where->setText(artist.isEmpty() || where.isEmpty() ? where : QStringLiteral("  \u00B7  ") + where);
 }
 
+bool NowPlayingBar::shuffleMode()
+{
+    return QSettings().value("music/shuffle", false).toBool();
+}
+
 void NowPlayingBar::showIdle()
 {
     if (!m_mpv->connected()) {
@@ -470,7 +485,7 @@ void NowPlayingBar::showIdle()
         m_total->setText(m_resume.duration > 0 ? clock(m_resume.duration) : QStringLiteral("--:--"));
         m_position->setValue(m_resume.duration > 0 ? int(1000 * m_resume.at / m_resume.duration) : 0);
         m_cover->setPixmap(rounded(m_covers->get(m_resume.coverId, ThumbnailCache::Size::Card), m_resume.title, 58));
-        m_shuffled = false;
+        m_shuffled = shuffleMode();
         showShuffle();
         showRepeat();
         return;
@@ -481,7 +496,7 @@ void NowPlayingBar::showIdle()
     m_total->setText("--:--");
     m_position->setValue(0);
     m_cover->setPixmap(rounded({}, "G", 58));
-    m_shuffled = false;
+    m_shuffled = shuffleMode();
     showShuffle();
     showRepeat();
 }

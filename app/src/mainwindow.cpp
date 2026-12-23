@@ -17,6 +17,7 @@
 #include "listheader.h"
 #include "tour.h"
 #include "searchpopup.h"
+#include "episodes.h"
 
 #include "covercrop.h"
 #include "settings.h"
@@ -147,6 +148,14 @@ constexpr int kCompactBelow = 150;  // narrower than this, the panel goes compac
 const QChar kIconHome(0xE80F), kIconMin(0xE921), kIconMax(0xE922), kIconRestore(0xE923),
     kIconClose(0xE8BB), kIconCollapse(0xE76B), kIconExpand(0xE76C), kIconAdd(0xE710),
     kIconDense(0xE8FD), kIconCovers(0xE8B9);
+
+// "3:16", and "1:31:18" from an hour on, as YouTube writes it.
+QString lengthText(int seconds)
+{
+    const QString tail = QStringLiteral("%1").arg(seconds % 60, 2, 10, QChar('0'));
+    return seconds >= 3600 ? QStringLiteral("%1:%2:%3").arg(seconds / 3600).arg(seconds / 60 % 60, 2, 10, QChar('0')).arg(tail)
+                           : QStringLiteral("%1:%2").arg(seconds / 60).arg(tail);
+}
 
 QString subtitleFor(const Playlist &p)
 {
@@ -701,6 +710,94 @@ MainWindow::MainWindow()
             }
         }
         return first + rest;
+    };
+    m_searchPage->homeTaste = [this] {
+        // By the minutes really watched, halved every week: a video open for
+        // half a minute counted as much as one seen to its end, and a few
+        // opened by the way led the page for days (Batin, 2026-12-23).
+        SearchPage::HomeTaste out;
+        const QDateTime now = QDateTime::currentDateTime();
+        const QStringList disliked = QSettings().value("youtube/disliked").toStringList();
+        const QStringList liked = QSettings().value("youtube/liked").toStringList();
+        struct Seed { QString id, group; double score; int episode = 0; };
+        QVector<Seed> seeds;
+        QHash<QString, double> channels;   // name -> how much
+        QSet<QString> seen;
+        for (const ListeningStats::Entry &e : m_stats.history()) {
+            if (!e.video || e.id.isEmpty() || seen.contains(e.id))
+                continue;
+            seen.insert(e.id);
+            const int length = m_resolver.durationFor(e.id);
+            const double part = m_watched.value(e.id, -1);
+            // Before parts were kept: a few minutes, as good a guess as any.
+            const double minutes = part >= 0 && length > 0 ? part * length / 60.0 : 3.0;
+            const double days = qMax(0.0, e.at.secsTo(now) / 86400.0);
+            const Episode episode = episodeIn(e.title);
+            const QString channel = e.artist.trimmed().toLower();
+            if (minutes >= 2 || part > 0.5) {
+                out.titles.insert(plainTitle(e.title));
+                if (episode.number > 0 && (part < 0 || part > 0.5))
+                    out.seriesAt[episode.series] = qMax(out.seriesAt.value(episode.series), episode.number);
+            }
+            const double score = std::log2(1 + minutes) * std::pow(0.5, days / 7.0) * (liked.contains(e.id) ? 1.5 : 1.0);
+            if (!channel.isEmpty())
+                channels[channel] += score;
+            if (minutes >= 1.5 && !disliked.contains(e.id))
+                seeds.append({e.id, episode.number > 0 ? episode.series : channel.isEmpty() ? e.id : channel, score, episode.number});
+            // Left in the middle in the last ten days: on from there.
+            if (out.goOn.size() < 2 && part > 0.05 && part < 0.9 && minutes >= 3 && days < 10 && length > 0 &&
+                !disliked.contains(e.id)) {
+                ytmusic::Item it;
+                it.kind = ytmusic::Kind::Video;
+                it.id = e.id;
+                it.title = e.title;
+                it.artist = e.artist;
+                it.duration = lengthText(length);
+                out.goOn << it;
+            }
+        }
+        for (const QString &id : liked.mid(0, 12))
+            if (!seen.contains(id))
+                seeds.append({id, id, 2.0});
+        std::stable_sort(seeds.begin(), seeds.end(), [](const Seed &a, const Seed &b) { return a.score > b.score; });
+        // A series is asked beside its latest episode, where the next one is.
+        QHash<QString, int> latest;
+        for (int i = 0; i < seeds.size(); ++i)
+            if (seeds[i].episode > 0 && (!latest.contains(seeds[i].group) || seeds[i].episode > seeds[latest[seeds[i].group]].episode))
+                latest.insert(seeds[i].group, i);
+        for (int i = 0; i < seeds.size(); ++i)
+            if (seeds[i].episode > 0)
+                if (const int to = latest.take(seeds[i].group); to > i)   // the first of its group
+                    std::swap(seeds[i].id, seeds[to].id);
+        // One of each series or channel first, then the seconds.
+        QSet<QString> groups;
+        QStringList later;
+        for (const Seed &s : std::as_const(seeds)) {
+            if (groups.contains(s.group)) {
+                later << s.id;
+            } else {
+                groups.insert(s.group);
+                out.seeds << s.id;
+            }
+        }
+        out.seeds = (out.seeds + later).mid(0, 18);
+        // The channels followed: those watched most, one of the rest after
+        // each, drawn anew every time, so all of them get to show.
+        QStringList often, seldom;
+        auto all = following();
+        std::shuffle(all.begin(), all.end(), *QRandomGenerator::global());
+        std::stable_sort(all.begin(), all.end(), [&channels](const auto &a, const auto &b) {
+            return channels.value(a.second.trimmed().toLower()) > channels.value(b.second.trimmed().toLower());
+        });
+        for (const auto &[id, name] : std::as_const(all))
+            (channels.value(name.trimmed().toLower()) > 0.3 ? often : seldom) << id;
+        while (!often.isEmpty() || !seldom.isEmpty()) {
+            if (!often.isEmpty())
+                out.follow << often.takeFirst();
+            if (!seldom.isEmpty())
+                out.follow << seldom.takeFirst();
+        }
+        return out;
     };
     m_searchPage->watchedChannels = [this] {
         QHash<QString, int> plays;
@@ -1443,6 +1540,7 @@ MainWindow::MainWindow()
 
     m_nowPlaying = new NowPlayingBar(&m_mpv, &m_covers);
     m_nowPlaying->onStep = [this](int by) { stepEntry(by); };
+    m_nowPlaying->onShuffleMode = [](bool on) { QSettings().setValue("music/shuffle", on); };
     m_nowPlaying->onResume = [this] { resume(); };
     m_markSoon.setSingleShot(true);
     m_markSoon.setInterval(250);
@@ -2859,7 +2957,7 @@ QWidget *MainWindow::buildTopBar()
     m_chromeButtons << m_tabStrip;   // clicked, not a place to drag the window by
     connect(&m_covers, &ThumbnailCache::ready, this, [this](const QString &id) {
         if (!m_upNextId.isEmpty() && id == m_upNextId)
-            m_videoPage->setUpNextCover(m_covers.get(id, ThumbnailCache::Size::Card));
+            m_videoPage->setUpNextCover(m_covers.get(id, ThumbnailCache::Size::Hero));
     });
     connect(&m_covers, &ThumbnailCache::ready, m_tabStrip, [this](const QString &id) {
         m_tabStrip->update();
@@ -3842,7 +3940,10 @@ QWidget *MainWindow::buildPlaylistPage()
     });
     auto *shuffleButton = new icons::IconButton(icons::Icon::Shuffle, 40, "Shuffle");
     auto *folderButton = new icons::IconButton(icons::Icon::Folder, 40, "Show in folder");
-    connect(playButton, &QAbstractButton::clicked, this, [this] { playOpen(0); });
+    connect(playButton, &QAbstractButton::clicked, this, [this] {
+        // The list's own Play with shuffle on begins anywhere, a song picked at itself.
+        playOpen(0, NowPlayingBar::shuffleMode() && m_library.playlists().value(m_open).audio);
+    });
     shuffleButton->setToolTip("Shuffle the order of this list");
     m_pageShuffle = shuffleButton;
     theme::whenChanged(shuffleButton, [this, shuffleButton] {
@@ -4336,14 +4437,6 @@ void MainWindow::importStray(bool ask)
         reopenAfter(reopen);
     else
         rescan();
-}
-
-// "3:16", and "1:31:18" from an hour on, as YouTube writes it.
-static QString lengthText(int seconds)
-{
-    const QString tail = QStringLiteral("%1").arg(seconds % 60, 2, 10, QChar('0'));
-    return seconds >= 3600 ? QStringLiteral("%1:%2:%3").arg(seconds / 3600).arg(seconds / 60 % 60, 2, 10, QChar('0')).arg(tail)
-                           : QStringLiteral("%1:%2").arg(seconds / 60).arg(tail);
 }
 
 void MainWindow::fillDurations()
@@ -9491,12 +9584,20 @@ QString MainWindow::findMpv() const
 void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVector<int> &order)
 {
     rememberPlayed(path);
-    m_nowPlaying->expectList(shuffle);
+    // Shuffle is a way of listening, not one list's (Batin, 2026-12-23, as
+    // Spotify's): on, the next lists play shuffled too, from the song picked.
+    // A radio keeps its own order, and videos have theirs.
+    const bool songs = listIsAudio(path);
+    const bool found = QDir::cleanPath(QFileInfo(path).absolutePath()).compare(foundFolder(), Qt::CaseInsensitive) == 0;
+    if (shuffle && songs)
+        QSettings().setValue("music/shuffle", true);
+    const bool keepShuffled = songs && !found && NowPlayingBar::shuffleMode();
+    m_nowPlaying->expectList(shuffle || keepShuffled);
     m_miniClosed = false;
     m_pictureAway = false;
     m_pendingPath = path;
-    m_pendingOrder = order;
-    m_pendingShuffle = shuffle;
+    m_pendingOrder = keepShuffled ? QVector<int>() : order;
+    m_pendingShuffle = shuffle || keepShuffled;
     if (shuffle) {
         // The order's own first song starts it: mpv opened the file's first
         // and shuffled the rest, so a list always began with the same one.
@@ -10188,7 +10289,8 @@ void MainWindow::offerNextVideo()
     // The title is often "Channel - Name" for songs; videos carry their own.
     const QString nextId = idForTarget(target);
     m_upNextId = nextId;
-    m_videoPage->showUpNext(title, QString(), m_covers.get(nextId, ThumbnailCache::Size::Card), autoplay ? 8 : 0);
+    m_videoPage->showUpNext(title, m_resolver.channelFor(nextId), m_videoPage->lengthFor(target),
+                            m_covers.get(nextId, ThumbnailCache::Size::Hero), autoplay ? 8 : 0);
     schedulePlace();
 }
 
@@ -10295,45 +10397,6 @@ void MainWindow::updateVideoPage()
         askSide(false);
     }
 }
-
-// -- a series' next episodes --------------------------------------------------------
-
-namespace {
-
-// "Kiraz Mevsimi 2. Bölüm" is {"kiraz mevsimi", 2}: what a title says before
-// its episode number, letters and digits only. No number: 0.
-struct Episode {
-    QString series;
-    int number = 0;
-    QString before, after;   // the title up to the number, and the word that goes with it
-};
-
-Episode episodeIn(const QString &title)
-{
-    static const auto flags = QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption;
-    static const QRegularExpression numberFirst(QStringLiteral(R"((?<!\d)(\d{1,4})(\s*\.?\s*(?:b[öo]l[üu]m|k[ıi]s[ıi]m|episode)\b))"), flags);
-    static const QRegularExpression wordFirst(QStringLiteral(R"((?:\bs\d{1,2}\s*[.:]?\s*e|\b(?:b[öo]l[üu]m|k[ıi]s[ıi]m|episode|ep|part|pt|chapter)\s*[.#:]?\s*)(\d{1,4})(?!\d))"), flags);
-    // A piece of an episode is not the episode.
-    static const QRegularExpression piece(QStringLiteral(R"(fragman|trailer|teaser|preview|promo|özet|recap|kamera arkas|sahne|clip\b|klip\b|reaction|tepki|highlights|shorts?\b)"), flags);
-    Episode out;
-    if (piece.match(title).hasMatch())
-        return out;
-    auto m = numberFirst.match(title);
-    if (!m.hasMatch())
-        m = wordFirst.match(title);
-    if (!m.hasMatch())
-        return out;
-    out.before = title.left(m.capturedStart(1));
-    out.after = m.lastCapturedIndex() >= 2 ? m.captured(2) : QString();
-    for (const QChar c : title.left(m.capturedStart(0)).toLower())
-        if (c.isLetterOrNumber())
-            out.series += c;
-    if (out.series.size() >= 3)   // "Part 2" alone names no series
-        out.number = m.captured(1).toInt();
-    return out;
-}
-
-} // namespace
 
 void MainWindow::askSide(bool more)
 {
