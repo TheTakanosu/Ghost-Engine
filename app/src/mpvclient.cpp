@@ -173,6 +173,27 @@ void MpvClient::toggleMute()
     setProperty("mute", false);
 }
 
+void MpvClient::seekTo(double second)
+{
+    m_wanted = qMax(0.0, second);
+    m_wantedClock.start();
+    command({"script-message", "ghost-seek-to", QString::number(m_wanted, 'f', 3)});
+    command({"seek", m_wanted, "absolute"});
+}
+
+void MpvClient::skip(double by)
+{
+    // Pressed again before the last one landed: on from where that one was
+    // going, not from where the picture still is.
+    const bool again = m_wantedClock.isValid() && m_wantedClock.elapsed() < 700;
+    m_wanted = qMax(0.0, (again ? m_wanted : property("time-pos").toDouble()) + by);
+    m_wantedClock.start();
+    command({"script-message", "ghost-seek-to", QString::number(m_wanted, 'f', 3)});
+    // "exact": a relative seek otherwise lands on the nearest keyframe, 12
+    // or 20 seconds on instead of 10.
+    command({"seek", by, "relative+exact"});
+}
+
 void MpvClient::setProperty(const QString &name, const QVariant &value)
 {
     send({{"command", QVariantList{"set_property", name, value}}});

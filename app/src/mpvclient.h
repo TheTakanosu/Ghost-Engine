@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QJsonValue>
 #include <functional>
@@ -32,6 +33,11 @@ public:
     void setVolume(double level);   // above 0 also ends a mute
     void stepVolume(double by);
     void toggleMute();
+    // To a second, or by some. streamheal.lua is told where first: past the
+    // point where YouTube's connection was lost mpv goes back to that point
+    // however often it is asked, until the stream is asked for again.
+    void seekTo(double second);
+    void skip(double by);
     // Waits (briefly) until what was sent has left, for a command sent
     // just before the app quits.
     void flush() { m_socket.waitForBytesWritten(300); }
@@ -64,6 +70,8 @@ private:
     // not those a drag passes through. A video's and a song's are apart.
     QString volumeBackKey() const;
     QTimer m_volumeRests;
+    double m_wanted = 0;           // where the last seek was to end
+    QElapsedTimer m_wantedClock;
     int m_nextRequest = 1000;
     QHash<int, std::function<void(const QVariant &)>> m_asked;
 };

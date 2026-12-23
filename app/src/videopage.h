@@ -102,6 +102,8 @@ public:
     // Just opened by a click elsewhere: that click's release is not a
     // click on the picture.
     void ignorePictureClicks();
+    // A menu was open and this click put it away: it does not pause too.
+    void popupClosedByClick();
     // Where the wheel goes over the picture: the page, or (the picture in the
     // now playing view) that view.
     void setWheelTarget(QWidget *viewport) { m_wheelTarget = viewport; }
@@ -120,7 +122,13 @@ public:
         QString title;
         QString target;   // the playlist line, as mpv's "path" has it
     };
-    void setList(const QString &name, const QVector<Entry> &entries);
+    // `playlist`: one of the library's, in a box of its own beside the
+    // picture that scrolls by itself, what YouTube suggests under it
+    // (setRelated), as on YouTube. Else the list is the whole side.
+    void setList(const QString &name, const QVector<Entry> &entries, bool playlist = false);
+    void setRelated(const QVector<Entry> &entries, bool more = false);   // more: after those there
+    std::function<void(const QString &target, const QString &title)> onPickRelated;
+    std::function<double(const QString &target)> watchedFor;   // 0..1, a row's red line
     void setPlaying(const QString &target, const QString &title, const QString &channel, const QString &link);
     // The description, and a line over it such as "1,234 views · Oct 2, 2026".
     // meta: short ("607K views · 1d ago"); fullMeta, when the box is opened.
@@ -250,6 +258,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    void fitList();
     void fitPlayer();
     void placeScreen();
     QWidget *buildControls();
@@ -294,6 +303,12 @@ private:
     QPushButton *m_dislike = nullptr;
     int m_rating = 0;
     QLabel *m_listName;
+    QLabel *m_listCount = nullptr;      // "2 / 5" beside a playlist's name
+    QWidget *m_listBox = nullptr;       // round the name and the rows
+    QLabel *m_relatedName = nullptr;
+    QListWidget *m_relatedList = nullptr;
+    bool m_playlist = false;
+    QString m_listNow;                  // the row last scrolled to
     QPushButton *m_youtube;
     QPushButton *m_popOut = nullptr;
     QPushButton *m_toAudio = nullptr;

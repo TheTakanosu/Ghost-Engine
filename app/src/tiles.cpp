@@ -761,14 +761,14 @@ void VideoCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
     }
     // Watched part way: a red line along the picture's foot, as on YouTube
     // (Batin, 2026-12-11: Liked videos with how far each was watched).
-    if (const double watched = index.data(kProgressRole).toDouble(); watched > 0.02 && !live) {
+    if (const double watched = index.data(kProgressRole).toDouble(); watched > 0.002 && !live) {
         QPainterPath round;
         round.addRoundedRect(thumb, 12, 12);
         painter->save();
         painter->setClipPath(round);
         const QRectF track(thumb.left(), thumb.bottom() - 4, thumb.width(), 4);
         painter->fillRect(track, QColor(255, 255, 255, 90));
-        painter->fillRect(QRectF(track.left(), track.top(), track.width() * qMin(1.0, watched), track.height()), liveRed);
+        painter->fillRect(QRectF(track.left(), track.top(), qMax(6.0, track.width() * qMin(1.0, watched)), track.height()), liveRed);
         painter->restore();
     }
 

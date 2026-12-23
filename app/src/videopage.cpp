@@ -336,6 +336,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override
     {
         QWidget::mousePressEvent(event);
+        m_swallow = isQuiet();   // its release too, however long it is held
         if (keepOthersOver)
             QTimer::singleShot(0, this, [this] { if (keepOthersOver) keepOthersOver(); });
     }
@@ -343,7 +344,8 @@ protected:
     {
         if (keepOthersOver)
             QTimer::singleShot(0, this, [this] { if (keepOthersOver) keepOthersOver(); });
-        const bool quiet = m_quiet.isValid() && m_quiet.elapsed() < 600;
+        const bool quiet = isQuiet() || m_swallow;
+        m_swallow = false;
         if (event->button() == Qt::LeftButton && !quiet && !m_double && clicked)
             clicked();
         m_double = false;
@@ -353,7 +355,7 @@ protected:
         if (event->button() != Qt::LeftButton)
             return;
         m_double = true;
-        if (doubleClicked && !(m_quiet.isValid() && m_quiet.elapsed() < 600))
+        if (doubleClicked && !isQuiet())
             doubleClicked();
     }
     void wheelEvent(QWheelEvent *event) override
@@ -363,8 +365,10 @@ protected:
     }
 
 private:
+    bool isQuiet() const { return m_quiet.isValid() && m_quiet.elapsed() < 600; }
     QElapsedTimer m_quiet;
     bool m_double = false;
+    bool m_swallow = false;
 };
 
 // The mini player: a note window of its own, so it can be dragged
@@ -740,6 +744,7 @@ public:
     std::function<QPixmap(const QString &)> cover;
     std::function<QString(const QString &)> length;
     std::function<QString(const QString &)> channel;
+    std::function<double(const QString &)> watched;
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override
     {
@@ -761,6 +766,18 @@ public:
         const QString target = index.data(kTargetRole).toString();
         const QRectF thumb(row.left() + 6, row.top() + 5, (row.height() - 10) * 16 / 9, row.height() - 10);
         tiles::paintCover(*p, thumb, cover ? cover(target) : QPixmap(), index.data(Qt::DisplayRole).toString(), 6);
+        // How far it was watched, as on the cards.
+        if (const double part = watched ? watched(target) : 0.0; part > 0.002) {
+            QPainterPath round;
+            round.addRoundedRect(thumb, 6, 6);
+            p->save();
+            p->setClipPath(round);
+            const QRectF track(thumb.left(), thumb.bottom() - 3, thumb.width(), 3);
+            p->fillRect(track, QColor(255, 255, 255, 90));
+            p->fillRect(QRectF(track.left(), track.top(), qMax(4.0, track.width() * qMin(1.0, part)), track.height()),
+                        QColor(0xE5, 0x2B, 0x2B));
+            p->restore();
+        }
         const QString len = length ? length(target) : QString();
         if (!len.isEmpty()) {
             QFont f = option.font;
@@ -990,6 +1007,11 @@ void VideoPage::ignorePictureClicks()
     auto *mask = static_cast<CornerMask *>(m_corners);
     mask->ignoreClicksBriefly();
     QTimer::singleShot(0, mask, [mask] { mask->ignoreClicksBriefly(); });
+}
+
+void VideoPage::popupClosedByClick()
+{
+    static_cast<CornerMask *>(m_corners)->ignoreClicksBriefly();
 }
 
 bool VideoPage::miniSizing() const
@@ -1416,36 +1438,68 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
 
     m_listName = new ElidedLabel;
     m_listName->setObjectName("sectionTitle");
-    m_list = new QListWidget;
-    m_list->setObjectName("songs");
-    m_list->setMouseTracking(true);
-    m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    auto *rows = new VideoRow(m_list);
-    rows->cover = [this](const QString &t) { return coverFor ? coverFor(t) : QPixmap(); };
-    rows->length = [this](const QString &t) { return lengthFor ? lengthFor(t) : QString(); };
-    rows->channel = [this](const QString &t) { return channelFor ? channelFor(t) : QString(); };
-    // All of it shows: the page scrolls, not the list.
-    m_list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_list->setItemDelegate(rows);
+    m_listCount = new QLabel;
+    m_listCount->setObjectName("statLabel");
+    m_listCount->hide();
+    const auto makeRows = [this] {
+        auto *list = new QListWidget;
+        list->setObjectName("songs");
+        list->setMouseTracking(true);
+        list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        auto *rows = new VideoRow(list);
+        rows->cover = [this](const QString &t) { return coverFor ? coverFor(t) : QPixmap(); };
+        rows->length = [this](const QString &t) { return lengthFor ? lengthFor(t) : QString(); };
+        rows->channel = [this](const QString &t) { return channelFor ? channelFor(t) : QString(); };
+        rows->watched = [this](const QString &t) { return watchedFor ? watchedFor(t) : 0.0; };
+        // All of it shows: the page scrolls, not the list (a playlist's box
+        // aside, see fitList).
+        list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        list->setItemDelegate(rows);
+        // Right-clicked: its menu, with Open in new tab (Batin, 2026-11-20).
+        list->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(list, &QListWidget::customContextMenuRequested, this, [this, list](const QPoint &pos) {
+            QListWidgetItem *item = list->itemAt(pos);
+            if (item && onListMenu)
+                onListMenu(item->data(kTargetRole).toString(), item->text(), list->viewport()->mapToGlobal(pos));
+        });
+        return list;
+    };
+    m_list = makeRows();
     connect(m_list, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
         if (onPick)
             onPick(item->data(kTargetRole).toString());
     });
-    // Right-clicked: its menu, with Open in new tab (Batin, 2026-11-20).
-    m_list->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(m_list, &QListWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-        QListWidgetItem *item = m_list->itemAt(pos);
-        if (item && onListMenu)
-            onListMenu(item->data(kTargetRole).toString(), item->text(), m_list->viewport()->mapToGlobal(pos));
+    m_relatedName = new QLabel(QStringLiteral("Recommended"));
+    m_relatedName->setObjectName("sectionTitle");
+    m_relatedName->hide();
+    m_relatedList = makeRows();
+    m_relatedList->hide();
+    connect(m_relatedList, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        if (onPickRelated)
+            onPickRelated(item->data(kTargetRole).toString(), item->text());
     });
     m_side = new QWidget;
     m_side->setFixedWidth(kSideWidth);
     auto *side = new QVBoxLayout(m_side);
     side->setContentsMargins(0, 0, 0, 0);
     side->setSpacing(8);
-    side->addWidget(m_listName);
-    side->addWidget(m_list);
+    m_listBox = new QWidget;
+    m_listBox->setObjectName("sideBox");
+    m_listBox->setAttribute(Qt::WA_StyledBackground);
+    m_listBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);   // as tall as its rows, no gap over them
+    auto *box = new QVBoxLayout(m_listBox);
+    box->setContentsMargins(0, 0, 0, 0);
+    box->setSpacing(8);
+    auto *nameRow = new QHBoxLayout;
+    nameRow->setSpacing(8);
+    nameRow->addWidget(m_listName, 1);
+    nameRow->addWidget(m_listCount);
+    box->addLayout(nameRow);
+    box->addWidget(m_list);
+    side->addWidget(m_listBox);
+    side->addWidget(m_relatedName);
+    side->addWidget(m_relatedList);
     side->addStretch();
 
     auto *outer = new QVBoxLayout(this);
@@ -2027,7 +2081,7 @@ QWidget *VideoPage::buildMini()
     return face;
 }
 
-void VideoPage::setList(const QString &name, const QVector<Entry> &entries)
+void VideoPage::setList(const QString &name, const QVector<Entry> &entries, bool playlist)
 {
     static_cast<ElidedLabel *>(m_listName)->setFullText(name);
     m_list->clear();
@@ -2036,7 +2090,41 @@ void VideoPage::setList(const QString &name, const QVector<Entry> &entries)
         item->setData(kTargetRole, e.target);
         m_list->addItem(item);
     }
-    m_list->setFixedHeight(qMax(1, m_list->count()) * int(84 * theme::zoom()) + 4);
+    m_playlist = playlist;
+    m_listNow.clear();
+    m_listCount->setVisible(playlist);
+    m_listBox->layout()->setContentsMargins(playlist ? QMargins(12, 12, 6, 6) : QMargins());
+    theme::style(m_listBox, playlist ? QStringLiteral("QWidget#sideBox { border: 1px solid @line; border-radius: 12px; }") : QString());
+    m_list->setVerticalScrollBarPolicy(playlist ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
+    if (!playlist)
+        setRelated({});
+    fitList();
+}
+
+void VideoPage::fitList()
+{
+    const int row = int(84 * theme::zoom());
+    const int all = qMax(1, m_list->count()) * row + 4;
+    // A playlist's box is as tall as the picture beside it at most, and
+    // five rows or so where it is not beside it.
+    const int head = m_listName->sizeHint().height() + 30;
+    const int room = m_stacked || m_cinema ? row * 5 : qMax(row * 4, m_player->height() - head);
+    m_list->setFixedHeight(m_playlist ? qMin(all, room) : all);
+    m_relatedList->setFixedHeight(qMax(1, m_relatedList->count()) * row + 4);
+}
+
+void VideoPage::setRelated(const QVector<Entry> &entries, bool more)
+{
+    if (!more)
+        m_relatedList->clear();
+    for (const Entry &e : entries) {
+        auto *item = new QListWidgetItem(e.title);
+        item->setData(kTargetRole, e.target);
+        m_relatedList->addItem(item);
+    }
+    m_relatedName->setVisible(m_relatedList->count() > 0);
+    m_relatedList->setVisible(m_relatedList->count() > 0);
+    fitList();
 }
 
 void VideoPage::setPlaying(const QString &target, const QString &title, const QString &channel, const QString &link)
@@ -2067,7 +2155,13 @@ void VideoPage::setPlaying(const QString &target, const QString &title, const QS
         QListWidgetItem *item = m_list->item(i);
         const bool now = item->data(kTargetRole).toString() == target;
         item->setData(kNowRole, now);
-
+        if (now && m_playlist) {
+            m_listCount->setText(QStringLiteral("%1 / %2").arg(i + 1).arg(m_list->count()));
+            if (m_listNow != target) {   // once for each video: the box stays where it is scrolled after
+                m_listNow = target;
+                m_list->scrollToItem(item, QAbstractItemView::PositionAtTop);
+            }
+        }
     }
 }
 
@@ -2360,7 +2454,8 @@ void VideoPage::setSpeed(double speed)
 
 std::pair<QString, QString> VideoPage::rowAt(const QWidget *viewport, const QPoint &at) const
 {
-    QListWidgetItem *item = viewport == m_list->viewport() ? m_list->itemAt(at) : nullptr;
+    QListWidgetItem *item = viewport == m_list->viewport() ? m_list->itemAt(at)
+                            : viewport == m_relatedList->viewport() ? m_relatedList->itemAt(at) : nullptr;
     return item ? std::pair{item->data(kTargetRole).toString(), item->text()} : std::pair<QString, QString>{};
 }
 
@@ -2428,6 +2523,7 @@ void VideoPage::setCinema(bool cinema)
 
 void VideoPage::refreshCovers() const
 {
+    m_relatedList->viewport()->update();
     m_list->viewport()->update();
 }
 
@@ -2804,6 +2900,7 @@ void VideoPage::fitPlayer()
     const int width = viewWidth - m.left() - m.right() - (m_cinema || m_stacked ? 0 : kSideWidth + 20);
     const int under = m_cinema ? 120 : m_under;
     m_player->setFixedHeight(qMax(180, qMin(width * 9 / 16, viewHeight - under - m.top() - m.bottom())));
+    fitList();
 }
 
 void VideoPage::checkComments()

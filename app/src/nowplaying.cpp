@@ -341,7 +341,7 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
         }
         const double duration = m_mpv->property("duration").toDouble();
         if (duration > 0)
-            m_mpv->command({"seek", duration * m_position->value() / 1000.0, "absolute"});
+            m_mpv->seekTo(duration * m_position->value() / 1000.0);
     });
     connect(m_volume, &QSlider::sliderMoved, this, [this](int v) { m_mpv->setVolume(v); });
     // A click jumps the handle without moving it, so sliderMoved never

@@ -24,6 +24,7 @@ public:
     std::function<bool()> shouldShow;   // a video playing whose page is not open
     std::function<void()> onOpen;       // to the video's page
     std::function<void()> onMini;       // the corner player instead
+    std::function<void(int by)> onStep;   // next (1), previous (-1); when set, instead of mpv's own
     std::function<void()> onPlayPause;  // when set, instead of cycling mpv's pause
     std::function<void()> onStop;       // the card's X: what plays is closed
     // The free stretch of the top bar, left and right x in the window: the

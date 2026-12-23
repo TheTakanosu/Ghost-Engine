@@ -704,6 +704,15 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Skip silence at the end: when a song ends in silence, the next one starts. Off until you turn it on in Settings > Playback.",
             "Fixes: a long list started shuffled or sorted no longer holds the app still for some seconds, and the shuffle button shows that it is on; after a shuffled list, Play starts the song the player bar shows; Autoplay goes on after a list of one song.",
         }},
+        {QStringLiteral("1.8.6"), {
+            "Video playlists work as YouTube's: sort them by date added, date published, title or length, or drag the videos into your own order.",
+            "Play a video from a playlist and the playlist stays beside it, with recommendations under it.",
+            "Watching a series: the next episodes come right after the one you are on.",
+            "A video in a playlist shows its red line, and goes on from it.",
+            "YouTube's keys on a video: K, J and L, 0 to 9, Home and End, the up and down arrows, Shift+N and Shift+P, < and >, and the comma and full stop frame by frame.",
+            "Video playlists are on the YouTube side only, and are not downloaded.",
+            "Fixes: the app no longer closes when a video playlist just fits the window; skipping forward works again after the connection drops for a moment; a click that closes a menu no longer pauses the video.",
+        }},
     };
     return notes;
 }

@@ -18,6 +18,13 @@
 -- sought: the picture's stream is asked for again and the video goes on
 -- from there. At most once every 20 seconds, so a stream that keeps failing
 -- does not keep the player seeking.
+--
+-- Both streams can stop at once: the line drops for a few seconds, mpv gives
+-- up and takes that point for the end of the file. From then on every seek
+-- past it came back to it, though the line had long been fine again: "+10
+-- does something but does not go forward" (Batin, 2026-12-22; made again
+-- with a server that hangs up for 4 seconds). So the stop is healed just
+-- before it is reached, and a seek past it asks for the streams again.
 
 local mp = require 'mp'
 local msg = require 'mp.msg'
@@ -46,7 +53,7 @@ local function check()
     for _, stream in ipairs(state['ts-per-stream'] or {}) do
         local stop = stream['cache-end']
         local kind = stream['type']
-        if (kind == 'video' or kind == 'audio') and stop and stop < duration - 3 and pos > stop + 1 then
+        if (kind == 'video' or kind == 'audio') and stop and stop < duration - 3 and pos > stop - 3 then
             local now = mp.get_time()
             if now - last_heal < 20 then
                 return
@@ -62,6 +69,41 @@ local function check()
 end
 
 mp.add_periodic_timer(2, check)
+
+-- The second where a stream of what plays stopped short of its end, or nil.
+local function short_stop()
+    local path = mp.get_property('path', '')
+    if mp.get_property_bool('user-data/ghost/live') or
+       not (path:find('^https?://') or path:find('^ytdl://')) then
+        return nil
+    end
+    local duration = mp.get_property_number('duration')
+    local state = mp.get_property_native('demuxer-cache-state')
+    if not duration or not state or not state['eof'] then return nil end
+    local first
+    for _, stream in ipairs(state['ts-per-stream'] or {}) do
+        local stop, kind = stream['cache-end'], stream['type']
+        if (kind == 'video' or kind == 'audio') and stop and stop < duration - 3 and (not first or stop < first) then
+            first = stop
+        end
+    end
+    return first
+end
+
+-- The app says where a seek is to end as it asks mpv for it. mpv's own seek
+-- goes first or last, it does not matter: this one ends at the same second.
+mp.register_script_message('ghost-seek-to', function(second)
+    local want = tonumber(second)
+    local stop = want and short_stop()
+    if not stop or want < stop - 1 then return end
+    msg.warn(string.format('seek to %.1f past %.1f, where the stream stopped: asking for it again', want, stop))
+    last_heal = mp.get_time()
+    -- Stopped there, mpv paused itself (keep-open), not the viewer.
+    local ended = mp.get_property_bool('eof-reached')
+    mp.commandv('drop-buffers')
+    mp.commandv('seek', string.format('%.3f', want), 'absolute+exact')
+    if ended then mp.set_property_bool('pause', false) end
+end)
 
 local paused_at = nil
 local holding = false   -- paused by the resume below, not by the listener

@@ -72,7 +72,7 @@ private:
     QString updateSignature() const;   // the newer parts and their versions
     // How the open list's songs are shown. Custom is the file's own order,
     // the only one a drag can change.
-    enum class SortKey { Custom, Title, Artist, Added, Duration, Shuffled };
+    enum class SortKey { Custom, Title, Artist, Added, Duration, Shuffled, Published };   // kept as numbers: new ones last
 
     QWidget *buildTopBar();
     QWidget *buildLibrary();
@@ -296,7 +296,8 @@ private:
     QString m_videoChannelId;        // the video page's channel, from its description
     QString m_ratedId;               // the video its Like / Dislike are for
     QString m_healPath;              // the video last opened again after its stream ended early
-    int m_heals = 0;                 // how often, for that one
+    int m_heals = 0;                 // how often, for that one, lately
+    QElapsedTimer m_healClock;       // since the last time
     bool m_stripDrag = false;
     int m_upNextPos = -1;            // the entry the Up next card names (disliked ones passed over)        // the splitter dragged from the YouTube menu's shadow strip
     static int rating(const QString &id);   // 1 liked, -1 disliked, 0 neither
@@ -324,6 +325,7 @@ private:
     void showSettings();
     void showShortcuts();
     void runShortcut(const QString &action);
+    bool youTubeKey(class QKeyEvent *key);   // the video page's, where no shortcut has the key
     void toggleLyrics();
     // The song mpv is on, as artist and track for a lyrics search.
     std::pair<QString, QString> playingSong() const;
@@ -642,6 +644,9 @@ private:
     bool listIsAudio(const QString &path) const;
     int embedFor(bool audio) const;   // 1 inside the app, 0 outside, -1 either
     void restartPlayer(const QueuedPlay &q, double seconds);
+    void playVideoEntry(int index);   // of mpv's list, from its red line
+    void stepEntry(int by);           // the next (1) or previous (-1) one
+    bool m_lastWasVideo = false;      // m_lastPath is a video, not a song
     void showVideoPage();
     void updateVideoPage();
     // mpv's window over the video page's screen, or small in the corner (the
@@ -670,6 +675,21 @@ private:
     // More of it as the page is scrolled down, and F5 for a fresh one.
     void addRelated(const QString &list, const QString &id, const QString &next);
     void moreRelated();
+    // Under a playlist's box on the video page: suggestions for what plays.
+    void askSide(bool more);
+    QString m_sideId;                 // the video they are for, empty: none under this list
+    QString m_sideNext;
+    QSet<QString> m_sideSeen;
+    bool m_sideBusy = false;
+    // "2. Bölüm" after "1. Bölüm": the next three episodes of what plays.
+    // `known`: numbers not to look for.
+    void findEpisodes(const QString &title, const QString &id, const QSet<int> &known,
+                      std::function<void(const QVector<ytmusic::Item> &)> done);
+    void offerEpisodes(const QString &list, const QString &id);
+    void placeEpisodes(const QString &list, const QString &id, const QVector<ytmusic::Item> &episodes, int tries);
+    ytmusic::Client m_episodeClient;  // its own: a newer search silences an older one's answer
+    int m_episodeSerial = 0;
+    QString m_episodesFor;
     bool refreshRelated();
     QString m_relatedList;            // the lone video's list the side list belongs to
     QString m_relatedId;              // the video it was asked for
@@ -706,6 +726,7 @@ private:
     bool m_videoGrid = false;
     void setVideoGrid(bool grid);
     void fitVideoGrid();
+    bool m_fittingGrid = false;   // laying it out resizes the view, which asks for it again
     void setVideoFullScreen(bool full);
     LyricsSource m_lyricsSource;
     OfflineStore m_offline;
@@ -805,6 +826,19 @@ private:
     QDateTime m_shuffleAt;         // when it was shuffled: plays since do not move its songs
     quint32 m_shuffleSeed = 0;     // the order a shuffled list is shown in
     QWidget *m_pageShuffle = nullptr;
+    // A video list's Sort, YouTube's: the columns' names are a song list's.
+    QPushButton *m_videoSort = nullptr;
+    void sortVideos(SortKey key, bool descending);
+    void saveSort();
+    QTimer m_datesSoon;              // upload dates came in: sorted by them again
+    // A card dragged to another place in its list.
+    int m_cardDrag = -1;             // the row pressed, -1 none
+    bool m_cardDragging = false;
+    QPoint m_cardPress;
+    QWidget *m_cardMark = nullptr;   // where it would go
+    int cardDropRow(const QPoint &at);
+    bool dragCard(QEvent *event);
+    void moveCard(int from, int to);
     // The file as it was before the last drag or removal, for Ctrl+Z.
     QString m_undoPath;
     QByteArray m_undoBytes;

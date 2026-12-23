@@ -130,10 +130,10 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
     // island is both sides', so a song can be steered from the YouTube side.
     m_previous = new icons::IconButton(icons::Icon::Previous, 24, "Previous", this);
     m_previous->hide();
-    connect(m_previous, &QAbstractButton::clicked, this, [this] { m_mpv->command({"playlist-prev"}); });
+    connect(m_previous, &QAbstractButton::clicked, this, [this] { onStep ? onStep(-1) : m_mpv->command({"playlist-prev"}); });
     m_next = new icons::IconButton(icons::Icon::Next, 24, "Next", this);
     m_next->hide();
-    connect(m_next, &QAbstractButton::clicked, this, [this] { m_mpv->command({"playlist-next"}); });
+    connect(m_next, &QAbstractButton::clicked, this, [this] { onStep ? onStep(1) : m_mpv->command({"playlist-next"}); });
     m_volume = new QSlider(Qt::Horizontal, this);
     m_volume->setRange(0, 100);
     m_volume->setFocusPolicy(Qt::NoFocus);

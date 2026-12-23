@@ -614,10 +614,11 @@ MainWindow::MainWindow()
     m_searchPage = new SearchPage(m_covers);
     m_searchPage->setRegion(ytmusic::searchRegion());
     m_ytClient.setRegion(ytmusic::searchRegion());
+    m_episodeClient.setRegion(ytmusic::searchRegion());
     m_searchPage->libraryMatches = [this](const QString &query) {
         QVector<SearchPage::LibraryMatch> out;
         for (const Playlist &p : m_library.playlists())
-            if (p.name.contains(query, Qt::CaseInsensitive))
+            if (p.audio != m_youtubeLayout && p.name.contains(query, Qt::CaseInsensitive))
                 out << SearchPage::LibraryMatch{p.name, p.path};
         return out;
     };
@@ -789,7 +790,7 @@ MainWindow::MainWindow()
         const QVariantList list = m_mpv.property("playlist").toList();
         for (int i = 0; i < list.size(); ++i)
             if (list[i].toMap().value("filename").toString() == target) {
-                m_mpv.command({"playlist-play-index", i});
+                playVideoEntry(i);
                 m_mpv.setProperty("pause", false);
                 return;
             }
@@ -798,7 +799,15 @@ MainWindow::MainWindow()
     m_videoPage->onListMenu = [this](const QString &target, const QString &title, const QPoint &at) {
         const QString id = idForTarget(target);
         QMenu menu(this);
-        menu.addAction("Play", this, [this, target] { m_videoPage->onPick(target); });
+        bool inList = false;
+        for (const QVariant &e : m_mpv.property("playlist").toList())
+            inList = inList || e.toMap().value("filename").toString() == target;
+        menu.addAction("Play", this, [this, target, title, inList] {
+            if (inList)
+                m_videoPage->onPick(target);
+            else
+                m_videoPage->onPickRelated(target, title);
+        });
         // Kept with the list it is in, so its tab goes on from there.
         menu.addAction("Open in new tab", this, [this, target, title] { openRowInTab(target, title); });
         if (!id.isEmpty())
@@ -851,11 +860,11 @@ MainWindow::MainWindow()
     // not paused as the end left it.
     m_videoPage->onPrevious = [this] {
         m_playNextUnpaused = m_mpv.property("eof-reached").toBool();
-        m_mpv.command({"playlist-prev"});
+        stepEntry(-1);
     };
     m_videoPage->onNext = [this] {
         m_playNextUnpaused = m_mpv.property("eof-reached").toBool();
-        m_mpv.command({"playlist-next"});
+        stepEntry(1);
     };
     m_videoPage->onVolume = [this](int v) { m_mpv.setVolume(v); };
     m_videoPage->onToggleMute = [this] { m_mpv.toggleMute(); };
@@ -865,7 +874,23 @@ MainWindow::MainWindow()
     m_videoPage->onScreenMoved = [this] { placeWithPage(); };
     // While the page scrolls, mpv's window moves in the same step as the
     // page, or the old picture is seen for a moment over the top bar.
-    m_videoPage->onNearEnd = [this] { moreRelated(); };
+    m_videoPage->onNearEnd = [this] {
+        if (m_sideId.isEmpty())
+            moreRelated();
+        else
+            askSide(true);
+    };
+    m_videoPage->watchedFor = [this](const QString &target) { return m_watched.value(youtube::videoId(target), 0.0); };
+    // A suggestion under a playlist: played on its own, the playlist left,
+    // as on YouTube.
+    m_videoPage->onPickRelated = [this](const QString &target, const QString &title) {
+        ytmusic::Item it;
+        it.kind = ytmusic::Kind::Video;
+        it.id = youtube::videoId(target);
+        it.title = title;
+        if (!it.id.isEmpty())
+            playFound({it}, title, 0, false, false);
+    };
     m_videoPage->onScrolled = [this] {
         // The page is painted where it now is first, then mpv's window is
         // moved over it, in the same step: no jump between the two.
@@ -938,10 +963,8 @@ MainWindow::MainWindow()
         m_mpv.setProperty("pause", true);
         schedulePlace();
     };
-    m_videoPage->onSeek = [this](double s) { m_mpv.command({"seek", s, "absolute"}); };
-    // "exact": a relative seek otherwise lands on the nearest keyframe, 12
-    // or 20 seconds on instead of 10.
-    m_videoPage->onSkip = [this](double s) { m_mpv.command({"seek", s, "relative+exact"}); };
+    m_videoPage->onSeek = [this](double s) { m_mpv.seekTo(s); };
+    m_videoPage->onSkip = [this](double s) { m_mpv.skip(s); };
     m_videoPage->onScrub = [this](double s) { m_mpv.command({"seek", s, "absolute+keyframes"}); };
     m_videoPage->onSubtitle = [this](const QVariant &sid) { m_mpv.setProperty("sid", sid); };
     m_videoPage->onSpeed = [this](double s) { m_mpv.setProperty("speed", s); };
@@ -1039,9 +1062,9 @@ MainWindow::MainWindow()
         // The one the card named: disliked ones between are passed over.
         const int count = m_mpv.property("playlist-count").toInt();
         if (m_upNextPos > m_mpv.property("playlist-pos").toInt() + 1 && m_upNextPos < count)
-            m_mpv.command({"playlist-play-index", m_upNextPos});
+            playVideoEntry(m_upNextPos);
         else
-            m_mpv.command({"playlist-next"});
+            stepEntry(1);
     };
     m_videoPage->onRepeat = [this] {
         m_mpv.setProperty("loop-file", mpvLooping(m_mpv.property("loop-file")) ? "no" : "inf");
@@ -1073,7 +1096,7 @@ MainWindow::MainWindow()
     // runShortcut and Settings > Keyboard shortcuts.
     auto *escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     connect(escape, &QShortcut::activated, this, [this] { if (m_videoFull) setVideoFullScreen(false); });
-    m_lyricsView->onSeek = [this](double seconds) { m_mpv.command({"seek", seconds, "absolute"}); };
+    m_lyricsView->onSeek = [this](double seconds) { m_mpv.seekTo(seconds); };
     // A few lines as a picture to share (Batin, 2026-12-05).
     m_lyricsView->onShareLines = [this](const QString &lines) {
         const auto [artist, track] = playingSong();
@@ -1505,6 +1528,7 @@ MainWindow::MainWindow()
     m_settings->onRegionChanged = [this] {
         m_searchPage->setRegion(ytmusic::searchRegion());
         m_ytClient.setRegion(ytmusic::searchRegion());
+    m_episodeClient.setRegion(ytmusic::searchRegion());
     };
     m_settings->onResumeChanged = [this] { showResume(); };
     m_settings->onNormalizeChanged = [this](bool) { applyNormalize(); };
@@ -1791,8 +1815,8 @@ MainWindow::MainWindow()
     m_media->onPlayPause = [this] { togglePause(); };
     m_media->onPlay = [this] { if (m_mpv.connected()) m_mpv.setProperty("pause", false); };
     m_media->onPause = [this] { if (m_mpv.connected()) m_mpv.setProperty("pause", true); };
-    m_media->onNext = [this] { if (m_mpv.connected()) m_mpv.command({"playlist-next"}); };
-    m_media->onPrevious = [this] { if (m_mpv.connected()) m_mpv.command({"playlist-prev"}); };
+    m_media->onNext = [this] { if (m_mpv.connected()) stepEntry(1); };
+    m_media->onPrevious = [this] { if (m_mpv.connected()) stepEntry(-1); };
     m_media->onKeep = [this] {
         if (!m_mpv.connected())
             return;
@@ -1823,6 +1847,7 @@ MainWindow::MainWindow()
         }).detach();
     });
     m_island = new NowIsland(&m_mpv, &m_covers, this);
+    m_island->onStep = [this](int by) { stepEntry(by); };
     m_island->shouldShow = [this] {
         // On both sides, for a song as for a video (Batın, 2026-11-12); a
         // video's not over its own page or full screen. Off in Settings.
@@ -2187,8 +2212,10 @@ MainWindow::MainWindow()
         // from its start again, as on YouTube (it ended at once otherwise).
         const double runs = m_mpv.property("duration").toDouble();
         const double kept = timeKnown && runs > 30 && timePos.toDouble() > runs - 10 ? 0.0 : timePos.toDouble();
-        if (timeKnown && m_mpv.property("path").toString() == m_lastPath)
+        if (timeKnown && m_mpv.property("path").toString() == m_lastPath) {
             m_lastPos = kept;
+            m_lastWasVideo = !m_mpv.property("user-data/ghost/audio").toBool() && !m_mpv.property("user-data/ghost/live").toBool();
+        }
         if (!m_frameWaitPath.isEmpty() && name == "time-pos" && timePos.isValid() && !timePos.isNull() &&
             m_mpv.property("path").toString() == m_frameWaitPath && m_mpv.property("video-params/aspect").isValid()) {
             m_frameWaitPath.clear();   // its first frame is up
@@ -2216,7 +2243,7 @@ MainWindow::MainWindow()
                 // Left for another: its place now, not at the last
                 // save (every ten seconds).
                 if (const QString left = youtube::videoId(m_lastPath);
-                    m_lastPos > 0 && m_watched.contains(left) && m_resolver.durationFor(left) > 60)
+                    m_lastPos > 5 && m_lastWasVideo && !left.isEmpty() && m_resolver.durationFor(left) > 60)
                     rememberWatched(left, m_lastPos / m_resolver.durationFor(left));
                 m_lastPath = path;
                 m_lastPos = 0;
@@ -3092,7 +3119,8 @@ void MainWindow::showPlaylistMenu(int index, const QPoint &at)
         });
     if (QFileInfo::exists(customCoverPath(path)))
         menu.addAction("Remove custom image", this, [this, index] { removeCover(index); });
-    menu.addAction(m_offline.isMarked(path) ? "Remove download" : "Download", this, [this, index] { toggleDownload(index); });
+    if (list.audio || m_offline.isMarked(path))
+        menu.addAction(m_offline.isMarked(path) ? "Remove download" : "Download", this, [this, index] { toggleDownload(index); });
     menu.addAction(all[index].description.isEmpty() ? "Add a description..." : "Edit description...", this,
                    [this, index] { editDescription(index); });
     menu.addAction("Share", this, [this, index] { shareList(index); });
@@ -3436,7 +3464,7 @@ QWidget *MainWindow::buildHome()
     stats->setContentsMargins(0, 0, 0, 0);
     stats->setSpacing(12);
     stats->addWidget(statCard(m_statLists, "playlists"));
-    stats->addWidget(statCard(m_statSongs, "songs and videos"));
+    stats->addWidget(statCard(m_statSongs, "songs"));
     stats->addWidget(statCard(m_statHours, "hours of music, roughly"));
     stats->addWidget(statCard(m_statNew, "added this week"));
 
@@ -3804,6 +3832,41 @@ QWidget *MainWindow::buildPlaylistPage()
     connect(shareButton, &QPushButton::clicked, this, [this] { shareList(m_open); });
     actions->addWidget(shareButton);
     actions->addStretch();
+    m_videoSort = new QPushButton(QStringLiteral("Sort"));
+    m_videoSort->setObjectName("chip");
+    m_videoSort->setCursor(Qt::PointingHandCursor);
+    m_videoSort->hide();
+    connect(m_videoSort, &QPushButton::clicked, this, [this] {
+        QMenu menu(this);
+        const auto add = [&](const QString &text, SortKey key, bool down) {
+            QAction *a = menu.addAction(text, this, [this, key, down] { sortVideos(key, down); });
+            a->setCheckable(true);
+            a->setChecked(m_sortKey == key && (key == SortKey::Custom || m_sortDescending == down));
+        };
+        add(QStringLiteral("Manual (drag the videos)"), SortKey::Custom, false);
+        menu.addSeparator();
+        add(QStringLiteral("Date added (newest)"), SortKey::Added, true);
+        add(QStringLiteral("Date added (oldest)"), SortKey::Added, false);
+        add(QStringLiteral("Date published (newest)"), SortKey::Published, true);
+        add(QStringLiteral("Date published (oldest)"), SortKey::Published, false);
+        menu.addSeparator();
+        add(QStringLiteral("Title (A to Z)"), SortKey::Title, false);
+        add(QStringLiteral("Title (Z to A)"), SortKey::Title, true);
+        add(QStringLiteral("Shortest first"), SortKey::Duration, false);
+        add(QStringLiteral("Longest first"), SortKey::Duration, true);
+        menu.exec(m_videoSort->mapToGlobal(QPoint(0, m_videoSort->height() + 4)));
+    });
+    actions->addWidget(m_videoSort);
+    m_datesSoon.setSingleShot(true);
+    m_datesSoon.setInterval(400);
+    connect(&m_datesSoon, &QTimer::timeout, this, [this] {
+        if (m_open >= 0 && m_videoGrid && m_sortKey == SortKey::Published && !m_cardDragging)
+            applySort();
+    });
+    connect(&m_resolver, &CoverResolver::resolved, this, [this] {
+        if (m_videoGrid && m_sortKey == SortKey::Published)
+            m_datesSoon.start();
+    });
     m_songSearch = new QLineEdit;
     m_songSearch->setObjectName("songSearch");
     m_songSearch->setPlaceholderText("Search in playlist");
@@ -3922,7 +3985,9 @@ QWidget *MainWindow::buildPlaylistPage()
             const QString target = item->data(Qt::UserRole).toString();
             const QString title = item->text();
             const QString artist = item->data(tiles::kArtistRole).toString();
-            menu.addAction("About this song", this, [this, target, title, artist] { showSongInfo(target, title, artist); });
+            menu.addAction(m_videoGrid ? "About this video" : "About this song", this, [this, target, title, artist] {
+                showSongInfo(target, title, artist, false, m_videoGrid);
+            });
             if (!artist.isEmpty())
                 menu.addAction("Go to artist", this, [this, artist] { goToArtist(artist); });
             // As Spotify's: the song's radio, and a link to send (2026-11-11).
@@ -3956,7 +4021,7 @@ QWidget *MainWindow::buildPlaylistPage()
             if (picked.size() == 1)
                 neverAction(&menu, picked.first().target, picked.first().title);
         }
-        QMenu *to = menu.addMenu(count > 1 ? QStringLiteral("Add %1 songs to playlist").arg(count) : QStringLiteral("Add to playlist"));
+        QMenu *to = menu.addMenu(count > 1 ? QStringLiteral("Add %1 %2 to playlist").arg(count).arg(m_videoGrid ? "videos" : "songs") : QStringLiteral("Add to playlist"));
         to->addAction("New playlist...", this, [this] { newPlaylist(QString(), true, m_library.playlists().value(m_open).audio); });
         to->addSeparator();
         const QString here = m_library.playlists().value(m_open).path;
@@ -3979,8 +4044,15 @@ QWidget *MainWindow::buildPlaylistPage()
                     setProfileSong(target, title, artist, QString());
                 });
         }
+        if (m_videoGrid && count == 1 && m_sortKey == SortKey::Custom && m_songSearch->text().trimmed().isEmpty()) {
+            const int row = m_songs->row(item), last = m_songs->count() - 1;
+            if (row > 0)
+                menu.addAction("Move to top", this, [this, row] { moveCard(row, 0); });
+            if (row < last)
+                menu.addAction("Move to bottom", this, [this, row, last] { moveCard(row, last); });
+        }
         menu.addSeparator();
-        menu.addAction(count > 1 ? QStringLiteral("Remove %1 songs from this playlist").arg(count)
+        menu.addAction(count > 1 ? QStringLiteral("Remove %1 %2 from this playlist").arg(count).arg(m_videoGrid ? "videos" : "songs")
                                  : QStringLiteral("Remove from this playlist"),
                        this, &MainWindow::removeSelectedSongs);
         if (m_undoPath == m_library.playlists().value(m_open).path)
@@ -4213,6 +4285,14 @@ void MainWindow::importStray(bool ask)
         rescan();
 }
 
+// "3:16", and "1:31:18" from an hour on, as YouTube writes it.
+static QString lengthText(int seconds)
+{
+    const QString tail = QStringLiteral("%1").arg(seconds % 60, 2, 10, QChar('0'));
+    return seconds >= 3600 ? QStringLiteral("%1:%2:%3").arg(seconds / 3600).arg(seconds / 60 % 60, 2, 10, QChar('0')).arg(tail)
+                           : QStringLiteral("%1:%2").arg(seconds / 60).arg(tail);
+}
+
 void MainWindow::fillDurations()
 {
     for (int row = 0; row < m_songs->count(); ++row) {
@@ -4221,8 +4301,7 @@ void MainWindow::fillDurations()
         const int seconds = m_resolver.durationFor(id);
         if (seconds <= 0)
             m_resolver.requestDuration(id);
-        item->setData(tiles::kDurationRole, seconds > 0
-            ? QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QChar('0')) : QString());
+        item->setData(tiles::kDurationRole, seconds > 0 ? lengthText(seconds) : QString());
     }
     markLikedRows();
 }
@@ -4299,6 +4378,15 @@ void MainWindow::reopenAfter(const QString &path)
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    // A menu closed by a click beside it: Windows hands that click on to what
+    // is under it, and the video paused (Batin, 2026-12-22). The menu gets
+    // the press first, wherever it falls.
+    if (event->type() == QEvent::MouseButtonPress && m_videoPage) {
+        QWidget *popup = QApplication::activePopupWidget();
+        const QPoint at = static_cast<QMouseEvent *>(event)->globalPosition().toPoint();
+        if (popup && !popup->rect().contains(popup->mapFromGlobal(at)))
+            m_videoPage->popupClosedByClick();
+    }
     // Ctrl + click on a video (the wheel's click is asked in AutoScroll,
     // which has it first). Its release, or a quick second press, does nothing.
     if ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick ||
@@ -4471,6 +4559,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     runShortcut(action);
                 return true;
             }
+            if (action.isEmpty() && !typing && youTubeKey(key))
+                return true;
         }
     }
     // The picture and the controls over it are windows that take no focus
@@ -4547,6 +4637,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     }
     if (m_songs && watched == m_songs->viewport() && event->type() == QEvent::Resize && m_videoGrid)
         fitVideoGrid();
+    if (m_songs && watched == m_songs->viewport() && m_videoGrid && dragCard(event))
+        return true;
     if (m_songs && watched == m_songs->viewport() && event->type() == QEvent::MouseButtonRelease && m_videoGrid) {
         // A card is played with one click, as on YouTube.
         auto *mouse = static_cast<QMouseEvent *>(event);
@@ -4950,6 +5042,7 @@ void MainWindow::fitLibraryHead()
     // goes covers-only below that (they were squashed to "ong", "de").
     for (int i = 0; i < kChips; ++i)
         m_chips->button(i)->setText(QString::fromLatin1(names[i]));
+    m_chips->button(Songs)->hide();   // the same as All since the video lists went to the YouTube side
     m_chipsWidth = m_chipRow->layout()->sizeHint().width() + m.left() + m.right() + 8;
     for (bool counts : {true, false}) {
         for (int i = 0; i < kChips; ++i) {
@@ -5791,6 +5884,83 @@ void MainWindow::showShortcuts()
     m_nowPlaying->setLyricsOpen(false);
 }
 
+bool MainWindow::youTubeKey(QKeyEvent *key)
+{
+    // YouTube's own keys on the watch page: K, J and L, 0 to 9, Home and End,
+    // the arrows for the volume, Shift+N and Shift+P, < and > for the speed,
+    // the comma and the full stop frame by frame while paused.
+    if (!m_mpv.connected() || m_mpv.property("user-data/ghost/audio").toBool() ||
+        !(m_videoFull || m_pages->currentWidget() == m_videoPage))
+        return false;
+    const Qt::KeyboardModifiers held = key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+    if (held)
+        return false;
+    const bool shift = key->modifiers() & Qt::ShiftModifier;
+    const double length = m_mpv.property("duration").toDouble();
+    const bool live = m_mpv.property("user-data/ghost/live").toBool();
+    const auto speed = [this](double by) {
+        const double now = m_mpv.property("speed").isValid() ? m_mpv.property("speed").toDouble() : 1.0;
+        const double to = qBound(0.25, now + by, 5.0);
+        m_mpv.setProperty("speed", to);
+        toast(QStringLiteral("Speed: %1x").arg(QString::number(to, 'g', 3)), 1200);
+    };
+    const int k = key->key();
+    if (k >= Qt::Key_0 && k <= Qt::Key_9 && !shift) {
+        if (length > 0 && !live && !key->isAutoRepeat())
+            m_mpv.seekTo(length * (k - Qt::Key_0) / 10.0);
+        return true;
+    }
+    switch (k) {
+    case Qt::Key_K:
+        if (!key->isAutoRepeat())
+            togglePause();
+        return true;
+    case Qt::Key_J:
+        m_mpv.skip(-10);
+        return true;
+    case Qt::Key_L:
+        m_mpv.skip(10);
+        return true;
+    case Qt::Key_Home:
+        if (!live)
+            m_mpv.seekTo(0);
+        return true;
+    case Qt::Key_End:
+        if (length > 0 && !live)
+            m_mpv.seekTo(qMax(0.0, length - 0.5));
+        return true;
+    case Qt::Key_Up:
+        m_mpv.stepVolume(5);
+        return true;
+    case Qt::Key_Down:
+        m_mpv.stepVolume(-5);
+        return true;
+    case Qt::Key_N:
+    case Qt::Key_P:
+        if (!shift)
+            return false;
+        if (!key->isAutoRepeat()) {
+            m_playNextUnpaused = m_mpv.property("eof-reached").toBool();
+            stepEntry(k == Qt::Key_N ? 1 : -1);
+        }
+        return true;
+    case Qt::Key_Less:
+        speed(-0.25);
+        return true;
+    case Qt::Key_Greater:
+        speed(0.25);
+        return true;
+    case Qt::Key_Comma:
+    case Qt::Key_Period:
+        if (!m_mpv.property("pause").toBool())
+            return false;
+        m_mpv.command({k == Qt::Key_Period ? "frame-step" : "frame-back-step"});
+        return true;
+    default:
+        return false;
+    }
+}
+
 void MainWindow::runShortcut(const QString &action)
 {
     const bool playing = m_mpv.connected();
@@ -5799,13 +5969,13 @@ void MainWindow::runShortcut(const QString &action)
     else if (action == QLatin1String("playPause") || action == QLatin1String("shuffle") || action == QLatin1String("repeat"))
         m_nowPlaying->press(action);
     else if (action == QLatin1String("next") && playing)
-        m_mpv.command({"playlist-next"});
+        stepEntry(1);
     else if (action == QLatin1String("previous") && playing)
-        m_mpv.command({"playlist-prev"});
+        stepEntry(-1);
     else if (action == QLatin1String("forward") && playing)
-        m_mpv.command({"seek", icons::skipSeconds(), "relative+exact"});
+        m_mpv.skip(icons::skipSeconds());
     else if (action == QLatin1String("back") && playing)
-        m_mpv.command({"seek", -icons::skipSeconds(), "relative+exact"});
+        m_mpv.skip(-icons::skipSeconds());
     else if (action == QLatin1String("volumeUp") && playing)
         m_mpv.stepVolume(5);
     else if (action == QLatin1String("volumeDown") && playing)
@@ -5968,6 +6138,14 @@ void MainWindow::writeWatched()
         kept << one + QLatin1Char('|') + QString::number(m_watched.value(one), 'f', 5);
     QSettings().setValue("youtube/watchedParts", kept);
     m_searchPage->refreshProgress();
+    // The open video list's cards and the list beside the picture too.
+    if (m_videoGrid && m_songs)
+        for (int row = 0; row < m_songs->count(); ++row) {
+            QListWidgetItem *card = m_songs->item(row);
+            card->setData(tiles::kProgressRole, m_watched.value(youtube::videoId(card->data(Qt::UserRole).toString()), 0.0));
+        }
+    if (m_videoPage)
+        m_videoPage->refreshCovers();
 }
 
 double MainWindow::keptSecond(const QString &id) const
@@ -7694,6 +7872,11 @@ void MainWindow::openPlaylist(int index, bool keepView)
     const auto &all = m_library.playlists();
     if (index < 0 || index >= all.size())
         return;
+    // A video list belongs to the YouTube side, wherever it was opened from.
+    if (!all[index].audio && !m_youtubeLayout && QSettings().value("look/usage", "both").toString() != QLatin1String("music")) {
+        setYouTubeLayout(true, true, [this, index, keepView] { openPlaylist(index, keepView); });
+        return;
+    }
     // Reopened after its file changed (a drag, a removal, a rescan): stay
     // where the list was scrolled and keep the search.
     const int scrolled = keepView ? m_songs->verticalScrollBar()->value() : 0;
@@ -7759,6 +7942,8 @@ void MainWindow::openPlaylist(int index, bool keepView)
         row->setData(tiles::kAddedRole, entry.added.isValid() ? relativeTime(entry.added) : added);
         row->setData(tiles::kAddedAtRole, entry.added.isValid() ? entry.added : p.modified);
         row->setData(tiles::kOfflineRole, m_offline.has(entry.target));
+        if (!p.audio)
+            row->setData(tiles::kProgressRole, m_watched.value(youtube::videoId(entry.target), 0.0));
         m_songs->addItem(row);
     }
     // Each list keeps the sort it was last shown with, as in Spotify.
@@ -7818,6 +8003,20 @@ void MainWindow::sortBy(SortKey key)
         m_sortKey = SortKey::Custom;
         m_sortDescending = false;
     }
+    saveSort();
+    applySort();
+}
+
+void MainWindow::sortVideos(SortKey key, bool descending)
+{
+    m_sortKey = key;
+    m_sortDescending = descending;
+    saveSort();
+    applySort();
+}
+
+void MainWindow::saveSort()
+{
     if (m_open >= 0) {
         const QString file = QFileInfo(m_library.playlists()[m_open].path).fileName();
         QSettings settings;
@@ -7829,7 +8028,6 @@ void MainWindow::sortBy(SortKey key)
                                                           QString::number(m_shuffleSeed),
                                                           m_shuffleAt.toString(Qt::ISODate)});
     }
-    applySort();
 }
 
 void MainWindow::applySort()
@@ -7841,7 +8039,18 @@ void MainWindow::applySort()
     auto seconds = [this](const QListWidgetItem *item) {
         return m_resolver.durationFor(idForTarget(item->data(Qt::UserRole).toString()));
     };
+    auto published = [this](const QListWidgetItem *item) {
+        const QString id = idForTarget(item->data(Qt::UserRole).toString());
+        const QDate date = m_resolver.uploadDateFor(id);
+        if (!date.isValid())
+            m_resolver.requestUploadDate(id);
+        return date;
+    };
     auto entry = [](const QListWidgetItem *item) { return item->data(tiles::kEntryRole).toInt(); };
+    if (m_videoSort) {
+        const char *names[] = {"Manual", "Title", "Channel", "Date added", "Length", "Shuffled", "Date published"};
+        m_videoSort->setText(QStringLiteral("Sort: %1").arg(QLatin1String(names[qBound(0, int(m_sortKey), 6)])));
+    }
     const SortKey key = m_sortKey;
     const bool down = m_sortDescending;
     // A shuffled list keeps its order across visits: the same seed gives the
@@ -7888,6 +8097,14 @@ void MainWindow::applySort()
             // together with the list, and among those the file's order is
             // the order they came in.
             const QDateTime x = a->data(tiles::kAddedAtRole).toDateTime(), y = b->data(tiles::kAddedAtRole).toDateTime();
+            c = x < y ? -1 : x > y ? 1 : 0;
+            break;
+        }
+        case SortKey::Published: {
+            // Not known yet: last either way; they come in as they are asked.
+            const QDate x = published(a), y = published(b);
+            if (x.isValid() != y.isValid())
+                return x.isValid();
             c = x < y ? -1 : x > y ? 1 : 0;
             break;
         }
@@ -7956,6 +8173,109 @@ QVector<int> MainWindow::shownOrder() const
     for (int row = 0; row < m_songs->count(); ++row)
         order << m_songs->item(row)->data(tiles::kEntryRole).toInt();
     return order;
+}
+
+// -- a video list's cards dragged to another place, as on YouTube -------------------
+
+int MainWindow::cardDropRow(const QPoint &at)
+{
+    // The place between two cards nearest the mouse: 0 before the first.
+    int best = -1, closest = INT_MAX;
+    for (int row = 0; row < m_songs->count(); ++row) {
+        const QRect card = m_songs->visualItemRect(m_songs->item(row));
+        if (at.y() < card.top() || at.y() > card.bottom())
+            continue;
+        const int away = qAbs(at.x() - card.center().x());
+        if (away < closest) {
+            closest = away;
+            best = at.x() > card.center().x() ? row + 1 : row;
+        }
+    }
+    if (best < 0)
+        best = at.y() < 0 ? 0 : m_songs->count();
+    return best;
+}
+
+bool MainWindow::dragCard(QEvent *event)
+{
+    const auto stop = [this] {
+        m_cardDrag = -1;
+        m_cardDragging = false;
+        if (m_cardMark)
+            m_cardMark->hide();
+        m_songs->viewport()->unsetCursor();
+    };
+    if (event->type() == QEvent::MouseButtonPress) {
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        QListWidgetItem *item = m_songs->itemAt(mouse->position().toPoint());
+        m_cardDrag = item && mouse->button() == Qt::LeftButton && !mouse->modifiers() &&
+                             tiles::VideoCardDelegate::cardRect(m_songs->visualItemRect(item)).contains(mouse->position())
+                         ? m_songs->row(item) : -1;
+        m_cardPress = mouse->position().toPoint();
+        m_cardDragging = false;
+        return false;
+    }
+    if (event->type() == QEvent::MouseMove && m_cardDrag >= 0) {
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        if (!(mouse->buttons() & Qt::LeftButton)) {
+            stop();
+            return false;
+        }
+        const QPoint at = mouse->position().toPoint();
+        if (!m_cardDragging) {
+            if ((at - m_cardPress).manhattanLength() < QApplication::startDragDistance() * 2)
+                return true;
+            m_cardDragging = true;
+            if (m_sortKey != SortKey::Custom || !m_songSearch->text().trimmed().isEmpty())
+                toast(m_sortKey != SortKey::Custom ? QStringLiteral("Set Sort to Manual to move videos")
+                                                   : QStringLiteral("Clear the search to move videos"));
+        }
+        if (m_sortKey != SortKey::Custom || !m_songSearch->text().trimmed().isEmpty())
+            return true;   // said above; let go, it plays nothing
+        m_songs->viewport()->setCursor(Qt::ClosedHandCursor);
+        QScrollBar *bar = m_songs->verticalScrollBar();
+        if (at.y() < 40)
+            bar->setValue(bar->value() - 24);
+        else if (at.y() > m_songs->viewport()->height() - 40)
+            bar->setValue(bar->value() + 24);
+        if (!m_cardMark) {
+            m_cardMark = new QWidget(m_songs->viewport());
+            m_cardMark->setAttribute(Qt::WA_TransparentForMouseEvents);
+            m_cardMark->setAttribute(Qt::WA_StyledBackground);
+        }
+        const int to = cardDropRow(at);
+        // At the end of a row the mark stays on it, not before the next one's first.
+        const bool after = to > 0 && (to == m_songs->count() ||
+            at.y() <= m_songs->visualItemRect(m_songs->item(to - 1)).bottom());
+        const QRect card = m_songs->visualItemRect(m_songs->item(after ? to - 1 : to));
+        m_cardMark->setStyleSheet(QStringLiteral("background: %1; border-radius: 2px;").arg(theme::accent().name()));
+        m_cardMark->setGeometry(qBound(0, after ? card.right() - 1 : card.left() - 1, m_songs->viewport()->width() - 4),
+                                card.top() + 8, 4, m_cardDelegate->cardSize().width() * 9 / 16);
+        m_cardMark->show();
+        m_cardMark->raise();
+        return true;
+    }
+    if (event->type() == QEvent::MouseButtonRelease && m_cardDrag >= 0) {
+        const bool dragged = m_cardDragging;
+        const int from = m_cardDrag;
+        const int to = cardDropRow(static_cast<QMouseEvent *>(event)->position().toPoint());
+        const bool can = m_sortKey == SortKey::Custom && m_songSearch->text().trimmed().isEmpty();
+        stop();
+        if (!dragged)
+            return false;
+        if (can)
+            QTimer::singleShot(0, this, [this, from, to] { moveCard(from, to > from ? to - 1 : to); });
+        return true;
+    }
+    return false;
+}
+
+void MainWindow::moveCard(int from, int to)
+{
+    if (m_sortKey != SortKey::Custom || from == to || from < 0 || to < 0 || from >= m_songs->count() || to >= m_songs->count())
+        return;
+    m_songs->insertItem(to, m_songs->takeItem(from));
+    saveSongOrder();
 }
 
 void MainWindow::saveSongOrder()
@@ -8319,9 +8639,9 @@ void MainWindow::buildTray()
     // Our own menu rather than setContextMenu's Windows one, so it looks like
     // the app: opened on a right click (Context), a left click shows or hides.
     m_trayMenu = new TrayMenu(this);
-    m_trayMenu->onPrevious = [this] { m_mpv.command({"playlist-prev"}); };
+    m_trayMenu->onPrevious = [this] { stepEntry(-1); };
     m_trayMenu->onPlayPause = [this] { togglePause(); };
-    m_trayMenu->onNext = [this] { m_mpv.command({"playlist-next"}); };
+    m_trayMenu->onNext = [this] { stepEntry(1); };
     m_trayMenu->onOpen = [this] { bringToFront(); };
     m_trayMenu->onCheckUpdates = [this] { checkForUpdates(true); };
     m_trayMenu->onThanks = [this] { showThanks(); };
@@ -8655,6 +8975,8 @@ void MainWindow::toggleDownload(int index)
     if (index < 0 || index >= all.size())
         return;
     const Playlist p = all[index];
+    if (!p.audio && !m_offline.isMarked(p.path))
+        return;   // songs only; a video list marked before 1.8.6 can still be let go
     if (!m_offline.isMarked(p.path)) {
         m_offline.download(p.path, targetsOf(p));
         toast(QStringLiteral("Downloading %1").arg(p.name));
@@ -8678,6 +9000,7 @@ void MainWindow::showDownloadState()
         return;
     const QString path = m_library.playlists()[m_open].path;
     const bool marked = m_offline.isMarked(path);
+    m_downloadButton->setVisible(m_library.playlists()[m_open].audio || marked);
     const int left = m_offline.pending(path);
     theme::style(m_downloadButton, marked ? QStringLiteral("color: @accentText;") : QString());
     m_downloadButton->setToolTip(!marked ? QStringLiteral("Download for offline listening")
@@ -8716,14 +9039,18 @@ void MainWindow::refill()
     const auto &all = m_library.playlists();
     int songLists = 0, items = 0, fresh = 0, downloaded = 0, imported = 0;
     const QDateTime weekAgo = QDateTime::currentDateTime().addDays(-7);
+    // The music side shows song lists only (Batin, 2026-12-23): a video list
+    // made on the YouTube side came up here, with a Download beside it.
     for (const Playlist &p : all) {
-        songLists += p.audio ? 1 : 0;
+        if (!p.audio)
+            continue;
+        ++songLists;
         downloaded += m_offline.isMarked(p.path) ? 1 : 0;
         imported += isImported(p) ? 1 : 0;
         items += p.count;
         fresh += p.modified > weekAgo ? 1 : 0;
     }
-    m_chips->button(AllLists)->setProperty("count", int(all.size()));
+    m_chips->button(AllLists)->setProperty("count", songLists);
     m_chips->button(Songs)->setProperty("count", songLists);
     m_chips->button(Downloaded)->setProperty("count", downloaded);
     m_chips->button(Imported)->setProperty("count", imported);
@@ -8733,7 +9060,7 @@ void MainWindow::refill()
     const QString needle = m_librarySearch ? m_librarySearch->text().trimmed() : QString();
     m_libraryList->clear();
     auto shown = [&](const Playlist &p) {
-        return !((m_filter == Songs && !p.audio) || (m_filter == Downloaded && !m_offline.isMarked(p.path)) ||
+        return p.audio && !((m_filter == Downloaded && !m_offline.isMarked(p.path)) ||
                  (m_filter == Imported && !isImported(p))) &&
                (needle.isEmpty() || p.name.contains(needle, Qt::CaseInsensitive));
     };
@@ -8770,7 +9097,7 @@ void MainWindow::refill()
                 addList(i, false);
                 continue;
             }
-            if ((m_filter == Songs && !p.audio) || (m_filter == Downloaded && !m_offline.isMarked(p.path)) ||
+            if (!p.audio || (m_filter == Downloaded && !m_offline.isMarked(p.path)) ||
                 (m_filter == Imported && !isImported(p)))
                 continue;
             auto cached = m_titleCache.constFind(p.path);
@@ -8816,9 +9143,16 @@ void MainWindow::refill()
             }
             const QString folder = key.mid(7);
             QStringList inside;
-            for (int i = 0; i < all.size(); ++i)
-                if (all[i].folder == folder && shown(all[i]))
+            bool songs = false, videos = false;
+            for (int i = 0; i < all.size(); ++i) {
+                if (all[i].folder != folder)
+                    continue;
+                (all[i].audio ? songs : videos) = true;
+                if (shown(all[i]))
                     inside << QFileInfo(all[i].path).fileName();
+            }
+            if (videos && !songs)
+                continue;   // a folder of video lists only: the YouTube side's
             const bool open = m_openFolders.contains(folder);
             auto *row = new QListWidgetItem(folder);
             row->setData(tiles::kIndexRole, -1);
@@ -8840,26 +9174,27 @@ void MainWindow::refill()
 
     // Home
     m_greeting->setText(greetingFor(QTime::currentTime()));
-    m_statLists->setText(QString::number(all.size()));
+    m_statLists->setText(QString::number(songLists));
     m_statSongs->setText(QString::number(items));
     m_statHours->setText(QString::number((items * kMinutesPerSong + 30) / 60));
     m_statNew->setText(QString::number(fresh));
-    m_welcome->setVisible(all.isEmpty());
+    m_welcome->setVisible(!songLists);
     // An empty library: the welcome alone, not four zeros and an empty
     // shelf under it.
-    m_statsRow->setVisible(!all.isEmpty());
-    m_recentAddedTitle->setVisible(!all.isEmpty());
-    m_recentAdded->setVisible(!all.isEmpty());
+    m_statsRow->setVisible(songLists > 0);
+    m_recentAddedTitle->setVisible(songLists > 0);
+    m_recentAdded->setVisible(songLists > 0);
 
     QVector<int> newest;
     for (int i = 0; i < all.size() && newest.size() < kShelfCount; ++i)
-        newest << i;   // the library is already newest first
+        if (all[i].audio)
+            newest << i;   // the library is already newest first
     fillShelf(m_recentAdded, newest);
 
     QVector<int> played;
     for (const QString &path : QSettings().value("recent/played").toStringList()) {
         for (int i = 0; i < all.size(); ++i)
-            if (all[i].path.compare(path, Qt::CaseInsensitive) == 0) { played << i; break; }
+            if (all[i].audio && all[i].path.compare(path, Qt::CaseInsensitive) == 0) { played << i; break; }
         if (played.size() >= kShelfCount)
             break;
     }
@@ -9034,6 +9369,11 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
                 break;
             }
     }
+    // A video goes on from its red line from a playlist too: it began at
+    // 0:00 there, and ten seconds later that was what was kept (Batin,
+    // 2026-12-22, Kiraz Mevsimi).
+    if (m_startSeconds <= 0 && !listIsAudio(path))
+        m_startSeconds = keptSecond(youtube::videoId(Playlist::peek(path).readEntries().value(startAt).target));
     // A list that never loads should not reorder a later one.
     const int serial = ++m_pendingSerial;
     if (!order.isEmpty())
@@ -9227,6 +9567,32 @@ void MainWindow::armStartReset(int entry, bool newList)
     m_resetStartReloaded = !m_mpv.connected() || !m_mpv.property("time-pos").isValid();
 }
 
+void MainWindow::playVideoEntry(int index)
+{
+    // Another entry of the list playing, from its own red line.
+    const QVariantMap entry = m_mpv.property("playlist").toList().value(index).toMap();
+    const double at = m_mpv.property("user-data/ghost/audio").toBool()
+                          ? 0 : keptSecond(youtube::videoId(entry.value("filename").toString()));
+    m_resetStart = false;
+    m_startLost.invalidate();
+    m_mpv.setProperty("start", at > 1 ? QString::number(at, 'f', 1) : QStringLiteral("none"));
+    m_startSecond = at;
+    if (at > 1) {
+        m_resumeClock.start();
+        armStartReset(index, true);
+    }
+    m_mpv.command({"playlist-play-index", index});
+}
+
+void MainWindow::stepEntry(int by)
+{
+    const int to = m_mpv.property("playlist-pos").toInt() + by;
+    if (!m_mpv.property("user-data/ghost/audio").toBool() && to >= 0 && to < m_mpv.property("playlist-count").toInt())
+        playVideoEntry(to);
+    else
+        m_mpv.command({by > 0 ? "playlist-next" : "playlist-prev"});
+}
+
 void MainWindow::restartPlayer(const QueuedPlay &q, double seconds)
 {
     if (q.path.isEmpty())
@@ -9287,6 +9653,7 @@ void MainWindow::setVideoGrid(bool grid)
         if (!grid)
             m_songs->setGridSize(QSize());
         m_columnsBar->setVisible(!grid);
+        m_videoSort->setVisible(grid);
     }
     fitVideoGrid();
     // Again once the page is laid out: opened from another page, the list's
@@ -9303,12 +9670,25 @@ void MainWindow::fitVideoGrid()
     // 8 px to spare: with 4 the view wrapped the last column whenever the
     // cards came to within 4 px of its edge (measured: 3 x 321 in 967 went
     // to two columns), and dragging an edge flicked between the two.
-    const int width = m_songs->viewport()->width() - 8;
+    // The scroll bar's room is always kept, whether it shows or not. Five
+    // videos fitted without it at one card size and needed it at another:
+    // the bar came, the cards shrank, it went, they grew... each step inside
+    // the last, until the stack ran out and the app closed (Batin,
+    // 2026-12-22, the crash dump). Caught half way, a column stayed empty.
+    if (m_fittingGrid)
+        return;
+    const QScrollBar *bar = m_songs->verticalScrollBar();
+    const int width = m_songs->viewport()->width() - 8 -
+        (bar->isVisible() ? 0 : m_songs->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, bar));
+    if (width <= 0)
+        return;
+    m_fittingGrid = true;
     const int columns = qMax(1, width / int(tiles::videoCardWidth() * theme::zoom()));
     m_cardDelegate->setCardWidth(width / columns);
     if (m_songs->gridSize() != m_cardDelegate->cardSize())
         m_songs->setGridSize(m_cardDelegate->cardSize());
     m_songs->doItemsLayout();
+    m_fittingGrid = false;
 }
 
 bool MainWindow::videoShowing() const
@@ -9615,13 +9995,16 @@ void MainWindow::offerNextVideo()
         const QString path = m_mpv.property("path").toString();
         const double duration = m_mpv.property("duration").toDouble();
         const double at = m_mpv.property("time-pos").toDouble();
-        if (path != m_healPath) {
+        // Three in a row, not three in a whole episode: a line that drops
+        // now and then left a long video stuck at the fourth.
+        if (path != m_healPath || (m_healClock.isValid() && m_healClock.elapsed() > 60000)) {
             m_healPath = path;
             m_heals = 0;
         }
         if (pos >= 0 && duration > 30 && at > 1 && at < duration - 5 && m_heals < 3 &&
             (path.startsWith(QLatin1String("http")) || path.startsWith(QLatin1String("ytdl")))) {
             ++m_heals;
+            m_healClock.start();
             m_videoPage->hideUpNext();
             playLog(QStringLiteral("stream ended early at %1 of %2: opened again there (%3)")
                         .arg(at, 0, 'f', 1).arg(duration, 0, 'f', 1).arg(m_heals));
@@ -9725,8 +10108,24 @@ void MainWindow::updateVideoPage()
         QVector<VideoPage::Entry> entries;
         for (const PlaylistEntry &e : p.readEntries())
             entries.append({e.title, e.target});
-        m_videoPage->setList(p.name, entries);
-        if (entries.size() == 1)
+        // In the order mpv plays them: a sorted or shuffled list was shown
+        // here in its file's own.
+        {
+            const QVariantList playing = m_mpv.property("playlist").toList();
+            QHash<QString, int> place;
+            for (int i = 0; i < playing.size(); ++i)
+                place.insert(playing[i].toMap().value("filename").toString(), i);
+            if (playing.size() == entries.size())
+                std::stable_sort(entries.begin(), entries.end(), [&place](const VideoPage::Entry &a, const VideoPage::Entry &b) {
+                    return place.value(a.target, INT_MAX) < place.value(b.target, INT_MAX);
+                });
+        }
+        const bool playlist = QDir::cleanPath(QFileInfo(list).absolutePath()).compare(foundFolder(), Qt::CaseInsensitive) != 0;
+        m_videoPage->setList(p.name, entries, playlist);
+        m_sideId.clear();
+        if (playlist)
+            ;   // its suggestions go under it (askSide)
+        else if (entries.size() == 1)
             extendSingleVideo(list, youtube::videoId(entries.first().target));
         else
             adoptRelated(list, p.readEntries());
@@ -9739,8 +10138,254 @@ void MainWindow::updateVideoPage()
                             m_mpv.property("metadata/by-key/uploader").toString(),
                             id.isEmpty() ? QString() : QStringLiteral("https://www.youtube.com/watch?v=") + id);
     m_videoPage->setAvailableHeight(0);   // until this video's sizes are known
-    if (!id.isEmpty())
-        describeVideo(id);
+    if (id.isEmpty())
+        return;
+    describeVideo(id);
+    if (QDir::cleanPath(QFileInfo(list).absolutePath()).compare(foundFolder(), Qt::CaseInsensitive) == 0) {
+        offerEpisodes(list, id);
+    } else if (id != m_sideId) {
+        m_sideId = id;
+        askSide(false);
+    }
+}
+
+// -- a series' next episodes --------------------------------------------------------
+
+namespace {
+
+// "Kiraz Mevsimi 2. Bölüm" is {"kiraz mevsimi", 2}: what a title says before
+// its episode number, letters and digits only. No number: 0.
+struct Episode {
+    QString series;
+    int number = 0;
+    QString before, after;   // the title up to the number, and the word that goes with it
+};
+
+Episode episodeIn(const QString &title)
+{
+    static const auto flags = QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption;
+    static const QRegularExpression numberFirst(QStringLiteral(R"((?<!\d)(\d{1,4})(\s*\.?\s*(?:b[öo]l[üu]m|k[ıi]s[ıi]m|episode)\b))"), flags);
+    static const QRegularExpression wordFirst(QStringLiteral(R"((?:\bs\d{1,2}\s*[.:]?\s*e|\b(?:b[öo]l[üu]m|k[ıi]s[ıi]m|episode|ep|part|pt|chapter)\s*[.#:]?\s*)(\d{1,4})(?!\d))"), flags);
+    // A piece of an episode is not the episode.
+    static const QRegularExpression piece(QStringLiteral(R"(fragman|trailer|teaser|preview|promo|özet|recap|kamera arkas|sahne|clip\b|klip\b|reaction|tepki|highlights|shorts?\b)"), flags);
+    Episode out;
+    if (piece.match(title).hasMatch())
+        return out;
+    auto m = numberFirst.match(title);
+    if (!m.hasMatch())
+        m = wordFirst.match(title);
+    if (!m.hasMatch())
+        return out;
+    out.before = title.left(m.capturedStart(1));
+    out.after = m.lastCapturedIndex() >= 2 ? m.captured(2) : QString();
+    for (const QChar c : title.left(m.capturedStart(0)).toLower())
+        if (c.isLetterOrNumber())
+            out.series += c;
+    if (out.series.size() >= 3)   // "Part 2" alone names no series
+        out.number = m.captured(1).toInt();
+    return out;
+}
+
+} // namespace
+
+void MainWindow::askSide(bool more)
+{
+    // What YouTube suggests beside the video, under a playlist's own box
+    // (Batin, 2026-12-23): the next episodes first, when it is one.
+    if (more && (m_sideBusy || m_sideId.isEmpty() || m_sideNext.isEmpty()))
+        return;
+    const QString id = m_sideId;
+    if (!more) {
+        m_sideNext.clear();
+        m_sideSeen = {id};
+        for (const PlaylistEntry &e : Playlist::peek(playingListPath()).readEntries())
+            m_sideSeen.insert(youtube::videoId(e.target));
+        m_videoPage->setRelated({});
+    }
+    m_sideBusy = true;
+    QString title;
+    const QVector<PlaylistEntry> own = Playlist::peek(playingListPath()).readEntries();
+    for (const PlaylistEntry &e : own)
+        if (youtube::videoId(e.target) == id)
+            title = e.title;
+    // The episodes the playlist holds are not offered again beside it, nor
+    // another upload of them.
+    const QString series = episodeIn(title).series;
+    QSet<int> known;
+    for (const PlaylistEntry &e : own)
+        if (const Episode it = episodeIn(e.title); it.number > 0 && it.series == series)
+            known.insert(it.number);
+    const auto show = [this, series, known](const QVector<ytmusic::Item> &items) {
+        QVector<VideoPage::Entry> add;
+        for (const ytmusic::Item &it : items) {
+            if (it.id.isEmpty() || m_sideSeen.contains(it.id))
+                continue;
+            if (const Episode e = episodeIn(it.title); e.number > 0 && e.series == series && known.contains(e.number))
+                continue;
+            m_sideSeen.insert(it.id);
+            add.append({it.title, it.target()});
+        }
+        m_videoPage->setRelated(add, true);
+    };
+    const auto page = [this, id, show] {
+        m_ytClient.relatedPage(id, m_sideNext, [this, id, show](QVector<ytmusic::Item> items, const QString &after) {
+            if (id != m_sideId)
+                return;
+            m_sideBusy = false;
+            m_sideNext = after;
+            show(rankRelated(items, m_mpv.property("metadata/by-key/uploader").toString()));
+        });
+    };
+    if (more) {
+        page();
+        return;
+    }
+    findEpisodes(title, id, known, [this, id, show, page](const QVector<ytmusic::Item> &episodes) {
+        if (id != m_sideId)
+            return;
+        show(episodes);
+        page();
+    });
+}
+
+void MainWindow::findEpisodes(const QString &title, const QString &id, const QSet<int> &known,
+                              std::function<void(const QVector<ytmusic::Item> &)> done)
+{
+    // The three episodes after this one, by YouTube's own search: Batin
+    // (2026-12-22) watched a first episode and was offered the 16th.
+    const Episode now = episodeIn(title);
+    if (now.number <= 0) {
+        done({});
+        return;
+    }
+    const auto found = std::make_shared<QMap<int, ytmusic::Item>>();
+    const auto rank = std::make_shared<QHash<int, int>>();
+    const int length = m_resolver.durationFor(id);
+    const QString channel = m_mpv.property("metadata/by-key/uploader").toString().trimmed().toLower();
+    const int serial = ++m_episodeSerial;
+    const auto ask = std::make_shared<std::function<void(int)>>();
+    *ask = [this, now, known, done, found, rank, length, channel, serial, id, weak = std::weak_ptr(ask)](int step) {
+        // One search brings its neighbours most of the time; what is still
+        // missing is asked for by its own number.
+        int want = 0;
+        for (int n = now.number + 1 + step; n <= now.number + 3 && !want; ++n, ++step)
+            if (!known.contains(n) && !found->contains(n))
+                want = n;
+        if (!want) {
+            done(QVector<ytmusic::Item>(found->cbegin(), found->cend()));
+            return;
+        }
+        const auto self = weak.lock();
+        m_episodeClient.searchYouTube(now.before + QString::number(want) + now.after, {},
+            [this, now, known, found, rank, length, channel, serial, id, step, self](QVector<ytmusic::Item> items, const QString &) {
+                if (serial != m_episodeSerial)
+                    return;   // another video by now
+                for (const ytmusic::Item &it : std::as_const(items)) {
+                    const Episode e = episodeIn(it.title);
+                    if (it.id.isEmpty() || it.id == id || e.series != now.series || e.number <= now.number ||
+                        e.number > now.number + 3 || known.contains(e.number))
+                        continue;
+                    int seconds = 0;
+                    for (const QString &part : it.duration.split(':'))
+                        seconds = seconds * 60 + part.toInt();
+                    if (length > 0 && seconds > 0 && seconds < length / 2)
+                        continue;   // cut short: not the episode
+                    // The same channel's before another's.
+                    const int score = !channel.isEmpty() && it.artist.trimmed().toLower() == channel ? 2 : 1;
+                    if (score > rank->value(e.number)) {
+                        rank->insert(e.number, score);
+                        found->insert(e.number, it);
+                    }
+                }
+                if (self)
+                    (*self)(step);
+            });
+    };
+    (*ask)(0);
+}
+
+void MainWindow::offerEpisodes(const QString &list, const QString &id)
+{
+    // Beside a video opened on its own (a search, Home): its next episodes
+    // right after it, those already further down the list brought up.
+    if (id == m_episodesFor)
+        return;
+    const QVector<PlaylistEntry> entries = Playlist::peek(list).readEntries();
+    int at = -1;
+    for (int i = 0; i < entries.size() && at < 0; ++i)
+        if (youtube::videoId(entries[i].target) == id)
+            at = i;
+    if (at < 0)
+        return;
+    m_episodesFor = id;
+    const Episode now = episodeIn(entries[at].title);
+    if (now.number <= 0)
+        return;
+    QSet<int> known;
+    for (const PlaylistEntry &e : entries)
+        if (const Episode it = episodeIn(e.title); it.series == now.series)
+            known.insert(it.number);
+    findEpisodes(entries[at].title, id, known, [this, list, id](const QVector<ytmusic::Item> &episodes) {
+        placeEpisodes(list, id, episodes, 6);
+    });
+}
+
+void MainWindow::placeEpisodes(const QString &list, const QString &id, const QVector<ytmusic::Item> &episodes, int tries)
+{
+    if (playingListPath() != list || m_episodesFor != id)
+        return;
+    QVector<PlaylistEntry> entries = Playlist::peek(list).readEntries();
+    const int at = m_mpv.property("playlist-pos").toInt();
+    // The file and mpv's list have to be the same, entry for entry: another
+    // addition may be on its way there (addRelated).
+    if (entries.size() != m_mpv.property("playlist-count").toInt() ||
+        youtube::videoId(entries.value(at).target) != id) {
+        if (tries > 0)
+            QTimer::singleShot(700, this, [this, list, id, episodes, tries] { placeEpisodes(list, id, episodes, tries - 1); });
+        return;
+    }
+    QVector<PlaylistEntry> add;
+    for (const ytmusic::Item &it : episodes) {
+        bool there = false;
+        for (const PlaylistEntry &e : std::as_const(entries))
+            there = there || youtube::videoId(e.target) == it.id;
+        if (!there)
+            add << PlaylistEntry{it.lineTitle(), it.target(), {}};
+    }
+    if (!add.isEmpty() && !Playlist::append(list, add))
+        return;
+    for (const PlaylistEntry &e : std::as_const(add)) {
+        m_mpv.command({"loadfile", e.target, "append"});
+        m_suggestedTitles.insert(e.target, e.title);
+        m_relatedSeen.insert(youtube::videoId(e.target));
+    }
+    entries += add;
+    const Episode now = episodeIn(entries[at].title);
+    QVector<int> order(entries.size());
+    std::iota(order.begin(), order.end(), 0);
+    int to = at + 1;
+    bool moved = false;
+    for (int n = now.number + 1; n <= now.number + 3; ++n) {
+        int from = -1;
+        for (int i = to; i < order.size() && from < 0; ++i)
+            if (const Episode e = episodeIn(entries[order[i]].title); e.number == n && e.series == now.series)
+                from = i;
+        if (from < 0)
+            continue;
+        if (from != to) {
+            order.move(from, to);
+            m_mpv.command({"playlist-move", QString::number(from), QString::number(to)});
+            moved = true;
+        }
+        ++to;
+    }
+    if (moved)
+        Playlist::writeOrder(list, order);
+    if (moved || !add.isEmpty()) {
+        m_videoListPath.clear();   // read again, in the new order
+        // Once mpv's list says so too, or it would be put back in the old one.
+        QTimer::singleShot(300, this, &MainWindow::updateVideoPage);
+    }
 }
 
 QVector<ytmusic::Item> MainWindow::rankRelated(const QVector<ytmusic::Item> &items, const QString &channel) const
