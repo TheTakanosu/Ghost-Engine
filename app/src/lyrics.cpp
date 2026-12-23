@@ -530,6 +530,8 @@ void LyricsView::shareLines()
 void LyricsView::copyLyrics()
 {
     QGuiApplication::clipboard()->setText(selectedText());
+    if (onCopied && m_selFrom >= 0)
+        onCopied();
 }
 
 void LyricsView::saveLyrics()

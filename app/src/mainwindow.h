@@ -747,6 +747,10 @@ private:
     QTimer m_toastTimer;
     std::function<void()> m_toastAction;   // the toast's link (Undo), if it has one
     // A toast with a link at its end ("Skipped sponsor · Undo").
+    // A tip: one line at the moment a feature could help, each once ever, one
+    // a day, off in Settings (Batin, 2026-12-20). `used`: known already.
+    void tip(const QString &id, const QString &text, const QString &link = {}, std::function<void()> action = {});
+    void tipSkipped();                // a song skipped early: again and again, "Don't play this song"
     void toastWithAction(const QString &text, const QString &link, std::function<void()> action, int ms = 5000);
     // SponsorBlock (1.8.0): the parts of the playing video to skip, asked
     // for by a hash prefix and handed to sponsorblock.lua.

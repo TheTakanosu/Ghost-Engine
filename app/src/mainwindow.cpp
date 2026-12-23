@@ -1098,7 +1098,17 @@ MainWindow::MainWindow()
     connect(escape, &QShortcut::activated, this, [this] { if (m_videoFull) setVideoFullScreen(false); });
     m_lyricsView->onSeek = [this](double seconds) { m_mpv.seekTo(seconds); };
     // A few lines as a picture to share (Batin, 2026-12-05).
+    m_lyricsView->onCopied = [this] {
+        tip(QStringLiteral("share"), QStringLiteral("Lyrics copied. They can be a picture too"), QStringLiteral("Share as picture"),
+            [this] { m_lyricsView->shareLines(); });
+    };
     m_lyricsView->onShareLines = [this](const QString &lines) {
+        {   // found by itself: no tip for it
+            QSettings settings;
+            QStringList shown = settings.value("hints/shown").toStringList();
+            if (!shown.contains(QStringLiteral("share")))
+                settings.setValue("hints/shown", shown << QStringLiteral("share"));
+        }
         const auto [artist, track] = playingSong();
         QString id = youtube::videoId(m_mpv.property("user-data/ghost/source").toString());
         if (id.isEmpty())
@@ -1463,10 +1473,24 @@ MainWindow::MainWindow()
         if (!m_videoChannelId.isEmpty())
             setNotify(m_videoChannelId, m_videoPage->channelText(), !notifyChannels().contains(m_videoChannelId));
     };
+    WhatsNewDialog::onTry = [this](const QString &where) {
+        if (where == QLatin1String("playlists")) {
+            if (m_youtubeLayout)
+                showYtPlaylists();
+            else
+                setYouTubeLayout(true, true, [this] { showYtPlaylists(); });
+        } else if (where == QLatin1String("keys")) {
+            showShortcuts();
+        } else if (where.startsWith(QLatin1String("settings:"))) {
+            showSettings();
+            m_settings->search(where.mid(9));
+        }
+    };
     // Or, its own update having stopped short, the way on (1.6).
     QTimer::singleShot(1500, this, [this] {
         if (UpdateDialog::showIfUnfinished(this)) {
-            showUpdates();
+            // What stopped it may be the script: the published one first.
+            updates::mendScript(this, [this](bool) { showUpdates(); });
             return;
         }
         if (WhatsNewDialog::showIfUpdated(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); }, m_firstRun)) {
@@ -1505,6 +1529,17 @@ MainWindow::MainWindow()
         m_searchPage->fitHomeGrid();
         fitVideoGrid();
     };
+    m_settings->onGoBack = [this] {
+        const QString before = updates::previousVersion();
+        if (before.isEmpty() ||
+            ghost::Box::question(this, "Go back", QStringLiteral("Go back to Ghost Engine %1? The app closes and opens again. "
+                                                                 "Your playlists and settings stay as they are.").arg(before)) != QMessageBox::Yes)
+            return;
+        if (updates::goBack())
+            quitForReal();
+        else
+            toast("It couldn't be started. Run update.bat -Back in the mpv folder instead.");
+    };
     m_settings->onReleaseNotes = [this] {
         WhatsNewDialog::showLatest(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); });
     };
@@ -1535,7 +1570,10 @@ MainWindow::MainWindow()
     m_settings->onNormalizeChanged = [this](bool) { applyNormalize(); };
     m_settings->onSkipSilenceChanged = [this](bool on) { m_mpv.setProperty("user-data/ghost/skip-silence", on); };
     m_settings->onNeverChanged = [this] { markNeverRows(); };
-    m_nowPlaying->onShuffle = [this] { shufflePlaying(); };
+    m_nowPlaying->onShuffle = [this] {
+        shufflePlaying();
+        tip(QStringLiteral("shuffle"), QStringLiteral("Shuffle plays what you haven't heard lately first"));
+    };
     // At once, while it plays: mpv moves the sound over without stopping.
     m_settings->onAudioDeviceChanged = [this](const QString &) {
         if (m_mpv.connected()) {
@@ -8482,6 +8520,49 @@ void MainWindow::toast(const QString &text, int ms)
     m_toastTimer.start(ms);
 }
 
+void MainWindow::tip(const QString &id, const QString &text, const QString &link, std::function<void()> action)
+{
+    QSettings settings;
+    QStringList shown = settings.value("hints/shown").toStringList();
+    const QString today = QDate::currentDate().toString(Qt::ISODate);
+    if (!settings.value("hints/on", true).toBool() || shown.contains(id) || settings.value("hints/day").toString() == today ||
+        !isVisible() || isMinimized() || !isActiveWindow() || m_videoFull || (m_toast && m_toast->isVisible()))
+        return;   // not seen: it waits for the next time
+    settings.setValue("hints/shown", shown << id);
+    settings.setValue("hints/day", today);
+    if (link.isEmpty())
+        toast(text, 8000);
+    else
+        toastWithAction(text, link, std::move(action), 10000);
+}
+
+void MainWindow::tipSkipped()
+{
+    // Told on the third time the same song is passed over in its first 20
+    // seconds. Someone who hides songs already knows.
+    const double at = m_mpv.property("time-pos").toDouble();
+    const QString target = m_mpv.property("path").toString();
+    if (at <= 0 || at > 20 || target.isEmpty() || !taste::hiddenSongs().isEmpty())
+        return;
+    QSettings settings;
+    QVariantMap skips = settings.value("hints/skips").toMap();
+    const QString key = QString::fromLatin1(QCryptographicHash::hash(target.toUtf8(), QCryptographicHash::Md5).toHex().left(12));
+    const int times = skips.value(key).toInt() + 1;
+    if (skips.size() > 200)
+        skips.clear();
+    skips.insert(key, times);
+    settings.setValue("hints/skips", skips);
+    if (times < 3)
+        return;
+    auto [artist, track] = playingSong();
+    const QString name = artist.isEmpty() ? track : artist + QStringLiteral(" - ") + track;
+    // After the next song's own change of the page.
+    QTimer::singleShot(900, this, [this, target, name, track = track] {
+        tip(QStringLiteral("never"), QStringLiteral("You keep skipping %1").arg(track.isEmpty() ? QStringLiteral("this song") : track),
+            QStringLiteral("Don't play it again"), [this, target, name] { setNever(target, name, true); });
+    });
+}
+
 void MainWindow::toastWithAction(const QString &text, const QString &link, std::function<void()> action, int ms)
 {
     toast(text, ms);
@@ -9643,6 +9724,8 @@ void MainWindow::playVideoEntry(int index)
 
 void MainWindow::stepEntry(int by)
 {
+    if (by > 0 && m_mpv.property("user-data/ghost/audio").toBool())
+        tipSkipped();
     // Spotify's Previous: a song past its third second starts again, and
     // only from there does it go to the one before.
     if (by < 0 && m_mpv.property("user-data/ghost/audio").toBool() && m_mpv.property("time-pos").toDouble() > 3) {

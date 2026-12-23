@@ -93,6 +93,14 @@ closes the app, updates in a window of its own and opens the app again.
   against the SHA-256 GitHub records for them. A newer **pre-release** (a
   test build) is only offered: it is labelled as one and installs only if you
   answer yes. `cookies.txt` is never touched.
+- **An update that breaks is undone.** The files it is about to replace are
+  kept first, in a hidden `.previous` folder (about 40 MB); if something fails
+  half way they are put back. To go back later yourself: **Settings > Updates >
+  Go back**, or `update.bat -Back`.
+- **The updater can be mended.** Before it works, `update.ps1` looks at the one
+  published with the newest release and uses that when it is another, checked
+  like every other file. Should the one in your folder be missing or broken,
+  the app fetches it by itself.
 - **Your `mpv.conf` changes stay.** If you set `volume=20`, it is still 20
   after an update, and settings the release adds are added around it. Values
   you left alone follow the release; a line you deleted stays deleted. The
@@ -256,8 +264,8 @@ because Node runs the plugin's own source.
 **The app does not open, or Windows says it blocked it.** On Windows 11 this is
 usually Smart App Control, which lets only signed programs run; Ghost Engine,
 mpv and yt-dlp are not signed. It has no exception for one app. Turning it off
-is in Windows Security > App & browser control, and on many versions of Windows
-it can't be turned back on without resetting Windows.
+is in Windows Security > App & browser control. An up-to-date Windows 11 lets you
+turn it back on there; older versions need Windows to be reset for that.
 
 **Videos will not play.** Almost always yt-dlp being out of date against a
 YouTube change — run `update.bat` in the install folder. mpv normally warns you

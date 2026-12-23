@@ -6,7 +6,7 @@ A music and video player for Windows that plays YouTube: your playlists in a
 library, synced lyrics, and YouTube itself in one window, with no ads and a
 fraction of the memory a browser tab or Spotify takes.
 
-![A video playing in Ghost Engine, with your playlists beside it](docs/screenshots/video.png)
+![A video from a playlist: the playlist beside it, recommendations under it](docs/screenshots/video.png)
 
 | | |
 |---|---|
@@ -68,8 +68,9 @@ the look you want.
 > Engine, mpv and yt-dlp are not signed (a certificate costs money every year),
 > so Windows blocks them and the app may not even open. Setup tells you when it
 > is on. Windows can't make an exception for one app: the only way is to turn it
-> off in **Windows Security > App & browser control**, and on many versions it
-> can't be turned back on without resetting Windows. That is your call.
+> off in **Windows Security > App & browser control**. An up-to-date Windows 11
+> lets you turn it back on there; older versions need Windows to be reset for
+> that. That is your call.
 
 1. Download **`Ghost-Engine-Install.zip`** from
    [Releases](https://github.com/TheTakanosu/Ghost-Engine/releases/latest)

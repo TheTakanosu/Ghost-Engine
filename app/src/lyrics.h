@@ -62,6 +62,7 @@ public:
     std::function<void(const QString &lines)> onPutOnProfile;
     // The selected lines (or the ones being sung), as a picture to share.
     std::function<void(const QString &lines)> onShareLines;
+    std::function<void()> onCopied;
     void shareLines();
     // Shown when nothing is found: a search for the song on Genius, in the
     // browser (Genius lets no app take its lyrics).

@@ -23,7 +23,7 @@ struct Level {
     int coversMb;           // covers the app keeps decoded
 };
 const Level &level(int index);    // 0 Low, 1 Balanced, 2 High
-constexpr int kLevels = 3;
+constexpr int kLevels = 4;
 constexpr int kDefault = 1;
 
 } // namespace performance
@@ -92,6 +92,7 @@ public:
     std::function<void()> onShowTour;   // the first-run tour, again
     std::function<void()> onCheckUpdates;   // the Updates window, checked now
     std::function<void()> onCardSizeChanged;   // the video cards' size
+    std::function<void()> onGoBack;         // to the version before the last update
     std::function<void()> onReleaseNotes;   // this version's notes again
     std::function<void()> onQuit;   // the whole app, as the tray's Quit (a restore opens it again)
     // Subtitles on or off in videos, and the languages in the order wanted.
@@ -117,6 +118,9 @@ public:
 
     // The zoom changed elsewhere (Ctrl + wheel): the bar follows.
     void showZoom(qreal zoom);
+
+    // Opened with this in its search box: the settings that match.
+    void search(const QString &words);
 
     // Read again from mpv.conf and the app's settings, when the page opens.
     void load();
@@ -155,6 +159,10 @@ private:
     ToggleSwitch *m_autoplay;
     ToggleSwitch *m_normalize;
     ToggleSwitch *m_skipSilence;
+    ToggleSwitch *m_tips = nullptr;
+    class QLineEdit *m_find = nullptr;
+    class QPushButton *m_goBack = nullptr;
+    QWidget *m_goBackRow = nullptr;
     QComboBox *m_audioDevice;
     void fillAudioDevices();
     ToggleSwitch *m_eqOn = nullptr;

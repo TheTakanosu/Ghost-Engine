@@ -10,6 +10,12 @@
 #include <QApplication>
 #include <QScrollBar>
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QFile>
+#include <QJsonArray>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QSaveFile>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
@@ -49,6 +55,68 @@ QStringList powershell(const QStringList &args)
 
 } // namespace
 
+QString previousVersion()
+{
+    QFile file(QFileInfo(mpvconf::path()).absoluteDir().filePath(QStringLiteral(".previous/files/VERSION")));
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
+}
+
+bool goBack()
+{
+    const QString app = QFileInfo(script()).absoluteDir().filePath("GhostEngine.exe");
+    return !script().isEmpty() &&
+           QProcess::startDetached("powershell.exe", powershell({"-Back", "-Unattended", "-Reopen", QDir::toNativeSeparators(app)}));
+}
+
+void mendScript(QObject *owner, std::function<void(bool changed)> done)
+{
+    const QDir dir = QFileInfo(mpvconf::path()).absoluteDir();
+    if (!dir.exists("mpv.exe")) {
+        done(false);
+        return;   // no install here to mend
+    }
+    auto *net = new QNetworkAccessManager(owner);
+    const auto get = [net](const QUrl &url) {
+        QNetworkRequest request(url);
+        request.setHeader(QNetworkRequest::UserAgentHeader, "Ghost-Engine-MPV-Setup");
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        request.setTransferTimeout(20000);
+        return net->get(request);
+    };
+    const auto finish = [net, done](bool changed) {
+        net->deleteLater();
+        done(changed);
+    };
+    QNetworkReply *list = get(QUrl(QStringLiteral("https://api.github.com/repos/TheTakanosu/Ghost-Engine/releases/latest")));
+    QObject::connect(list, &QNetworkReply::finished, net, [list, get, finish, dir] {
+        list->deleteLater();
+        QString url, digest;
+        for (const QJsonValue &v : QJsonDocument::fromJson(list->readAll()).object().value("assets").toArray())
+            if (v.toObject().value("name").toString() == QLatin1String("update.ps1")) {
+                url = v.toObject().value("browser_download_url").toString();
+                digest = v.toObject().value("digest").toString().toLower();
+            }
+        const QString path = dir.filePath("update.ps1");
+        const auto sum = [](const QByteArray &bytes) {
+            return QStringLiteral("sha256:") + QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+        };
+        QFile here(path);
+        if (url.isEmpty() || digest.isEmpty() || (here.open(QIODevice::ReadOnly) && sum(here.readAll()) == digest)) {
+            finish(false);   // none published, out of reach, or the one here already
+            return;
+        }
+        here.close();
+        QNetworkReply *file = get(QUrl(url));
+        QObject::connect(file, &QNetworkReply::finished, file, [file, finish, path, digest, sum] {
+            file->deleteLater();
+            const QByteArray bytes = file->readAll();
+            QSaveFile out(path);
+            finish(file->error() == QNetworkReply::NoError && sum(bytes) == digest && out.open(QIODevice::WriteOnly) &&
+                   out.write(bytes) == bytes.size() && out.commit());
+        });
+    });
+}
+
 } // namespace updates
 
 // -- checker -------------------------------------------------------------------
@@ -68,7 +136,7 @@ void UpdateChecker::check()
     if (m_process)
         return;
     if (updates::script().isEmpty()) {
-        emit finished(false);
+        mend();
         return;
     }
     m_process = new QProcess(this);
@@ -81,7 +149,7 @@ void UpdateChecker::check()
         m_process = nullptr;
         const QJsonObject report = QJsonDocument::fromJson(lines.isEmpty() ? QByteArray() : lines.last().trimmed().toUtf8()).object();
         if (report.isEmpty()) {
-            emit finished(false);
+            mend();
             return;
         }
         m_parts.clear();
@@ -98,6 +166,23 @@ void UpdateChecker::check()
         emit finished(true);
     });
     m_process->start("powershell.exe", updates::powershell({"-Check"}));
+}
+
+void UpdateChecker::mend()
+{
+    // The script is gone, or said nothing that can be read: out of reach, or
+    // broken. Once a run, the published one is fetched and asked instead.
+    if (m_mended) {
+        emit finished(false);
+        return;
+    }
+    m_mended = true;
+    updates::mendScript(this, [this](bool changed) {
+        if (changed)
+            check();
+        else
+            emit finished(false);
+    });
 }
 
 // -- dialog --------------------------------------------------------------------
@@ -709,7 +794,11 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Play a video from a playlist and the playlist stays beside it, with recommendations under it.",
             "Watching a series: the next episodes come right after the one you are on.",
             "A video in a playlist shows its red line, and goes on from it.",
-            "YouTube's keys on a video: K, J and L, 0 to 9, Home and End, the up and down arrows, Shift+N and Shift+P, < and >, and the comma and full stop frame by frame.",
+            "YouTube's keys on a video: K, J and L, 0 to 9, Home and End, the up and down arrows, Shift+N and Shift+P, < and >, and the comma and full stop frame by frame. A key that changes something shows the video's bar for a moment.",
+            "Previous starts a song again once it is past its third second, and only then goes to the one before. Repeat this video is that video's alone, C turns the subtitles off and on, and a video wound back from its end plays on.",
+            "An update that goes wrong puts everything back by itself, and Settings > Updates can go back to the version before.",
+            "Tips: one line, once, when a feature could help. Settings > Updates turns them off.",
+            "Memory use has a fourth step, Highest, for a PC with memory to spare.",
             "Video playlists are on the YouTube side only, and are not downloaded.",
             "Fixes: the app no longer closes when a video playlist just fits the window; skipping forward works again after the connection drops for a moment; a click that closes a menu no longer pauses the video.",
         }},
@@ -731,6 +820,26 @@ QList<QPair<QString, QStringList>> notesSince(const QString &seen, const QString
 }
 
 } // namespace
+
+std::function<void(const QString &)> WhatsNewDialog::onTry;
+
+// Where a line's "Try it" leads; most have nowhere to go.
+static QString tryFor(const QString &line)
+{
+    static const QList<QPair<QString, QString>> places = {
+        {QStringLiteral("Video playlists work as"), QStringLiteral("playlists")},
+        {QStringLiteral("An update that goes wrong"), QStringLiteral("settings:updates")},
+        {QStringLiteral("Tips:"), QStringLiteral("settings:Tips")},
+        {QStringLiteral("Don't play this song"), QStringLiteral("settings:Songs you don't play")},
+        {QStringLiteral("Skip silence at the end"), QStringLiteral("settings:Skip silence")},
+        {QStringLiteral("Click a video with the mouse wheel"), QStringLiteral("keys")},
+        {QStringLiteral("New settings: Video card size"), QStringLiteral("settings:Video card size")},
+    };
+    for (const auto &[start, where] : places)
+        if (line.startsWith(start))
+            return where;
+    return {};
+}
 
 bool WhatsNewDialog::showIfUpdated(QWidget *parent, const std::function<void(QAbstractScrollArea *)> &smooth,
                                    bool freshInstall)
@@ -811,6 +920,16 @@ WhatsNewDialog::WhatsNewDialog(const QString &version, const QList<QPair<QString
             words->setTextFormat(Qt::PlainText);
             row->addWidget(dot, 0, Qt::AlignTop);
             row->addWidget(words, 1, Qt::AlignTop);
+            if (const QString where = tryFor(line); !where.isEmpty() && onTry) {
+                auto *go = text(QStringLiteral("<a href='go' style='color:%1; text-decoration:none'>Try it</a>")
+                                    .arg(theme::accentText().name()), 10.5, theme::c().textBright, QFont::DemiBold);
+                go->setWordWrap(false);
+                connect(go, &QLabel::linkActivated, this, [this, where] {
+                    accept();
+                    QTimer::singleShot(0, qApp, [where] { onTry(where); });
+                });
+                row->addWidget(go, 0, Qt::AlignTop);
+            }
             listBox->addLayout(row);
         }
     }

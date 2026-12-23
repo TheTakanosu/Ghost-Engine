@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "updates.h"
 #include "audiodevices.h"
 #include "wheelguard.h"
 #include "backup.h"
@@ -441,6 +442,7 @@ const Level &level(int index)
         {"Low", "20M", "10M", 20, 10},
         {"Balanced", "50M", "50M", 60, 20},
         {"High", "75M", "75M", 60, 30},
+        {"Highest", "150M", "150M", 100, 30},   // Batin, 2026-12-20: for a PC with memory to spare
     };
     return levels[qBound(0, index, kLevels - 1)];
 }
@@ -1370,7 +1372,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     m_memory->setMinimumWidth(190);
     addRow(speed, "Memory use",
            "How much of a video is kept around where it plays, and how many covers the app keeps ready. "
-           "High seeks a few minutes either way at once; Low uses the least memory and loads again "
+           "High seeks a few minutes either way at once, Highest twice as far; Low uses the least memory and loads again "
            "when you seek further.", m_memory);
     m_memoryNow = new QLabel;
     m_memoryNow->setObjectName("statLabel");
@@ -1557,6 +1559,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     // I'm looking for, sometimes even I"): the rows whose name, line or
     // choices hold every word typed stay, with their cards.
     auto *find = new QLineEdit;
+    m_find = find;
     find->setPlaceholderText(QStringLiteral("Search settings"));
     find->setClearButtonEnabled(true);
     // As small as Search in playlist (Batin: "why is it so big?").
@@ -1613,6 +1616,23 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
                "once a day and shows a button in the top bar; a right click on it hides it until a newer version comes.",
                check);
         addRow(rows, "What's new", "The notes of this version, as shown after an update.", notes);
+        m_tips = new ToggleSwitch;
+        addRow(rows, "Tips", "One line, once, at the moment a feature could help. One a day at most.", m_tips);
+        connect(m_tips, &QAbstractButton::toggled, this, [this](bool on) {
+            if (!m_loading)
+                QSettings().setValue("hints/on", on);
+        });
+        // Only while an update has kept the version before it.
+        m_goBackRow = new QWidget;
+        auto *backRow = new QVBoxLayout(m_goBackRow);
+        backRow->setContentsMargins(0, 0, 0, 0);
+        m_goBack = new QPushButton("Go back");
+        m_goBack->setObjectName("primary");
+        m_goBack->setCursor(Qt::PointingHandCursor);
+        connect(m_goBack, &QPushButton::clicked, this, [this] { if (onGoBack) onGoBack(); });
+        addRow(backRow, "Go back to the version before",
+               "If the last update gives you trouble. Your playlists and settings stay as they are.", m_goBack);
+        rows->addWidget(m_goBackRow);
         box->addWidget(updatesCard);
     }
     box->addWidget(speedCard);
@@ -1747,6 +1767,12 @@ void SettingsPage::saveCookiesBrowser()
 void SettingsPage::load()
 {
     m_loading = true;
+    m_tips->setChecked(QSettings().value("hints/on", true).toBool());
+    {
+        const QString before = updates::previousVersion();
+        m_goBackRow->setVisible(!before.isEmpty());
+        m_goBack->setText(QStringLiteral("Go back to %1").arg(before));
+    }
     {
         // The sheet's own close button turns it off too (1.7.9).
         const QSignalBlocker quiet(m_recommended);
@@ -1901,6 +1927,11 @@ void SettingsPage::load()
     m_confPath->setText(QStringLiteral("Playback settings are kept in %1, and updates keep them.")
                             .arg(QDir::toNativeSeparators(mpvconf::path())));
     m_loading = false;
+}
+
+void SettingsPage::search(const QString &words)
+{
+    m_find->setText(words);
 }
 
 void SettingsPage::showZoom(qreal zoom)

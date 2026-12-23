@@ -33,6 +33,16 @@ struct Part {
 
 QString script();        // update.ps1 beside mpv.exe; empty when there is none
 
+// The second way to a working updater, without the script itself (1.8.6): the
+// update.ps1 of the newest release, checked against the SHA-256 GitHub keeps
+// for it, put in place of the one here. `done` says whether it changed.
+void mendScript(QObject *owner, std::function<void(bool changed)> done);
+
+// The version an update kept for going back to (.previous), or empty.
+QString previousVersion();
+// Goes back to it: the app is to quit right after, the script opens it again.
+bool goBack();
+
 } // namespace updates
 
 // Runs update.ps1 -Check in the background, hidden; at most one at a time.
@@ -51,6 +61,8 @@ signals:
     void finished(bool ok);
 
 private:
+    void mend();
+    bool m_mended = false;
     QProcess *m_process = nullptr;
     QList<updates::Part> m_parts;
 };
@@ -105,6 +117,9 @@ public:
     // Returns true when the app was updated since it last ran (shown or not).
     static bool showIfUpdated(QWidget *parent, const std::function<void(QAbstractScrollArea *)> &smooth = {},
                               bool freshInstall = false);
+    // "Try it" beside a line: closes the window and is told where to go,
+    // "playlists", "keys" or "settings:<what to search there>".
+    static std::function<void(const QString &where)> onTry;
     // This version's notes again, from the notification it left.
     static void showLatest(QWidget *parent, const std::function<void(QAbstractScrollArea *)> &smooth = {});
 
