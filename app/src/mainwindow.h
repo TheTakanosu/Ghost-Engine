@@ -325,6 +325,10 @@ private:
     void showSettings();
     void showShortcuts();
     void runShortcut(const QString &action);
+    void toggleSubtitles();
+    QString m_lastSubtitle;          // "lang|title" of the one last on
+    void flashVideoBar();
+    QElapsedTimer m_barFlash;
     bool youTubeKey(class QKeyEvent *key);   // the video page's, where no shortcut has the key
     void toggleLyrics();
     // The song mpv is on, as artist and track for a lyrics search.
@@ -355,6 +359,7 @@ private:
     QLabel *m_zoomPill = nullptr;   // "120%" at once, while the change waits
     bool m_sideMuted[2] = {false, false};   // the music side's sound off, the YouTube side's
     bool m_lastKindVideo = false;
+    bool m_songRepeat = false;       // repeat this song was on when a video took over
     // A new video's first frame awaited: its thumbnail shows meanwhile, not
     // the last frame of the one before (Batin, 2026-11-20).
     QString m_frameWaitPath;

@@ -1432,6 +1432,7 @@ MainWindow::MainWindow()
     });
 
     m_nowPlaying = new NowPlayingBar(&m_mpv, &m_covers);
+    m_nowPlaying->onStep = [this](int by) { stepEntry(by); };
     m_nowPlaying->onResume = [this] { resume(); };
     m_markSoon.setSingleShot(true);
     m_markSoon.setInterval(250);
@@ -1813,7 +1814,12 @@ MainWindow::MainWindow()
     // The island: a YouTube video playing whose page is not open.
     m_media = new MediaControls(this);
     m_media->onPlayPause = [this] { togglePause(); };
-    m_media->onPlay = [this] { if (m_mpv.connected()) m_mpv.setProperty("pause", false); };
+    m_media->onPlay = [this] {
+        if (m_mpv.property("eof-reached").toBool())
+            togglePause();   // a video at its end: from its start
+        else if (m_mpv.connected())
+            m_mpv.setProperty("pause", false);
+    };
     m_media->onPause = [this] { if (m_mpv.connected()) m_mpv.setProperty("pause", true); };
     m_media->onNext = [this] { if (m_mpv.connected()) stepEntry(1); };
     m_media->onPrevious = [this] { if (m_mpv.connected()) stepEntry(-1); };
@@ -2110,6 +2116,8 @@ MainWindow::MainWindow()
             const QString path = m_mpv.property("path").toString();
             if (!path.isEmpty() && path != m_speedPath) {
                 m_speedPath = path;
+                if (m_lastKindVideo && mpvLooping(m_mpv.property("loop-file")))
+                    m_mpv.setProperty("loop-file", "no");   // it was the last video's
                 const QVariant speed = m_mpv.property("speed");
                 if (speed.isValid() && !qFuzzyCompare(speed.toDouble(), 1.0))
                     m_mpv.setProperty("speed", 1.0);
@@ -2175,6 +2183,13 @@ MainWindow::MainWindow()
                 m_sideMuted[audio ? 1 : 0] = m_mpv.property("mute").toBool();
                 if (m_sideMuted[audio ? 0 : 1] != m_mpv.property("mute").toBool())
                     m_mpv.setProperty("mute", m_sideMuted[audio ? 0 : 1]);
+                // Repeat this video is that video's, repeat this song the
+                // music side's: mpv has one switch for both.
+                const bool one = mpvLooping(m_mpv.property("loop-file"));
+                if (!audio)
+                    m_songRepeat = one;
+                if (one != (audio && m_songRepeat))
+                    m_mpv.setProperty("loop-file", audio && m_songRepeat ? "inf" : "no");
             }
             m_lastKindVideo = !audio;
         }
@@ -4559,8 +4574,10 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                     runShortcut(action);
                 return true;
             }
-            if (action.isEmpty() && !typing && youTubeKey(key))
+            if (action.isEmpty() && !typing && youTubeKey(key)) {
+                flashVideoBar();
                 return true;
+            }
         }
     }
     // The picture and the controls over it are windows that take no focus
@@ -5884,6 +5901,44 @@ void MainWindow::showShortcuts()
     m_nowPlaying->setLyricsOpen(false);
 }
 
+void MainWindow::toggleSubtitles()
+{
+    // On and off, as YouTube's C: mpv's own cycle went through every language
+    // before it came to off.
+    QVariant first, last;
+    for (const QVariant &v : m_mpv.property("track-list").toList()) {
+        const QVariantMap t = v.toMap();
+        if (t.value("type").toString() != QLatin1String("sub"))
+            continue;
+        const QString name = t.value("lang").toString() + QLatin1Char('|') + t.value("title").toString();
+        if (t.value("selected").toBool()) {
+            m_lastSubtitle = name;
+            m_mpv.setProperty("sid", "no");
+            return;
+        }
+        if (!first.isValid())
+            first = t.value("id");
+        if (name == m_lastSubtitle)
+            last = t.value("id");
+    }
+    if (first.isValid())
+        m_mpv.setProperty("sid", last.isValid() ? last : first);
+}
+
+void MainWindow::flashVideoBar()
+{
+    // A key changed something on the video: its bar comes up for a moment,
+    // as YouTube's, and shows what.
+    if (!m_surfaceOnPage || !m_barFits || searchOpen() || m_mpv.property("user-data/ghost/audio").toBool())
+        return;
+    m_barFlash.start();
+    QWidget *controls = m_videoPage->controls();
+    if (!controls->isVisible() && !QApplication::activeModalWidget()) {
+        controls->show();
+        controls->raise();
+    }
+}
+
 bool MainWindow::youTubeKey(QKeyEvent *key)
 {
     // YouTube's own keys on the watch page: K, J and L, 0 to 9, Home and End,
@@ -5902,7 +5957,6 @@ bool MainWindow::youTubeKey(QKeyEvent *key)
         const double now = m_mpv.property("speed").isValid() ? m_mpv.property("speed").toDouble() : 1.0;
         const double to = qBound(0.25, now + by, 5.0);
         m_mpv.setProperty("speed", to);
-        toast(QStringLiteral("Speed: %1x").arg(QString::number(to, 'g', 3)), 1200);
     };
     const int k = key->key();
     if (k >= Qt::Key_0 && k <= Qt::Key_9 && !shift) {
@@ -5964,6 +6018,9 @@ bool MainWindow::youTubeKey(QKeyEvent *key)
 void MainWindow::runShortcut(const QString &action)
 {
     const bool playing = m_mpv.connected();
+    static const QStringList shown = {"playPause", "forward", "back", "volumeUp", "volumeDown", "mute", "subtitles"};
+    if (shown.contains(action))
+        flashVideoBar();
     if (action == QLatin1String("playPause") && playing && !m_mpv.property("user-data/ghost/audio").toBool())
         togglePause();   // a video: at its end, from its start again
     else if (action == QLatin1String("playPause") || action == QLatin1String("shuffle") || action == QLatin1String("repeat"))
@@ -5983,7 +6040,7 @@ void MainWindow::runShortcut(const QString &action)
     else if (action == QLatin1String("mute") && playing)
         m_mpv.toggleMute();
     else if (action == QLatin1String("subtitles") && playing)
-        m_mpv.command({"cycle", "sub"});
+        toggleSubtitles();
     else if (action == QLatin1String("fullScreen")) {
         if (m_videoFull || m_pages->currentWidget() == m_videoPage)
             setVideoFullScreen(!m_videoFull);
@@ -9586,6 +9643,12 @@ void MainWindow::playVideoEntry(int index)
 
 void MainWindow::stepEntry(int by)
 {
+    // Spotify's Previous: a song past its third second starts again, and
+    // only from there does it go to the one before.
+    if (by < 0 && m_mpv.property("user-data/ghost/audio").toBool() && m_mpv.property("time-pos").toDouble() > 3) {
+        m_mpv.seekTo(0);
+        return;
+    }
     const int to = m_mpv.property("playlist-pos").toInt() + by;
     if (!m_mpv.property("user-data/ghost/audio").toBool() && to >= 0 && to < m_mpv.property("playlist-count").toInt())
         playVideoEntry(to);
@@ -10090,7 +10153,8 @@ void MainWindow::watchVideoMouse()
     // bar stayed over the video (2026-12-18). Resting there, it goes too,
     // after a little longer than over the picture.
     const bool restingOnBar = onBar && m_videoMouseStill >= 20 && !QApplication::mouseButtons();   // 4 seconds
-    const bool keep = (onBar && !restingOnBar) || QApplication::activePopupWidget() || (over && m_videoPage->paused());
+    const bool flash = m_barFlash.isValid() && m_barFlash.elapsed() < 1800;
+    const bool keep = flash || (onBar && !restingOnBar) || QApplication::activePopupWidget() || (over && m_videoPage->paused());
     if (controls->isVisible() && !keep && (!over || m_videoMouseStill >= 12))   // 2.4 seconds
         controls->hide();
 }

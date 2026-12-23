@@ -70,6 +70,7 @@ private:
     // not those a drag passes through. A video's and a song's are apart.
     QString volumeBackKey() const;
     QTimer m_volumeRests;
+    void playOnFromEnd();
     double m_wanted = 0;           // where the last seek was to end
     QElapsedTimer m_wantedClock;
     int m_nextRequest = 1000;

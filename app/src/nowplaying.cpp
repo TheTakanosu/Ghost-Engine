@@ -297,8 +297,8 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
     rightBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_rightBox = rightBox;
 
-    connect(prev, &QAbstractButton::clicked, this, [this] { if (!m_detached) m_mpv->command({"playlist-prev"}); });
-    connect(next, &QAbstractButton::clicked, this, [this] { if (!m_detached) m_mpv->command({"playlist-next"}); });
+    connect(prev, &QAbstractButton::clicked, this, [this] { if (!m_detached) onStep ? onStep(-1) : m_mpv->command({"playlist-prev"}); });
+    connect(next, &QAbstractButton::clicked, this, [this] { if (!m_detached) onStep ? onStep(1) : m_mpv->command({"playlist-next"}); });
     connect(m_playPause, &QAbstractButton::clicked, this, [this] {
         if ((!m_mpv->connected() || m_detached) && !m_resume.title.isEmpty() && onResume)
             onResume();
@@ -333,6 +333,13 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
         }
     });
     connect(m_position, &QSlider::sliderPressed, this, [this] { m_dragging = true; });
+    const auto handleTime = [this] {
+        const double duration = m_detached ? 0 : m_mpv->property("duration").toDouble();
+        if (m_dragging && duration > 0)
+            m_elapsed->setText(clock(duration * m_position->value() / 1000.0));
+    };
+    connect(m_position, &QSlider::sliderPressed, this, handleTime);
+    connect(m_position, &QSlider::sliderMoved, this, handleTime);
     connect(m_position, &QSlider::sliderReleased, this, [this] {
         m_dragging = false;
         if (m_detached) {
@@ -581,7 +588,8 @@ void NowPlayingBar::onProperty(const QString &name)
     if (name == "time-pos" || name == "duration") {
         const double pos = m_mpv->property("time-pos").isValid() ? m_mpv->property("time-pos").toDouble() : -1;
         const double duration = m_mpv->property("duration").isValid() ? m_mpv->property("duration").toDouble() : -1;
-        m_elapsed->setText(clock(pos));
+        if (!m_dragging)
+            m_elapsed->setText(clock(pos));   // held, it says where the handle is
         m_total->setText(clock(duration));
         if (!m_dragging)
             m_position->setValue(duration > 0 && pos >= 0 ? int(pos / duration * 1000) : 0);

@@ -179,6 +179,15 @@ void MpvClient::seekTo(double second)
     m_wantedClock.start();
     command({"script-message", "ghost-seek-to", QString::number(m_wanted, 'f', 3)});
     command({"seek", m_wanted, "absolute"});
+    playOnFromEnd();
+}
+
+void MpvClient::playOnFromEnd()
+{
+    // Stopped at its end, a video sought back plays on, as on YouTube; it
+    // stayed paused there.
+    if (property("eof-reached").toBool() && m_wanted < property("duration").toDouble() - 1)
+        setProperty("pause", false);
 }
 
 void MpvClient::skip(double by)
@@ -192,6 +201,7 @@ void MpvClient::skip(double by)
     // "exact": a relative seek otherwise lands on the nearest keyframe, 12
     // or 20 seconds on instead of 10.
     command({"seek", by, "relative+exact"});
+    playOnFromEnd();
 }
 
 void MpvClient::setProperty(const QString &name, const QVariant &value)
