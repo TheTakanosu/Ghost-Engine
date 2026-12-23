@@ -22,8 +22,21 @@
 #  -Feed reads the release list from a file instead of GitHub, to try a
 #  release end to end before it is published.
 # =============================================================================
-param([switch]$Unattended, [string[]]$Only, [switch]$Check, [string]$Reopen, [string]$Feed)
+#
+#  An update that breaks half way is undone: every file about to be replaced
+#  is kept in .previous first, and put back if something fails. -Back puts it
+#  back later, by hand ("Go back" in the app's Settings, or update.bat -Back).
+#
+#  This script may be the broken part itself, and a broken updater cannot
+#  update itself out of it. So it first looks at the update.ps1 published with
+#  the newest release and, when that is another one, lets it do the work, told
+#  with -Root which install it is for. -Own keeps to this one.
+# =============================================================================
+param([switch]$Unattended, [string[]]$Only, [switch]$Check, [string]$Reopen, [string]$Feed,
+      [string]$Root, [switch]$Own, [switch]$Back)
 $ErrorActionPreference = "Stop"
+if (-not $Root) { $Root = $PSScriptRoot }
+$Root = $Root.TrimEnd('\')
 $ProgressPreference = "SilentlyContinue"
 
 function Say([string]$T, [string]$C = "Gray") { Write-Host "  $T" -ForegroundColor $C }
@@ -40,11 +53,11 @@ function Ask([string]$Question, [bool]$Default) {
 # installed here. Install it now?" and a second copy went into Downloads
 # (Batin's laptop, 2026-11-21). It updates installs only: here it points at
 # the installed one, found by the Start menu shortcut install.bat made.
-$setupRoot = Split-Path $PSScriptRoot -Parent
+$setupRoot = Split-Path $Root -Parent
 # A folder with mpv.exe in it is an install, wherever it is (someone may have
 # installed into the unpacked setup itself).
 if ((Test-Path (Join-Path $setupRoot "install.bat")) -and (Test-Path (Join-Path $setupRoot "lib\install.ps1")) -and
-    -not (Test-Path (Join-Path $PSScriptRoot "mpv.exe"))) {
+    -not (Test-Path (Join-Path $Root "mpv.exe"))) {
     if ($Check) { exit 1 }
     Write-Host ""
     Say "This is the setup folder you downloaded, not Ghost Engine itself." "Yellow"
@@ -53,7 +66,7 @@ if ((Test-Path (Join-Path $setupRoot "install.bat")) -and (Test-Path (Join-Path 
     $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Ghost Engine.lnk"
     if (Test-Path $menu) {
         $dir = Split-Path ((New-Object -ComObject WScript.Shell).CreateShortcut($menu).TargetPath) -Parent
-        if ($dir -and $dir -ne $PSScriptRoot -and (Test-Path (Join-Path $dir "update.ps1"))) { $installed = $dir }
+        if ($dir -and $dir -ne $Root -and (Test-Path (Join-Path $dir "update.ps1"))) { $installed = $dir }
     }
     $code = 1
     if ($installed) {
@@ -144,6 +157,73 @@ function Copy-Retry([string]$From, [string]$To, [string[]]$Except) {
     }
 }
 
+# The files an update replaces, kept in .previous so it can be undone: those
+# of the new release's folders that are here already, and the names of those
+# that are not. Made beside the last one and swapped in when whole.
+$previous = Join-Path $Root ".previous"
+function Save-Previous([string[]]$From) {
+    $fresh = "$previous.new"
+    Remove-Item $fresh -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force (Join-Path $fresh "files") | Out-Null
+    (Get-Item $fresh -Force).Attributes = "Directory, Hidden"
+    $names = @("mpv.conf", "VERSION", ".mpv.conf.shipped", ".mpv.conf.bak-checked")
+    foreach ($dir in $From) {
+        $names += Get-ChildItem $dir -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($dir.TrimEnd('\').Length + 1) }
+    }
+    $added = @()
+    foreach ($name in ($names | Select-Object -Unique)) {
+        $here = Join-Path $Root $name
+        if (-not (Test-Path -LiteralPath $here)) { $added += $name; continue }
+        $to = Join-Path (Join-Path $fresh "files") $name
+        New-Item -ItemType Directory -Force (Split-Path $to -Parent) | Out-Null
+        Copy-Item -LiteralPath $here $to -Force
+    }
+    [System.IO.File]::WriteAllLines((Join-Path $fresh "added.txt"), [string[]]$added)
+    Remove-Item $previous -Recurse -Force -ErrorAction SilentlyContinue
+    Move-Item $fresh $previous
+}
+# Puts them back. $WithConf: mpv.conf too (an update undone as it failed);
+# going back later leaves it, with whatever was set in it since. VERSION goes
+# last, as in an update: until then this is not called done.
+function Restore-Previous([bool]$WithConf) {
+    $files = Join-Path $previous "files"
+    $conf = @("mpv.conf", ".mpv.conf.shipped", ".mpv.conf.bak-checked")
+    $names = @(Get-ChildItem $files -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($files.Length + 1) } |
+        Where-Object { $_ -ne "VERSION" -and ($WithConf -or $conf -notcontains $_) })
+    $stuck = @()
+    foreach ($name in $names) {
+        $to = Join-Path $Root $name
+        $kept = Join-Path $files $name
+        if ((Test-Path -LiteralPath $to) -and (Get-FileHash -LiteralPath $to).Hash -eq (Get-FileHash -LiteralPath $kept).Hash) { continue }
+        for ($try = 1; $try -le 5; $try++) {
+            try { New-Item -ItemType Directory -Force (Split-Path $to -Parent) | Out-Null
+                  Copy-Item -LiteralPath $kept $to -Force -ErrorAction Stop; break }
+            catch { if ($try -ge 5) { $stuck += $name } else { Start-Sleep -Seconds 1 } }
+        }
+    }
+    foreach ($name in [System.IO.File]::ReadAllLines((Join-Path $previous "added.txt"))) {
+        if ($name -and ($WithConf -or $conf -notcontains $name)) {
+            Remove-Item -LiteralPath (Join-Path $Root $name) -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if ($stuck.Count) { throw "could not put back $($stuck -join ', ')" }
+    $version = Join-Path $files "VERSION"
+    if (Test-Path $version) { Copy-Item $version $Root -Force }
+}
+# The app closes itself before it starts this; one that has not gone yet gets
+# a few seconds, then is closed.
+function Close-App {
+    $open = @(Get-Process GhostEngine -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $Root })
+    if ($open.Count) {
+        $open | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue
+        $open = @($open | Where-Object { -not $_.HasExited })
+        if ($open.Count -and -not (Ask "Ghost Engine is open. Close it to update it?" $true)) { throw "the app is open" }
+        $open | Stop-Process -Force -ErrorAction SilentlyContinue
+        $open | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+    }
+}
+
 # "v1.3.0-beta.2" -> core 1.3.0, pre "beta.2". A release sorts after its own
 # pre-releases, which is the only ordering the tags here need.
 function Read-Tag([string]$Tag) {
@@ -220,9 +300,9 @@ function Get-MpvBuilt([string]$Exe) {
     return $null
 }
 
-$versionFile = Join-Path $PSScriptRoot "VERSION"
+$versionFile = Join-Path $Root "VERSION"
 $installed = if (Test-Path $versionFile) { Read-Tag (Get-Content $versionFile -Raw) } else { $null }
-$releases = Get-GhostReleases
+$releases = if ($Back) { @() } else { Get-GhostReleases }
 $stable = $null; $preview = $null
 foreach ($r in $releases) {
     $tag = Read-Tag $r.tag_name
@@ -243,16 +323,16 @@ if ($Check) {
         newer = [bool]($stable -and (Is-Newer $stable $installed))
         notes = if ($stable) { "$($stable.Release.html_url)" } else { "" }
     }
-    $ytExe = Join-Path $PSScriptRoot "yt-dlp.exe"
+    $ytExe = Join-Path $Root "yt-dlp.exe"
     $ytNow = if (Test-Path $ytExe) { (Get-VersionOutput $ytExe) -join "" } else { "" }
     $ytLatest = try { (Get-Json "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest").tag_name } catch { "" }
     $report.ytdlp = [ordered]@{
         installed = "$ytNow"; latest = "$ytLatest"
         newer = [bool]($ytLatest -and -not (Is-Blocked $ytExe) -and
-                       ($ytNow -ne $ytLatest -or -not (Test-Path (Join-Path $PSScriptRoot "_internal"))))
+                       ($ytNow -ne $ytLatest -or -not (Test-Path (Join-Path $Root "_internal"))))
         blocked = [bool](Is-Blocked $ytExe)
     }
-    $mpvExe = Join-Path $PSScriptRoot "mpv.exe"
+    $mpvExe = Join-Path $Root "mpv.exe"
     if (Test-Path $mpvExe) {
         $built = Get-MpvBuilt $mpvExe
         $tagName = try { (Get-Json "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases?per_page=1")[0].tag_name } catch { "" }
@@ -264,7 +344,7 @@ if ($Check) {
             blocked = [bool](Is-Blocked $mpvExe)
         }
     }
-    $nodeExe = Join-Path $PSScriptRoot "node.exe"
+    $nodeExe = Join-Path $Root "node.exe"
     if (Test-Path $nodeExe) {
         $nodeVersion = try { "$(& $nodeExe --version 2>$null)" } catch { "" }
         $report.node = [ordered]@{
@@ -276,12 +356,60 @@ if ($Check) {
     exit 0
 }
 
+# The newest release's own update.ps1, when it is not this one. Not an older
+# one: on a test build the last release is behind this script. Anything wrong
+# with getting it, and this one goes on by itself.
+if (-not $Own -and -not $Back -and $stable -and -not (Is-Newer $installed $stable)) {
+    $theirs = $stable.Release.assets | Where-Object { $_.name -eq "update.ps1" } | Select-Object -First 1
+    $mine = "sha256:" + (Get-FileHash $PSCommandPath -Algorithm SHA256).Hash.ToLower()
+    if ($theirs -and $theirs.digest -and "$($theirs.digest)".ToLower() -ne $mine) {
+        $next = Temp-Path ".ps1"
+        $ready = $false
+        try {
+            Say "a newer updater is out, using that one" "DarkGray"
+            Get-Checked $theirs $next
+            $wrong = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($next, [ref]$null, [ref]$wrong) | Out-Null
+            if ($wrong) { throw "it cannot be read" }
+            $ready = $true
+        } catch {
+            Say "it could not be used ($($_.Exception.Message)); going on with this one" "Yellow"
+        }
+        if ($ready) {
+            $passOn = @{}
+            foreach ($key in $PSBoundParameters.Keys) { $passOn[$key] = $PSBoundParameters[$key] }
+            $passOn["Root"] = $Root; $passOn["Own"] = $true
+            $code = 1
+            try { & $next @passOn; $code = $LASTEXITCODE } finally { Remove-Item $next -Force -ErrorAction SilentlyContinue }
+            exit [int]$code
+        }
+        Remove-Item $next -Force -ErrorAction SilentlyContinue
+    }
+}
+
 # Whatever goes wrong below, the app that closed itself for this is opened
 # again, and a window it started stays up long enough to be read.
 $failed = $false
 try {
     Write-Host ""
     Say "Ghost Engine update" "Magenta"
+
+    # -- back to the version before -------------------------------------------------
+    if ($Back) {
+        $parts = @("none")   # nothing else is looked at
+        $keptVersion = Join-Path $previous "files\VERSION"
+        if (-not (Test-Path $keptVersion)) {
+            Say "No earlier version is kept here." "Yellow"
+            $failed = $true
+        } else {
+            $was = (Get-Content $keptVersion -Raw).Trim()
+            Say "going back to $was ..."
+            Close-App
+            Restore-Previous $false
+            Remove-Item $previous -Recurse -Force -ErrorAction SilentlyContinue
+            Say "Ghost Engine is $was again. Your settings and playlists are as they were." "Green"
+        }
+    }
 
     # -- Ghost Engine -------------------------------------------------------------
     if (Wants "ghost") {
@@ -307,7 +435,7 @@ try {
         # Updated from 1.2.x by a script that did not know the app yet, an
         # install has the current release but no app: offered here, so
         # nobody has to run install.bat again for it.
-        $appExe = Join-Path $PSScriptRoot "GhostEngine.exe"
+        $appExe = Join-Path $Root "GhostEngine.exe"
         if ((Wants "ghost") -and -not $Unattended -and $stable -and -not (Is-Newer $installed $stable) -and
             -not (Test-Path $appExe) -and
             ($stable.Release.assets | Where-Object { $_.name -eq "GhostEngine-win64.zip" }) -and
@@ -320,13 +448,14 @@ try {
     if ($target) {
         $asset = $target.Release.assets | Where-Object { $_.name -eq "Ghost-Engine-MPV-Setup.zip" } | Select-Object -First 1
         $appAsset = $target.Release.assets | Where-Object { $_.name -eq "GhostEngine-win64.zip" } | Select-Object -First 1
-        $appExe = Join-Path $PSScriptRoot "GhostEngine.exe"
+        $appExe = Join-Path $Root "GhostEngine.exe"
         if (-not $asset) {
             Say "$($target.Tag) has no Ghost-Engine-MPV-Setup.zip - nothing changed." "Red"
             $failed = $true
         } else {
             $zip = Temp-Path ".zip"; $unpacked = Temp-Path ""
             $appZip = Temp-Path ".zip"; $appDir = Temp-Path ""
+            $touched = $false
             try {
                 # Everything is downloaded and checked before anything here is
                 # touched: a failed download or a bad checksum changes nothing.
@@ -350,17 +479,7 @@ try {
                     Expand-Archive $appZip $appDir -Force
                     if (-not (Test-Path (Join-Path $appDir "GhostEngine.exe"))) { throw "the app zip has no GhostEngine.exe" }
 
-                    # The app closes itself before it starts this; one that has not
-                    # gone yet gets a few seconds, then is closed.
-                    $open = @(Get-Process GhostEngine -ErrorAction SilentlyContinue |
-                        Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $PSScriptRoot })
-                    if ($open.Count) {
-                        $open | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue
-                        $open = @($open | Where-Object { -not $_.HasExited })
-                        if ($open.Count -and -not (Ask "Ghost Engine is open. Close it to update it?" $true)) { throw "the app is open" }
-                        $open | Stop-Process -Force -ErrorAction SilentlyContinue
-                        $open | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
-                    }
+                    Close-App
                 }
 
                 # cookies.txt, yt-dlp, node and mpv itself are not in the zip and
@@ -368,32 +487,38 @@ try {
                 # player that is open keeps the old ones until it is reopened.
                 # VERSION is written last, below, so a half-done update is offered
                 # again rather than taken for done.
-                Copy-Retry (Join-Path $payload "*") $PSScriptRoot @("mpv.conf", "VERSION")
+                # What is replaced is kept first: put back if this breaks.
+                Save-Previous $(if ($withApp) { @($payload, $appDir) } else { @($payload) })
+                $touched = $true
+                Copy-Retry (Join-Path $payload "*") $Root @("mpv.conf", "VERSION")
                 # mpv.conf is merged rather than replaced: what someone changed in
                 # theirs stays, what the release adds is added. The merge comes
                 # from the new release, so it can learn things this script cannot.
                 $mergeScript = Join-Path $payload "conf-merge.ps1"
                 if (Test-Path $mergeScript) {
                     . $mergeScript
-                    $confNote = Install-MpvConf (Join-Path $payload "mpv.conf") $PSScriptRoot
+                    $confNote = Install-MpvConf (Join-Path $payload "mpv.conf") $Root
                     if ($confNote) { Say $confNote "Yellow" }
                 } else {
                     # A release from before the merge existed: the old way.
-                    $conf = Join-Path $PSScriptRoot "mpv.conf"
+                    $conf = Join-Path $Root "mpv.conf"
                     if ((Test-Path $conf) -and
                         (Get-FileHash $conf).Hash -ne (Get-FileHash (Join-Path $payload "mpv.conf")).Hash) {
                         Copy-Item $conf "$conf.bak" -Force
                         Say "your old mpv.conf is saved as mpv.conf.bak" "DarkGray"
                     }
-                    Copy-Item (Join-Path $payload "mpv.conf") $PSScriptRoot -Force
+                    Copy-Item (Join-Path $payload "mpv.conf") $Root -Force
                 }
 
                 if ($withApp) {
-                    Copy-Retry (Join-Path $appDir "*") $PSScriptRoot @()
+                    Copy-Retry (Join-Path $appDir "*") $Root @()
+                    if ((Get-FileHash $appExe).Hash -ne (Get-FileHash (Join-Path $appDir "GhostEngine.exe")).Hash) {
+                        throw "the app was not written whole"
+                    }
                     $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Ghost Engine.lnk"
                     if (-not (Test-Path $menu)) {
                         $link = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
-                        $link.TargetPath = $appExe; $link.WorkingDirectory = $PSScriptRoot; $link.Save()
+                        $link.TargetPath = $appExe; $link.WorkingDirectory = $Root; $link.Save()
                     }
                     Say "app updated" "Green"
                 }
@@ -405,6 +530,15 @@ try {
             } catch {
                 Say "Ghost Engine was not updated: $($_.Exception.Message)" "Red"
                 $failed = $true
+                if ($touched) {
+                    try {
+                        Restore-Previous $true
+                        Say "everything is back as it was$(if ($installed) { ' (' + $installed.Tag + ')' })" "Yellow"
+                    } catch {
+                        Say "not all of it could be put back: $($_.Exception.Message)" "Red"
+                        Say "Close Ghost Engine and mpv, then run update.bat again." "Yellow"
+                    }
+                }
             } finally {
                 Remove-Item $zip, $unpacked, $appZip, $appDir -Recurse -Force -ErrorAction SilentlyContinue
             }
@@ -418,7 +552,7 @@ try {
     # change, and the playlist menu, console and stats stayed dead until mpv was
     # reopened. mpv fixed it six days after that build. A build more than a month
     # behind the latest is replaced; nightly churn alone is not worth 30 MB.
-    $mpvExe = Join-Path $PSScriptRoot "mpv.exe"
+    $mpvExe = Join-Path $Root "mpv.exe"
     if ((Wants "mpv") -and (Test-Path $mpvExe)) {
         Write-Host ""
         Say "mpv" "Cyan"
@@ -449,7 +583,7 @@ try {
             $running = @()
             for ($wait = 0; $wait -lt 30; $wait++) {
                 $running = @(Get-Process mpv -ErrorAction SilentlyContinue |
-                    Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $PSScriptRoot })
+                    Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $Root })
                 if (-not $running.Count) { break }
                 Start-Sleep -Milliseconds 500
             }
@@ -469,7 +603,7 @@ try {
                     New-Item -ItemType Directory -Force $unpacked | Out-Null
                     Expand-7z $archive $unpacked
                     if (-not (Test-Path (Join-Path $unpacked "mpv.exe"))) { throw "no mpv.exe in the archive" }
-                    Copy-Item (Join-Path $unpacked "*") $PSScriptRoot -Recurse -Force
+                    Copy-Item (Join-Path $unpacked "*") $Root -Recurse -Force
                     Say "mpv updated" "Green"
                 } catch {
                     Say "mpv was not updated: $($_.Exception.Message)" "Red"
@@ -485,7 +619,7 @@ try {
     # Only the node.exe the installer put here, and only when yt-dlp would refuse
     # it (below 22, its MIN_SUPPORTED_VERSION). A working node is left alone: a
     # newer one buys nothing and is one more thing that could change.
-    $nodeExe = Join-Path $PSScriptRoot "node.exe"
+    $nodeExe = Join-Path $Root "node.exe"
     if ((Wants "node") -and (Test-Path $nodeExe)) {
         $nodeVersion = $null
         try { $nodeVersion = "$(& $nodeExe --version 2>$null)" } catch { }
@@ -518,7 +652,7 @@ try {
     }
 
     # -- yt-dlp ---------------------------------------------------------------------
-    $exePath = Join-Path $PSScriptRoot "yt-dlp.exe"
+    $exePath = Join-Path $Root "yt-dlp.exe"
     $release = $null
     if (Wants "ytdlp") {
         Write-Host ""
@@ -547,7 +681,7 @@ try {
         # A current single-file yt-dlp.exe still gets replaced: that build makes
         # Defender rescan ~140 unpacked files on every song. The folder build keeps
         # them in _internal beside the exe.
-        $folderBuild = Test-Path (Join-Path $PSScriptRoot "_internal")
+        $folderBuild = Test-Path (Join-Path $Root "_internal")
         if ($current -and $current -eq $release.tag_name -and $folderBuild) {
             Say "Already current." "Green"
         } else {
@@ -595,7 +729,7 @@ try {
                     } else {
                         # Swap in steps that can be undone: a running yt-dlp locks
                         # its files, and half a swap would leave no working copy.
-                        $internal = Join-Path $PSScriptRoot "_internal"
+                        $internal = Join-Path $Root "_internal"
                         $oldInternal = "$internal.old"
                         $oldExe = "$exePath.old"
                         Remove-Item $oldInternal -Recurse -Force -ErrorAction SilentlyContinue
@@ -628,7 +762,7 @@ try {
     # answer now that the answer may have changed. updatecheck.lua keeps its stamp
     # in mpv's config folder, %APPDATA%\mpv once that exists; older versions of
     # this script looked next to itself, so both are cleared.
-    foreach ($dir in $PSScriptRoot, (Join-Path $env:APPDATA "mpv")) {
+    foreach ($dir in $Root, (Join-Path $env:APPDATA "mpv")) {
         Remove-Item (Join-Path $dir ".ytdlp-checked") -Force -ErrorAction SilentlyContinue
     }
 } catch {

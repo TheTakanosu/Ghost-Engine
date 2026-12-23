@@ -71,9 +71,9 @@ try {
         $assets = @()
         $folder = Join-Path $served ($Tag -replace '[^\w.]', '')
         New-Item -ItemType Directory -Force $folder | Out-Null
-        foreach ($name in "Ghost-Engine-MPV-Setup.zip", "GhostEngine-win64.zip", "SHA256SUMS") {
+        foreach ($name in "Ghost-Engine-MPV-Setup.zip", "GhostEngine-win64.zip", "SHA256SUMS", "update.ps1") {
             $file = Join-Path $Dir $name
-            if (-not (Test-Path $file)) { if ($name -ne "SHA256SUMS") { throw "$file is missing" } else { continue } }
+            if (-not (Test-Path $file)) { if ($name -notin "SHA256SUMS", "update.ps1") { throw "$file is missing" } else { continue } }
             Copy-Item $file $folder
             $uri = "http://127.0.0.1:$port/$(Split-Path $folder -Leaf)/$name"
             $assets += [pscustomobject]@{ name = $name; browser_download_url = $uri; url = $uri; digest = "sha256:$(Hash $file)" }
@@ -140,6 +140,65 @@ try {
     # -- and the new update.ps1 finds nothing more to do ------------------------
     $again = & $Shell -NoProfile -ExecutionPolicy Bypass -File $update -Unattended -Only ghost -Feed $feed 2>&1 | Out-String
     if ($again -match 'Already current') { Pass "a second run is already current" } else { Fail "a second run did not say Already current: $again" }
+
+    # -- this release's own update.ps1: undone when it breaks, back on request,
+    #    and a newer one taken from the release (1.8.6) --------------------------
+    $new = Join-Path $payload "update.ps1"
+    if ((Get-Content $new -Raw) -match 'Restore-Previous') {
+        $oldApp = Join-Path $work "old-app"
+        Expand-Archive (Join-Path $OldDir "GhostEngine-win64.zip") $oldApp -Force
+        function Is-Old([string]$Dir) {
+            $bad = @(Get-ChildItem $oldApp -Recurse -File | Where-Object {
+                $there = Join-Path $Dir $_.FullName.Substring($oldApp.Length + 1)
+                -not (Test-Path $there) -or (Hash $there) -ne (Hash $_.FullName) })
+            $bad += @(Get-ChildItem (Join-Path $oldSetup "mpv") -Recurse -File | Where-Object { $_.Name -notin "mpv.conf", "VERSION" } | Where-Object {
+                $there = Join-Path $Dir $_.FullName.Substring((Join-Path $oldSetup "mpv").Length + 1)
+                -not (Test-Path $there) -or (Hash $there) -ne (Hash $_.FullName) })
+            if ($bad.Count) { return ($bad | Select-Object -First 5).Name -join ', ' }
+            if ((Get-Content (Join-Path $Dir "VERSION") -Raw).Trim() -ne ($OldTag -replace '^v', '')) { return "VERSION" }
+            return ""
+        }
+        $second = Join-Path $work "second"
+        New-Item -ItemType Directory -Force $second | Out-Null
+        Copy-Item (Join-Path $oldSetup "mpv\*") $second -Recurse -Force
+        Copy-Item (Join-Path $oldSetup "mpv\mpv.conf") (Join-Path $second ".mpv.conf.shipped") -Force
+        Copy-Item (Join-Path $oldApp "*") $second -Recurse -Force
+        [System.IO.File]::WriteAllText((Join-Path $second "VERSION"), ($OldTag -replace '^v', '') + "`n")
+        $confBefore = Join-Path $second "mpv.conf"
+        [System.IO.File]::WriteAllText($confBefore, (Get-Content $confBefore -Raw).TrimEnd() + "`nsub-font-size=41`n")
+        $confHash = Hash $confBefore
+
+        # A file held open by something else: the copy breaks half way.
+        $held = [System.IO.File]::Open((Join-Path $second "Qt6Widgets.dll"), "Open", "Read", "Read")
+        try { $broke = & $Shell -NoProfile -ExecutionPolicy Bypass -File $new -Own -Root $second -Unattended -Only ghost -Feed $feed 2>&1 | Out-String }
+        finally { $held.Dispose() }
+        $off = Is-Old $second
+        if ($broke -match 'back as it was' -and -not $off -and (Hash $confBefore) -eq $confHash) { Pass "an update that breaks is undone" }
+        else { Fail "a broken update was not undone ($off): $broke" }
+
+        $done = & $Shell -NoProfile -ExecutionPolicy Bypass -File $new -Own -Root $second -Unattended -Only ghost -Feed $feed 2>&1 | Out-String
+        if ((Get-Content (Join-Path $second "VERSION") -Raw).Trim() -ne ($feedTag -replace '^v', '')) { Fail "the update after it did not land: $done" }
+        [System.IO.File]::WriteAllText($confBefore, (Get-Content $confBefore -Raw).TrimEnd() + "`nsub-color=1/1/0`n")
+        $went = & $Shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $second "update.ps1") -Back -Unattended 2>&1 | Out-String
+        $off = Is-Old $second
+        if (-not $off -and (Get-Content $confBefore -Raw) -match 'sub-color') { Pass "-Back is $OldTag again, mpv.conf kept" }
+        else { Fail "-Back did not bring $OldTag back ($off): $went" }
+
+        # An updater unlike the published one hands over to that one, and one
+        # that fails its checksum is not used.
+        $stale = Join-Path $second "update.ps1"
+        [System.IO.File]::WriteAllText($stale, (Get-Content $new -Raw) + "`n# stale`n")
+        if (Test-Path (Join-Path $NewDir "update.ps1")) {
+            $bad = Join-Path $work "feed-bad.json"
+            (Get-Content $feed -Raw) -replace ('sha256:' + (Hash (Join-Path $NewDir "update.ps1"))), ('sha256:' + ('0' * 64)) | Set-Content $bad -Encoding utf8
+            $kept = & $Shell -NoProfile -ExecutionPolicy Bypass -File $stale -Unattended -Only none -Feed $bad 2>&1 | Out-String
+            if ($kept -match 'going on with this one') { Pass "an updater with a wrong checksum is refused" } else { Fail "a bad updater was not refused: $kept" }
+            $handed = & $Shell -NoProfile -ExecutionPolicy Bypass -File $stale -Unattended -Only ghost -Feed $feed 2>&1 | Out-String
+            if ($handed -match 'using that one' -and (Get-Content (Join-Path $second "VERSION") -Raw).Trim() -eq ($feedTag -replace '^v', '')) {
+                Pass "a stale updater hands over to the published one"
+            } else { Fail "the published updater did not take over: $handed" }
+        }
+    }
 } finally {
     if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Milliseconds 300

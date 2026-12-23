@@ -84,6 +84,10 @@ jobs:
           New-Item -ItemType Directory -Force $one | Out-Null
           Copy-Item "$setup/*" $one -Recurse
           Compress-Archive $one dist/Ghost-Engine-Install.zip
+          # On its own as well: every update.ps1 since 1.8.6 looks here for a
+          # newer one before it works, so a broken updater can be mended for
+          # those who already have it, by replacing this one file.
+          Copy-Item mpv/update.ps1 dist
 
           Get-FileHash dist/*.zip -Algorithm SHA256 |
             ForEach-Object { "{0}  {1}" -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } |
@@ -130,6 +134,7 @@ jobs:
           name: ghost-engine
           path: |
             dist/*.zip
+            dist/update.ps1
             dist/SHA256SUMS
 
       - name: Attach to a draft release
@@ -142,4 +147,5 @@ jobs:
             dist/Ghost-Engine-Install.zip
             dist/GhostEngine-win64.zip
             dist/Ghost-Engine-MPV-Setup.zip
+            dist/update.ps1
             dist/SHA256SUMS
