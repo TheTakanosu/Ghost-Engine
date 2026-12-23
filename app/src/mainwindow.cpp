@@ -2320,13 +2320,15 @@ MainWindow::MainWindow()
         // YouTube's volume is its own (Batin, 2026-11-20): the level a video
         // was left at is where the next one plays, and music keeps its own;
         // switching between them puts each back.
-        if (name == "volume" && m_mpv.connected() && !m_mpv.property("path").toString().isEmpty())
+        // Not before ghost.lua has said which side it is: that read as a video.
+        const bool sideKnown = !m_mpv.property("user-data/ghost/audio").isNull();
+        if (name == "volume" && sideKnown && m_mpv.connected() && !m_mpv.property("path").toString().isEmpty())
             QSettings().setValue(m_mpv.property("user-data/ghost/audio").toBool() ? "music/volume" : "youtube/volume",
                                  m_mpv.property("volume").toDouble());
-        if (name == "user-data/ghost/audio" && m_mpv.connected()) {
+        if (name == "user-data/ghost/audio" && sideKnown && m_mpv.connected()) {
             // A video always at YouTube's level; songs at theirs only when
-            // coming back from a video in the same mpv (a new one starts at
-            // Settings > Starting volume, which is the music side's).
+            // coming back from a video in the same mpv (a new one was started
+            // at startvolume::forNext).
             const bool audio = m_mpv.property("user-data/ghost/audio").toBool();
             const QVariant want = QSettings().value(audio ? "music/volume" : "youtube/volume");
             if (want.isValid() && (!audio || m_lastKindVideo) &&
@@ -9785,6 +9787,9 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
     // The sound output picked in Settings, when it is plugged in.
     if (const QString device = audiodevices::chosen(); !device.isEmpty())
         args << QStringLiteral("--audio-device=%1").arg(device);
+    // Given at the start, not set once connected: that was heard as a jump.
+    if (const double level = startvolume::forNext(audio); level >= 0)
+        args << QStringLiteral("--volume=%1").arg(level);
     if (m_loadPaused)
         args << "--pause";
     if (m_videoPage->listenOnly())

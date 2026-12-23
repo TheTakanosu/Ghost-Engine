@@ -50,6 +50,39 @@
 
 // -- mpv.conf ------------------------------------------------------------------
 
+namespace startvolume {
+
+bool keepsLast()
+{
+    const QString chosen = QSettings().value("music/startVolume").toString();
+    if (!chosen.isEmpty())
+        return chosen != QLatin1String("fixed");
+    // Never chosen here: 50 is the level Ghost Engine came with. Any other
+    // was written by someone who wants it, and stays theirs.
+    bool ok = false;
+    const double conf = mpvconf::value("volume").toDouble(&ok);
+    return ok && qAbs(conf - 50) < 0.01;
+}
+
+double forNext(bool audio)
+{
+    const bool last = keepsLast();
+    if (audio && !last)
+        return -1;
+    const QSettings settings;
+    bool ok = false;
+    double level = settings.value(audio ? "music/volume" : "youtube/volume").toDouble(&ok);
+    if (!ok)
+        return last ? 40 : -1;   // the very first start
+    // Turned all the way down when it was closed: silence at the next start
+    // looks broken, so the level it had before that.
+    if (level < 1)
+        level = settings.value(audio ? "music/volumeBack" : "youtube/volumeBack", 40).toDouble();
+    return qBound(1.0, level, 130.0);
+}
+
+} // namespace startvolume
+
 namespace mpvconf {
 
 namespace {
@@ -810,12 +843,18 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     m_volumeValue = new QLabel;
     m_volumeValue->setObjectName("statLabel");
     m_volumeValue->setFixedWidth(34);
+    m_volumeStart = new QComboBox;
+    m_volumeStart->addItem("Where you left it", true);
+    m_volumeStart->addItem("Always the same", false);
+    m_volumeStart->setMinimumWidth(190);
     auto *volumeBox = new QWidget;
     auto *volumeRow = new QHBoxLayout(volumeBox);
     volumeRow->setContentsMargins(0, 0, 0, 0);
     volumeRow->addWidget(m_volume);
     volumeRow->addWidget(m_volumeValue);
-    addRow(playback, "Starting volume", "The volume mpv opens at.", volumeBox);
+    volumeRow->addWidget(m_volumeStart);
+    addRow(playback, "Starting volume",
+           "How loud music is when it starts. A video always goes on at the volume the last one had.", volumeBox);
     // How far Left and Right (and the video's arrows) jump.
     {
         auto *name = new QLabel("Seek step");
@@ -1683,6 +1722,13 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     connect(m_volume, &QSlider::sliderReleased, this, [this] {
         mpvconf::setValue("volume", QString::number(m_volume->value()));
     });
+    connect(m_volumeStart, &QComboBox::currentIndexChanged, this, [this] {
+        const bool last = m_volumeStart->currentData().toBool();
+        m_volume->setVisible(!last);
+        m_volumeValue->setVisible(!last);
+        if (!m_loading)
+            QSettings().setValue("music/startVolume", last ? "last" : "fixed");
+    });
     connect(m_window, &QAbstractButton::toggled, this, [this](bool on) {
         if (m_loading)
             return;
@@ -1834,6 +1880,10 @@ void SettingsPage::load()
     const int volume = mpvconf::value("volume").toInt(&ok);
     m_volume->setValue(ok ? volume : 100);
     m_volumeValue->setText(QString::number(m_volume->value()));
+    const bool lastVolume = startvolume::keepsLast();
+    m_volumeStart->setCurrentIndex(lastVolume ? 0 : 1);
+    m_volume->setVisible(!lastVolume);
+    m_volumeValue->setVisible(!lastVolume);
     QSettings settings;
     m_window->setChecked(settings.value("player/window", false).toBool());
     m_embedVideo->setChecked(settings.value("player/embedVideo", true).toBool());

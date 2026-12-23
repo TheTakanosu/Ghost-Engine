@@ -42,6 +42,15 @@ bool setOption(const QString &name, const QString &value);   // empty removes it
 
 } // namespace mpvconf
 
+// The level a new mpv opens at. Music goes on from where it was left, as
+// videos do, unless one level was chosen for every start.
+namespace startvolume {
+
+bool keepsLast();
+double forNext(bool audio);   // below 0: mpv.conf's own is right
+
+} // namespace startvolume
+
 // An on/off switch drawn as a pill with a knob, as in the rest of the app.
 class ToggleSwitch : public QAbstractButton {
 public:
@@ -135,6 +144,7 @@ private:
     QComboBox *m_video;
     ToggleSwitch *m_autoQuality;
     QComboBox *m_audio;
+    QComboBox *m_volumeStart;
     QSlider *m_volume;
     QLabel *m_volumeValue;
     ToggleSwitch *m_window;
