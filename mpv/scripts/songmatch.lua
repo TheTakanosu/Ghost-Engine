@@ -43,7 +43,7 @@ local VARIANTS = {
     "cover", "remix", "acoustic", "akustik", "karaoke", "instrumental",
     "extended", "bass boosted", "1 hour", "1 saat",
     "full album", "tam album", "playlist", "compilation",
-    "megamix", "mashup", "hours", "saatlik", "loop", "best of", "en iyi sarkilar",
+    "megamix", "mega mix", "mashup", "hours", "saatlik", "loop", "best of", "en iyi sarkilar",
 }
 
 -- Shortest YouTube name that may stand for a longer Spotify one (see same_artist).
@@ -56,6 +56,7 @@ local SKIP = {}
 local resolved = {}   -- query -> video id, SKIP, or false to play it as is
 local pending = {}    -- query -> list of callbacks waiting for that search
 local candidate = {}  -- query -> YouTube Music pick still being checked
+local near = {}       -- video id -> true: another version, played for want of the song
 local known_as = {}   -- compacted Spotify artist -> shorter name seen on YouTube
 
 -- Lua's lower() only knows ASCII, and Turkish letters are two bytes each.
@@ -181,16 +182,26 @@ local function score(entry, index, query, track, artist, songs, video)
     return points - 2 * index
 end
 
-local function pick(entries, query, title, songs, video)
+-- Whether a length is the wanted one: a few seconds apart is the same
+-- recording from another upload, a slowed or a live one is further off.
+local function same_length(seconds, want)
+    return math.abs(seconds - want) <= math.max(5, want * 0.03)
+end
+
+-- `want`: the song's length in seconds, when it is known.
+local function pick(entries, query, title, songs, video, want)
     local track, artist = split_title(query, title)
     local best, best_points
     for index, entry in ipairs(entries or {}) do
         local points = entry.id and score(entry, index, query, track, artist, songs, video)
+        if points and want and entry.duration then
+            points = points + (same_length(entry.duration, want) and 100 or -100)
+        end
         if points and (not best_points or points > best_points) then
-            best, best_points = entry.id, points
+            best, best_points = entry, points
         end
     end
-    return best
+    return best and best.id, best and best.duration
 end
 
 local function search(url, done)
@@ -312,15 +323,32 @@ local MATCHES = mp.command_native({"expand-path", "~~/ghost-matches.tsv"})
 
 -- The videos picked for songs in earlier sessions. Only those: a song's own
 -- match is looked up afresh each session, as it always was.
+-- And the upload that stood in for a song whose own video is gone
+-- ("gone:<dead id>", see stand_ins): the dead link is not asked for again.
+local stand_ins = {}  -- "<dead id>", or "video:<dead id>" -> the upload played for it
+local written = {}    -- the same, as the file has it
 do
     local file = io.open(MATCHES, "r")
     if file then
         for line in file:lines() do
             local key, id = line:match("^(video:.-)\t([%w_-]+)%s*$")
             if key then resolved[key] = id end
+            -- For a month: then the link itself is tried again, as a video
+            -- can come back.
+            local dead, day, instead = line:match("^gone:([%w_:-]+)@(%d+)\t([%w_-]+)%s*$")
+            if dead and os.time() - tonumber(day) < 30 * 24 * 3600 then
+                stand_ins[dead], written[dead] = instead, instead
+            end
         end
         file:close()
     end
+end
+-- prefetch.lua asks for the stand-in instead of the dead link.
+mp.set_property_native("user-data/ghost/stand-ins", stand_ins)
+
+local function set_stand_in(dead, id)
+    stand_ins[dead] = id
+    mp.set_property_native("user-data/ghost/stand-ins", stand_ins)
 end
 
 local function remember_match(query, id)
@@ -336,27 +364,130 @@ end
 -- and keeps that answer apart. Both are written down; a song's video is read
 -- back in the next session (see below), so it stays the same video.
 local function finish(key, id, query)
-    if type(id) == "string" and resolved[key] == nil then remember_match(key, id) end
+    if type(id) == "string" and resolved[key] == nil then
+        remember_match(key:find("^length:") and query or key, id)
+    end
     resolved[key] = id or false
     local waiting = pending[key] or {}
     pending[key] = nil
     for _, callback in ipairs(waiting) do callback(id) end
 end
 
-local function resolve(query, title, audio, done)
+-- The length of a video, as the app wrote it down when it was last seen:
+-- known for a video since gone, too.
+local LENGTHS = (os.getenv("LOCALAPPDATA") or "") .. "\\TheTakanosu\\Ghost Engine\\cache\\durations.tsv"
+local function known_length(id)
+    local file = io.open(LENGTHS, "rb")
+    if not file then return nil end
+    local text = "\n" .. file:read("*a")
+    file:close()
+    local length
+    local from = 1
+    while true do
+        local _, last, seconds = text:find("\n" .. id:gsub("%-", "%%-") .. "\t(%d+)", from)
+        if not last then return length end
+        length, from = tonumber(seconds), last
+    end
+end
+
+-- A song whose length is known: YouTube Music and YouTube are both asked, and
+-- of the uploads that pass as the song the one that runs as long is taken.
+-- None does: the best by its name, as without a length, marked as near.
+local function resolve_by_length(key, query, title, want, fallback)
+    local track, artist, everyone = split_title(query, title)
+    local music, plain
+    local tried_short = false
+    local choose
+    function choose()
+        local m, m_length = pick(music, query, title, true, false, want)
+        local p, p_length = pick(plain, query, title, false, false, want)
+        local m_fits = m_length and same_length(m_length, want)
+        local p_fits = p_length and same_length(p_length, want)
+        mp.msg.verbose(string.format("%d s wanted for '%s': music %s (%s), youtube %s (%s)", want, query,
+            tostring(m), tostring(m_length), tostring(p), tostring(p_length)))
+        local function from_youtube()
+            candidate[key] = nil
+            -- The artist's shorter name on YouTube, as in resolve().
+            local short = artist and known_as[compact(artist)]
+            if short and not p_fits and not tried_short then
+                tried_short = true
+                search("ytsearch5:" .. track .. " " .. short, function(again)
+                    local found, length = pick(again, query, title, false, false, want)
+                    if found and (not p or (length and same_length(length, want))) then plain = again end
+                    choose()
+                end)
+                return
+            end
+            if p and not p_fits then near[p] = true end
+            finish(key, p or fallback(plain), query)
+        end
+        if not m or (p_fits and not m_fits) then from_youtube() return end
+        credited(m, artist, function(yes)
+            if not yes then from_youtube() return end
+            if m_length and not m_fits then near[m] = true end
+            finish(key, m, query)
+        end, everyone, function() candidate[key] = nil end)
+    end
+    local left = 2
+    local function both()
+        left = left - 1
+        if left > 0 then return end
+        -- YouTube Music tells no lengths. YouTube's own answer may have them;
+        -- the rest are asked for, three at most.
+        local lengths = {}
+        for _, entry in ipairs(plain or {}) do
+            if entry.id then lengths[entry.id] = entry.duration end
+        end
+        local asked = 0
+        local waiting = 1
+        local function answered()
+            waiting = waiting - 1
+            if waiting == 0 then choose() end
+        end
+        for index, entry in ipairs(music or {}) do
+            if entry.id and not entry.duration and score(entry, index, query, track, artist, true, false) then
+                entry.duration = lengths[entry.id] or known_length(entry.id)
+                if not entry.duration and asked < 3 then
+                    asked = asked + 1
+                    waiting = waiting + 1
+                    search("ytsearch3:" .. entry.id, function(found)
+                        for _, other in ipairs(found or {}) do
+                            if other.id == entry.id then entry.duration = other.duration end
+                        end
+                        answered()
+                    end)
+                end
+            end
+        end
+        answered()
+    end
+    search("https://music.youtube.com/search?q=" .. urlencode(query) .. "#songs", function(entries)
+        music = entries
+        -- What plays if the time runs out before the rest is known.
+        candidate[key] = pick(music, query, title, true, false)
+        both()
+    end)
+    search("ytsearch5:" .. query, function(entries) plain = entries both() end)
+end
+
+-- `want`: the length of the song, for one whose own video is gone. Answers
+-- the key its candidate is kept under.
+local function resolve(query, title, audio, done, want)
     -- A song list switched to videos keeps its answers apart.
     local key = query
     -- A song of a song list looked up as its video ("Switch to video",
     -- "Mini video"): the music video is preferred.
     local video = not audio and mp.get_property_native("user-data/ghost/audio") == true
     if video then key = "video:" .. query end
+    if not audio then want = nil end
+    if want then key = "length:" .. want .. ":" .. query end
     if resolved[key] ~= nil then
         done(resolved[key] or nil)
-        return
+        return key
     end
     if pending[key] then
         table.insert(pending[key], done)
-        return
+        return key
     end
     pending[key] = {done}
 
@@ -365,7 +496,7 @@ local function resolve(query, title, audio, done)
     -- candidate against, and an unchecked pick is worse than YouTube's own.
     if not track then
         finish(key, nil, query)
-        return
+        return key
     end
     -- Nothing qualified: YouTube's first result still plays when it is the same
     -- song in another version ("bye - super slowed" as a slowed + reverb edit),
@@ -379,6 +510,7 @@ local function resolve(query, title, audio, done)
         local first = entries[1]
         if first and first.id and has(norm(first.title), bare_track(track))
             and names_match(table.concat({first.title or "", first.channel or first.uploader or ""}, "|"), artist, everyone) then
+            near[first.id] = true
             return first.id
         end
         return SKIP
@@ -402,9 +534,13 @@ local function resolve(query, title, audio, done)
         end)
     end
 
+    if want then
+        resolve_by_length(key, query, title, want, fallback)
+        return key
+    end
     if not audio then
         plain_search()
-        return
+        return key
     end
     search("https://music.youtube.com/search?q=" .. urlencode(query) .. "#songs", function(entries)
         local id = pick(entries, query, title, true, video)
@@ -426,6 +562,7 @@ local function resolve(query, title, audio, done)
             candidate[key] = nil
         end)
     end)
+    return key
 end
 
 local function search_query(path)
@@ -448,6 +585,93 @@ local function watch_url(id)
     return "https://www.youtube.com/watch?v=" .. id
 end
 
+-- "Mini video" asks for this one song's video, "Switch to video" for all.
+local function wants_sound(path)
+    local once = mp.get_property_native("user-data/ghost/video-once")
+    local single = type(once) == "string" and once ~= "" and once == path
+    return is_audio_list() and not single
+end
+
+local ID = string.rep("[%w_-]", 11)
+local function video_id(url)
+    url = url or ""
+    return url:match("^ytdl://(" .. ID .. ")$")
+        or url:match("^https?://[%w%.]*youtube%.com/watch%?.-v=(" .. ID .. ")")
+        or url:match("^https?://youtu%.be/(" .. ID .. ")")
+end
+
+local function stand_in_key(id, path)
+    return (wants_sound(path) and "" or "video:") .. id
+end
+
+-- "<artist> - <track>" as the search an imported song has.
+local function name_query(title)
+    local artists, track = (title or ""):match("^%s*(.-)%s+%-%s+(.-)%s*$")
+    if not artists or artists == "" or not track or track == "" then return nil end
+    return track .. " " .. artists
+end
+
+-- Whether yt-dlp said, of this very video, that it is gone for good. The same
+-- words open the answer to someone asking too often ("Video unavailable. This
+-- content isn't available, try again later"), and that one passes.
+local function said_gone(said, id)
+    if type(said) ~= "string" or not has(said, id) then return false end
+    if has(said, "try again later") or has(said, "rate-limit") then return false end
+    return has(said, "Video unavailable") or has(said, "This video is unavailable") or has(said, "This video has been removed")
+        or has(said, "This video is no longer available")
+end
+
+local opened = nil        -- {dead =, id =}: the stand-in being opened
+local told_gone = {}      -- playlist entry id -> how often yt-dlp said "gone" since it last played
+
+-- What cookies.lua asks its second time with: the sign-in, if there is one,
+-- and node.
+local function login_args()
+    local args = {"--js-runtimes", "node"}
+    local browser = mp.get_opt("ghost-cookies-browser") or ""
+    local cookies = mp.find_config_file("cookies.txt")
+    local dir = os.getenv("TEMP") or os.getenv("TMP")
+    if browser ~= "" then
+        args[#args + 1] = "--cookies-from-browser"
+        args[#args + 1] = browser
+    elseif cookies and dir then
+        -- A copy, as yt-dlp writes to the file it is given.
+        local from = io.open(cookies, "rb")
+        local copy = utils.join_path(dir, "ghost-cookies-next.txt")
+        local to = from and io.open(copy, "wb")
+        if to then
+            to:write(from:read("*a"))
+            to:close()
+            args[#args + 1] = "--cookies"
+            args[#args + 1] = copy
+        end
+        if from then from:close() end
+    end
+    return args
+end
+
+-- The lengths a list carries ("#EXTINF:<seconds>, <title>"): the app writes
+-- them for a list brought over from Spotify, which tells each song's.
+local list_lengths = {}   -- query -> seconds
+mp.add_hook("on_load", 7, function()
+    local path = mp.get_property("path", "")
+    if not path:lower():match("%.m3u8?$") then return end
+    local file = io.open(path, "rb")
+    if not file then return end
+    local seconds
+    for line in file:lines() do
+        line = line:gsub("\r$", "")
+        if line:find("^#EXTINF:") then
+            seconds = tonumber(line:match("^#EXTINF:%s*(%d+)"))
+        elseif line ~= "" and line:sub(1, 1) ~= "#" then
+            local query = search_query(line)
+            if query and seconds and seconds > 0 then list_lengths[query] = seconds end
+            seconds = nil
+        end
+    end
+    file:close()
+end)
+
 -- 8 runs after cookies.lua (5) and before ytdl_hook (10): the URL has to be
 -- swapped before yt-dlp is started on the search query.
 mp.add_hook("on_load", 8, function(hook)
@@ -455,6 +679,7 @@ mp.add_hook("on_load", 8, function(hook)
     -- actually playing is published for rpc_exporter.lua (Rich Presence needs
     -- its id for the thumbnail and the YouTube button).
     mp.set_property_native("user-data/ghost/source", "")
+    opened = nil
 
     local opening = mp.get_property("stream-open-filename")
     local query = search_query(opening)
@@ -462,16 +687,31 @@ mp.add_hook("on_load", 8, function(hook)
     -- for by its name, "<artist> - <track>", as an imported song is. Never
     -- played as is: that link is dead, and mpv would go on to the next song.
     local healing = false
+    local dead = nil
+    local want = nil
     local pos = mp.get_property_number("playlist-playing-pos", -1)
     if not query then
         local heal = mp.get_property_native("user-data/ghost/heal-path")
-        if type(heal) ~= "string" or heal == "" or heal ~= mp.get_property("path", "") then return end
+        local path = mp.get_property("path", "")
+        local own = video_id(opening)
+        dead = own and stand_in_key(own, path)
+        if type(heal) ~= "string" or heal == "" or heal ~= path then
+            local id = dead and mp.get_property_native("user-data/ghost/audio") == true and stand_ins[dead]
+            if id then
+                mp.msg.info(own .. " is gone from YouTube, playing " .. id .. " for it")
+                mp.set_property("stream-open-filename", watch_url(id))
+                mp.set_property_native("user-data/ghost/source", watch_url(id))
+                opened = {dead = dead, id = id}
+            end
+            return
+        end
         mp.set_property_native("user-data/ghost/heal-path", "")
-        local named = pos >= 0 and entry_title(pos) or ""
-        local artists, track = named:match("^%s*(.-)%s+%-%s+(.-)%s*$")
-        if not artists or artists == "" or not track or track == "" then return end
-        query = track .. " " .. artists
+        query = name_query(pos >= 0 and entry_title(pos))
+        if not query then return end
         healing = true
+        want = own and known_length(own)
+    else
+        want = list_lengths[query]
     end
 
     -- playlist-playing-pos is the entry being opened. playlist-pos can already
@@ -510,6 +750,7 @@ mp.add_hook("on_load", 8, function(hook)
             mp.msg.info("matched '" .. query .. "' to " .. id)
             mp.set_property("stream-open-filename", watch_url(id))
             mp.set_property_native("user-data/ghost/source", watch_url(id))
+            if healing and dead then opened = {dead = dead, id = id} end
         end
         hook:cont()
     end
@@ -522,15 +763,96 @@ mp.add_hook("on_load", 8, function(hook)
     -- Only a pick not yet turned down: one that named another artist is
     -- dropped from `candidate`, and the search then gets until
     -- LAST_RESORT_AFTER before the entry plays as is.
+    local key
     mp.add_timeout(GIVE_UP_AFTER, function()
-        local id = candidate[query] or candidate["video:" .. query]
+        local id = key and candidate[key]
         if id then use(id) end
     end)
     mp.add_timeout(LAST_RESORT_AFTER, function() use(nil) end)
-    -- "Mini video" asks for this one song's video.
-    local once = mp.get_property_native("user-data/ghost/video-once")
-    local single = type(once) == "string" and once ~= "" and once == mp.get_property("path", "")
-    resolve(query, title, is_audio_list() and not single, use)
+    key = resolve(query, title, wants_sound(mp.get_property("path", "")), use, want)
+end)
+
+-- 11: right after ytdl_hook (10) has asked yt-dlp. A song of a song list
+-- whose video is gone is opened again here and now, before mpv gives the
+-- entry up: left to fail, it was tried three times, with the next song started
+-- in between, 27 s in all (Batin, 2026-12-23). The order is the one it always
+-- had: the link, the link signed in (some videos are "unavailable" only to a
+-- visitor), and only when both say gone, another upload by its name.
+mp.add_hook("on_load", 11, function()
+    local asked = video_id(mp.get_property("stream-open-filename", ""))
+    if not asked or mp.get_property_native("user-data/ghost/audio") ~= true then return end
+    local result = mp.get_property_native("user-data/mpv/ytdl/json-subprocess-result")
+    if type(result) ~= "table" or result.status == 0 or not said_gone(result.stderr, asked) then return end
+
+    local pos = mp.get_property_number("playlist-playing-pos", -1)
+    local entry = pos >= 0 and mp.get_property_number("playlist/" .. pos .. "/id")
+    local path = mp.get_property("path", "")
+    local query = entry and video_id(path) and name_query(entry_title(pos))
+    if not query then return end
+    if opened and opened.id == asked then
+        -- The stand-in is gone as well: another one is looked for.
+        set_stand_in(opened.dead, nil)
+        for key, id in pairs(resolved) do
+            if id == asked then resolved[key] = nil end
+        end
+        opened = nil
+    end
+    told_gone[entry] = (told_gone[entry] or 0) + 1
+    if told_gone[entry] > 4 then return end
+    if mp.get_property_native("user-data/ghost/ask-login") ~= entry then
+        mp.msg.info("said to be gone, asking again signed in: " .. asked)
+        mp.set_property_native("user-data/ghost/ask-login", entry)
+        -- Looked up meanwhile, so that it is at hand if it is needed.
+        resolve(query, entry_title(pos), wants_sound(path), function() end, known_length(video_id(path)))
+        mp.commandv("playlist-play-index", tostring(pos))
+        return
+    end
+    mp.set_property_native("user-data/ghost/ask-login", -1)
+    mp.msg.warn("this song's video is gone, looking for it by its name: " .. entry_title(pos))
+    mp.set_property_native("user-data/ghost/heal-path", path)
+    mp.commandv("playlist-play-index", tostring(pos))
+end)
+
+-- Kept once it has really played, for the sessions to come. The list's own
+-- link is not touched. Another version (slowed, live) is not kept: the next
+-- session looks again, and finds the song itself if it is there by then.
+mp.register_event("file-loaded", function()
+    local pos = mp.get_property_number("playlist-playing-pos", -1)
+    local entry = pos >= 0 and mp.get_property_number("playlist/" .. pos .. "/id")
+    if entry then told_gone[entry] = nil end
+    if not opened then return end
+    local dead, id = opened.dead, opened.id
+    opened = nil
+    if stand_ins[dead] ~= id then set_stand_in(dead, id) end
+    if written[dead] ~= id and not near[id] then
+        written[dead] = id
+        remember_match("gone:" .. dead .. "@" .. os.time(), id)
+    end
+end)
+
+-- prefetch.lua, asking for the next song, was told that its video is gone:
+-- found by its name while this one still plays, it opens with no wait.
+mp.register_script_message("ghost-next-gone", function(at, id, said)
+    local pos = tonumber(at)
+    local path = pos and mp.get_property("playlist/" .. pos .. "/filename")
+    local title = pos and entry_title(pos)
+    local query = name_query(title)
+    if not query or video_id(path) ~= id or not said_gone(said, id) then return end
+    local dead, sound = stand_in_key(id, path), wants_sound(path)
+    -- Signed in first, as when it opens.
+    local args = {YTDLP, "--no-warnings", "--simulate", "--no-playlist"}
+    for _, arg in ipairs(login_args()) do args[#args + 1] = arg end
+    args[#args + 1] = watch_url(id)
+    mp.command_native_async({
+        name = "subprocess", args = args, capture_stdout = true, capture_stderr = true, playback_only = false,
+    }, function(ok, result)
+        if not ok or not result or result.status == 0 or not said_gone(result.stderr, id) then return end
+        resolve(query, title, sound, function(found)
+            if type(found) ~= "string" then return end
+            set_stand_in(dead, found)
+            mp.commandv("script-message", "ghost-upcoming", tostring(pos), watch_url(found))
+        end, known_length(id))
+    end)
 end)
 
 -- Resolve the next entry while this one plays; prefetch.lua names it too
@@ -549,7 +871,7 @@ local function resolve_next(next_pos)
             if type(id) == "string" then
                 mp.commandv("script-message", "ghost-upcoming", tostring(next_pos), watch_url(id))
             end
-        end)
+        end, list_lengths[query])
     end
 end
 

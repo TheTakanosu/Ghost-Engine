@@ -195,7 +195,8 @@ void Importer::fetchList()
             const QJsonObject t = v.toObject();
             const QString title = clean(t.value("title").toString());
             if (!title.isEmpty())
-                tracks << Track{clean(t.value("subtitle").toString()), title};
+                tracks << Track{clean(t.value("subtitle").toString()), title,
+                                qRound(t.value("duration").toDouble() / 1000)};
         }
         if (tracks.isEmpty()) {
             emit finished({}, {}, 0, QStringLiteral("That list came back empty."));
@@ -294,7 +295,8 @@ void Importer::fetchTrack(int index, int attempt)
             artists << clean(a.toObject().value("name").toString());
         const QString title = clean(entity.value("name").toString());
         if (!title.isEmpty() && m_tracks[index].title.isEmpty()) {
-            m_tracks[index] = Track{artists.join(QStringLiteral(", ")), title};
+            m_tracks[index] = Track{artists.join(QStringLiteral(", ")), title,
+                                    qRound(entity.value("duration").toDouble() / 1000)};
             ++m_read;
             // A song came: the next 429 is a new one, waited from the start.
             if (m_coolings) {

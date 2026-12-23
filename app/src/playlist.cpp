@@ -77,6 +77,7 @@ QVector<PlaylistEntry> Playlist::readEntries() const
     in.setEncoding(QStringConverter::Utf8);
     QString pendingTitle;
     QDateTime pendingAdded;
+    int pendingSeconds = 0;
     while (!in.atEnd()) {
         const QString line = in.readLine().trimmed();
         if (line.startsWith(QStringLiteral("#GHOST_ADDED:"))) {
@@ -85,6 +86,7 @@ QVector<PlaylistEntry> Playlist::readEntries() const
             // "#EXTINF:-1, Artist - Track": the title is after the first comma.
             const int comma = line.indexOf(',');
             pendingTitle = comma >= 0 ? line.mid(comma + 1).trimmed() : QString();
+            pendingSeconds = comma >= 0 ? qMax(0, line.mid(8, comma - 8).trimmed().toInt()) : 0;
         } else if (isEntryLine(line)) {
             QString title = pendingTitle;
             if (title.isEmpty()) {
@@ -92,7 +94,8 @@ QVector<PlaylistEntry> Playlist::readEntries() const
                 title = line;
                 title.remove(QStringLiteral("ytdl://ytsearch1:"));
             }
-            entries.append({title, line, pendingAdded});
+            entries.append({title, line, pendingAdded, pendingSeconds});
+            pendingSeconds = 0;
             pendingTitle.clear();
             pendingAdded = {};
         }
@@ -182,7 +185,7 @@ bool Playlist::append(const QString &path, const QVector<PlaylistEntry> &entries
     const QString now = QDateTime::currentDateTime().toString(Qt::ISODate);
     for (const PlaylistEntry &e : entries) {
         out += "#GHOST_ADDED:" + now.toUtf8() + eol;
-        out += "#EXTINF:-1, " + e.title.toUtf8() + eol;
+        out += "#EXTINF:" + QByteArray::number(e.seconds > 0 ? e.seconds : -1) + ", " + e.title.toUtf8() + eol;
         out += e.target.toUtf8() + eol;
     }
     if (!file.open(QIODevice::Append))

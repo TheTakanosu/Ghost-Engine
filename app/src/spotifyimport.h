@@ -24,6 +24,7 @@ namespace spotify {
 struct Track {
     QString artist;
     QString title;
+    int seconds = 0;   // Spotify's own length: songmatch.lua picks the upload that runs as long
 };
 
 // What a pasted text is.

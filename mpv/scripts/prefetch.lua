@@ -126,6 +126,7 @@ local function keep(id, answer)
 end
 
 local ask
+local next_entry
 function ask(id, format, again)
     if not format or asking[id] then return end
     if ready[id] and ready[id].format == format then return end
@@ -152,6 +153,12 @@ function ask(id, format, again)
         local json = ok and result and result.status == 0 and utils.parse_json(result.stdout or "")
         if type(json) ~= "table" then
             mp.msg.verbose("prefetch: no answer for " .. id)
+            -- Gone from YouTube? songmatch.lua reads the answer, looks for the
+            -- song by its name and says so with ghost-upcoming.
+            local next_pos, filename = next_entry()
+            if not after and next_pos and video_id(filename) == id and result and (result.stderr or "") ~= "" then
+                mp.commandv("script-message", "ghost-next-gone", tostring(next_pos), id, result.stderr)
+            end
             if after then after() end
             return
         end
@@ -201,7 +208,7 @@ end
 
 -- The entry after the playing one; after the last, the first when the list
 -- loops (Ghost's lists do, loop-playlist=inf).
-local function next_entry()
+function next_entry()
     local pos = mp.get_property_number("playlist-playing-pos", -1)
     local count = mp.get_property_number("playlist-count", 0)
     if pos < 0 or count < 2 then return nil end
@@ -222,7 +229,10 @@ local function ask_next()
     if not next_pos or not format then return end
     local id = video_id(filename)
     if id then
-        ask(id, format)
+        -- A video known to be gone: the upload played for it instead.
+        local instead = mp.get_property_native("user-data/ghost/stand-ins")
+        instead = type(instead) == "table" and instead[(songs_as_video(filename) and "video:" or "") .. id]
+        ask(instead or id, format)
     elseif (filename or ""):find("^ytdl://ytsearch") then
         mp.commandv("script-message", "ghost-resolve-next", tostring(next_pos))
     end

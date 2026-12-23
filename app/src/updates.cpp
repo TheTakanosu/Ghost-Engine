@@ -804,7 +804,8 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Tips: one line, once, when a feature could help. Settings > Updates turns them off.",
             "Memory use has a fourth step, Highest, for a PC with memory to spare.",
             "Video playlists are on the YouTube side only, and are not downloaded.",
-            "Fixes: the app no longer closes when a video playlist just fits the window; skipping forward works again after the connection drops for a moment; a click that closes a menu no longer pauses the video.",
+            "A playlist brought over from Spotify now keeps each song's length, and the upload that runs as long is the one that plays, not a slowed or a live one. Import a list again to give it the lengths.",
+            "Fixes: a song whose video is gone from YouTube opens from another upload in seconds, without starting the next song first; the app no longer closes when a video playlist just fits the window; skipping forward works again after the connection drops for a moment; a click that closes a menu no longer pauses the video.",
         }},
     };
     return notes;

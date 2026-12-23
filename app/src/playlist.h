@@ -11,6 +11,7 @@ struct PlaylistEntry {
     QString title;
     QString target;
     QDateTime added;   // "#GHOST_ADDED:" above it; songs added in the app have one
+    int seconds = 0;   // the length in "#EXTINF:<seconds>,", when it is known (-1 there: not)
 };
 
 // An .m3u file as the library shows it. The header is only read when listing

@@ -116,7 +116,11 @@ local function resolve_raw_options()
     if cookies then check_dates() end
 
     local id = current_entry_id()
-    if id and needs_login[id] then
+    -- songmatch.lua: this song's video was said to be gone; asked again
+    -- signed in before another upload of it is looked for.
+    -- This once: the other upload then opens plainly, as any song does.
+    local asked = id and mp.get_property_native("user-data/ghost/ask-login") == id
+    if id and (asked or needs_login[id]) then
         if browser() then
             options[#options + 1] = "cookies-from-browser=" .. browser()
             mp.msg.info("retrying with the browser's cookies and node")

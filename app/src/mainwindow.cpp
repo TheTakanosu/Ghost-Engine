@@ -13848,7 +13848,7 @@ void MainWindow::importSpotify()
         QVector<PlaylistEntry> entries;
         for (const spotify::Track &t : tracks)
             entries << PlaylistEntry{t.artist.isEmpty() ? t.title : t.artist + QStringLiteral(" - ") + t.title,
-                                     QStringLiteral("ytdl://ytsearch1:%1 %2").arg(t.title, t.artist).trimmed(), {}};
+                                     QStringLiteral("ytdl://ytsearch1:%1 %2").arg(t.title, t.artist).trimmed(), {}, t.seconds};
         if (!Playlist::append(path, entries)) {
             ghost::Box::warning(this, "Import from Spotify", "The playlist file couldn't be written.");
             return;
