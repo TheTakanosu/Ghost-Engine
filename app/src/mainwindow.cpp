@@ -10212,7 +10212,9 @@ void MainWindow::placeSurface()
         // of the page until it is dragged somewhere else.
         const double aspect = qBound(0.5, m_mpv.property("video-params/aspect").isValid()
                                               ? m_mpv.property("video-params/aspect").toDouble() : 16.0 / 9.0, 2.6);
-        const int w = m_miniWidth > 0 ? m_miniWidth : int(384 * theme::zoom());
+        // Never smaller than its buttons need: a width kept from when an edge
+        // could shrink it to a speck comes back to its usual size.
+        const int w = m_miniWidth >= VideoPage::kMiniLeast ? m_miniWidth : int(384 * theme::zoom());
         const QSize size(w, int(w / aspect));
         const QRect pages(m_pages->mapToGlobal(QPoint()), m_pages->size());
         QPoint at = m_miniAt.value_or(QPoint(pages.right() - size.width() - 16, pages.bottom() - size.height() - 16));

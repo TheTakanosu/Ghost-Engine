@@ -63,6 +63,7 @@ private:
 // mini player's buttons are small windows of their own, kept on top of it.
 class VideoPage : public QWidget {
 public:
+    static constexpr int kMiniLeast = 220;   // the mini player's width at the least, its buttons still in it
     explicit VideoPage(QWidget *parent = nullptr);
 
     // Made once the main window is set up, as a child of host; its handle

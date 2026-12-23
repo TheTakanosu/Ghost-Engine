@@ -580,7 +580,7 @@ public:
     void zoomBy(double factor)
     {
         const QRect screen = this->screen() ? this->screen()->availableGeometry() : QRect(0, 0, 1920, 1080);
-        const int w = qBound(220, int(width() * factor), int(screen.width() * 0.9));
+        const int w = qBound(VideoPage::kMiniLeast, int(width() * factor), int(screen.width() * 0.9));
         const QSize size(w, int(w / aspect));
         QRect r(QPoint(), size);
         r.moveCenter(geometry().center());
@@ -656,7 +656,7 @@ protected:
             RECT *r = reinterpret_cast<RECT *>(msg->lParam);
             const int edge = int(msg->wParam);
             const qreal dpr = devicePixelRatioF();
-            const int minWidth = int(220 * dpr);
+            const int minWidth = int(VideoPage::kMiniLeast * dpr);
             if (r->right - r->left < minWidth) {
                 if (edge == WMSZ_LEFT || edge == WMSZ_TOPLEFT || edge == WMSZ_BOTTOMLEFT)
                     r->left = r->right - minWidth;
@@ -664,6 +664,16 @@ protected:
                     r->right = r->left + minWidth;
             }
             if (edge == WMSZ_TOP || edge == WMSZ_BOTTOM) {
+                // The width follows the height here, so the least is kept in
+                // the height: pulled by these edges it shrank to 24 x 14 and
+                // could not be taken hold of again (Batin, 2026-12-24).
+                const int least = qCeil(minWidth / aspect);
+                if (r->bottom - r->top < least) {
+                    if (edge == WMSZ_TOP)
+                        r->top = r->bottom - least;
+                    else
+                        r->bottom = r->top + least;
+                }
                 r->right = r->left + int((r->bottom - r->top) * aspect);
             } else {
                 const int h = int((r->right - r->left) / aspect);
