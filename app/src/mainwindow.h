@@ -725,6 +725,7 @@ private:
     bool m_surfaceOnPage = false;
     bool m_miniClosed = false;      // the mini player was closed for this video
     std::optional<QPoint> m_miniAt; // where it was dragged to
+    QSize m_miniPages;              // the page's size when it was put in its corner
     int m_miniWidth = 0;            // as it was sized (0: the default)
     QPointer<QWidget> m_beforeVideo; // the page the video page was opened over
     QPointer<class SpotifyImportDialog> m_spotifyImport;   // Import from Spotify, while open

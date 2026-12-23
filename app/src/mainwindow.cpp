@@ -4446,7 +4446,10 @@ void MainWindow::fillDurations()
         const int seconds = m_resolver.durationFor(id);
         if (seconds <= 0)
             m_resolver.requestDuration(id);
-        item->setData(tiles::kDurationRole, seconds > 0 ? lengthText(seconds) : QString());
+        // Until the upload it plays is known, a song brought over from
+        // Spotify shows the length Spotify gave it, not a dash.
+        const int shown = seconds > 0 ? seconds : item->data(tiles::kListSecondsRole).toInt();
+        item->setData(tiles::kDurationRole, shown > 0 ? lengthText(shown) : QString());
     }
     markLikedRows();
 }
@@ -8192,6 +8195,7 @@ void MainWindow::openPlaylist(int index, bool keepView)
         row->setData(Qt::UserRole, entry.target);
         row->setData(tiles::kEntryRole, entryIndex++);
         row->setData(tiles::kArtistRole, artist);
+        row->setData(tiles::kListSecondsRole, entry.seconds);
         row->setData(tiles::kAddedRole, entry.added.isValid() ? relativeTime(entry.added) : added);
         row->setData(tiles::kAddedAtRole, entry.added.isValid() ? entry.added : p.modified);
         row->setData(tiles::kOfflineRole, m_offline.has(entry.target));
@@ -8290,7 +8294,8 @@ void MainWindow::applySort()
         items << m_songs->takeItem(0);
     const QCollator collator = [] { QCollator c; c.setNumericMode(true); c.setCaseSensitivity(Qt::CaseInsensitive); return c; }();
     auto seconds = [this](const QListWidgetItem *item) {
-        return m_resolver.durationFor(idForTarget(item->data(Qt::UserRole).toString()));
+        const int known = m_resolver.durationFor(idForTarget(item->data(Qt::UserRole).toString()));
+        return known > 0 ? known : item->data(tiles::kListSecondsRole).toInt();   // as the row shows it
     };
     auto published = [this](const QListWidgetItem *item) {
         const QString id = idForTarget(item->data(Qt::UserRole).toString());
@@ -10177,8 +10182,18 @@ void MainWindow::placeSurface()
                         m_miniCorner >= 2 ? pages.bottom() - size.height() - 16 : pages.top() + 16);
         if (const QScreen *screen = QGuiApplication::screenAt(at + QPoint(size.width() / 2, size.height() / 2)); !screen)
             at = QPoint(pages.right() - size.width() - 16, pages.bottom() - size.height() - 16);
-        if (!miniWindow->isVisible())
+        if (!miniWindow->isVisible()) {
             miniWindow->setGeometry(QRect(at, size));
+            m_miniPages = pages.size();
+        } else if (m_miniCorner >= 0 && m_miniPages != pages.size() && !m_videoPage->miniSizing() &&
+                   QGuiApplication::mouseButtons() == Qt::NoButton) {
+            // The page took another size under it: the song bar came in as
+            // the video's page was left, and the player, put in the corner of
+            // the taller page, covered the bar's Play button (2026-12-24).
+            miniWindow->move(QPoint(m_miniCorner % 2 ? pages.right() - miniWindow->width() - 16 : pages.left() + 16,
+                                    m_miniCorner >= 2 ? pages.bottom() - miniWindow->height() - 16 : pages.top() + 16));
+            m_miniPages = pages.size();
+        }
         m_videoPage->setSurfaceCorner(0);   // the window's own corners are round
         m_videoPage->setSurfaceVisibleArea(QRect());
         // While a layout switch plays the corner player waits, hidden with

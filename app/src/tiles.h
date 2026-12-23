@@ -146,6 +146,7 @@ constexpr int kLikedRole = Qt::UserRole + 17;    // a song in Liked songs
 constexpr int kAvatarRole = Qt::UserRole + 16;   // a YouTube card: its channel's picture URL
 constexpr int kProgressRole = Qt::UserRole + 21; // a video card: how far it was watched, 0..1 (a red line, as YouTube)
 constexpr int kNeverRole = Qt::UserRole + 22;    // a song row: "Don't play this song", drawn faint
+constexpr int kListSecondsRole = Qt::UserRole + 23; // a song row: its length as the playlist file has it, 0 if it does not
 constexpr int kHiddenRole = Qt::UserRole + 18;   // a YouTube card put away: "Show less" of its channel
 
 // Widths of the right-hand columns, shared by the rows and their header.

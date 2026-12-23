@@ -195,16 +195,19 @@ local healed = {}
 local function again_in_place()
     local pos = mp.get_property_number("playlist-playing-pos", -1)
     local id = pos >= 0 and mp.get_property_number("playlist/" .. pos .. "/id")
-    if not id or not answered[id] then return end
+    if not id then return end
+    local most = answered[id] and MAX_REFUSALS or MAX_RETRIES
     local tried = retries[id] or 0
-    if tried >= MAX_REFUSALS then return end
+    if tried >= most then return end
     retries[id] = tried + 1
-    mp.msg.warn(string.format("Could not open this song, trying again in place (%d/%d)", tried + 1, MAX_REFUSALS))
+    mp.msg.warn(string.format("Could not open this song, trying again in place (%d/%d)", tried + 1, most))
     mp.commandv("script-message-to", "cookies", "ghost-refused", tostring(id))
     mp.commandv("playlist-play-index", tostring(pos))
 end
 
--- An address that was handed over as it is (prefetch.lua) fails here.
+-- An address that was handed over as it is (prefetch.lua) fails here, and so
+-- does a song yt-dlp had no answer for: one that only opens signed in, which
+-- the next try is (cookies.lua).
 -- 5: before ytdl_hook's own (10), which would ask yt-dlp about the refused
 -- address itself and wait for its answer.
 mp.add_hook("on_load_fail", 5, again_in_place)
