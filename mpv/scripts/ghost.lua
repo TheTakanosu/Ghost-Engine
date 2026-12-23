@@ -188,6 +188,59 @@ end)
 -- if none is.
 local healed = {}
 
+-- Tried again right here, while mpv still holds the entry. Left to fail, mpv
+-- began the next song before the end-file handler below could bring this one
+-- back: its name, its cover and now and then its first second came in between
+-- (2026-12-23). cookies.lua is told, as no failure of the file is seen then.
+local function again_in_place()
+    local pos = mp.get_property_number("playlist-playing-pos", -1)
+    local id = pos >= 0 and mp.get_property_number("playlist/" .. pos .. "/id")
+    if not id or not answered[id] then return end
+    local tried = retries[id] or 0
+    if tried >= MAX_REFUSALS then return end
+    retries[id] = tried + 1
+    mp.msg.warn(string.format("Could not open this song, trying again in place (%d/%d)", tried + 1, MAX_REFUSALS))
+    mp.commandv("script-message-to", "cookies", "ghost-refused", tostring(id))
+    mp.commandv("playlist-play-index", tostring(pos))
+end
+
+-- An address that was handed over as it is (prefetch.lua) fails here.
+-- 5: before ytdl_hook's own (10), which would ask yt-dlp about the refused
+-- address itself and wait for its answer.
+mp.add_hook("on_load_fail", 5, again_in_place)
+
+-- One from ytdl_hook is opened late: mpv calls the song loaded, asks for the
+-- address only then and ends it on the refusal. on_unload is the last moment
+-- before the next song is chosen. It also runs when the listener skips or
+-- quits: mpv must have said that the stream would not open, the entry must
+-- still be the chosen one, and it must not have played for a second yet
+-- (playback-restart alone comes for a refused song too). mpv's log lines
+-- arrive after the hook: hence the wait.
+local refused, played = false, false
+local playing_timer
+mp.enable_messages("error")
+mp.register_event("log-message", function(line)
+    if line.prefix == "timeline" and line.text:find("failed to load segment", 1, true) then refused = true end
+end)
+mp.register_event("start-file", function()
+    if playing_timer then playing_timer:kill() playing_timer = nil end
+    refused, played = false, false
+end)
+mp.register_event("playback-restart", function()
+    if played or playing_timer then return end
+    playing_timer = mp.add_timeout(1, function() playing_timer, played = nil, true end)
+end)
+mp.add_hook("on_unload", 50, function(hook)
+    if played or mp.get_property_number("playlist-current-pos", -1)
+            ~= mp.get_property_number("playlist-playing-pos", -2) then return end
+    hook:defer()
+    mp.add_timeout(0.05, function()
+        if refused and mp.get_property_number("playlist-current-pos", -1)
+                == mp.get_property_number("playlist-playing-pos", -2) then again_in_place() end
+        hook:cont()
+    end)
+end)
+
 mp.register_event("end-file", function(event)
     if event.reason ~= "error" or not event.playlist_entry_id then return end
     local id = event.playlist_entry_id

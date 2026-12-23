@@ -203,9 +203,7 @@ mp.add_hook("on_load", 90, function()
     answered[id] = open:find("^edl://") ~= nil or open:find("googlevideo.com", 1, true) ~= nil
 end)
 
-mp.register_event("end-file", function(event)
-    if event.reason ~= "error" or not event.playlist_entry_id then return end
-    local id = event.playlist_entry_id
+local function failed(id)
     if answered[id] and not needs_login[id] and (refused[id] or 0) < 2 then
         refused[id] = (refused[id] or 0) + 1
         mp.msg.info("YouTube refused this answer's addresses, asking again without cookies")
@@ -225,6 +223,16 @@ mp.register_event("end-file", function(event)
         hinted = true
         warn("A song would not open even with retries. If this keeps happening, your cookies.txt has probably expired.")
     end
+end
+
+mp.register_event("end-file", function(event)
+    if event.reason == "error" and event.playlist_entry_id then failed(event.playlist_entry_id) end
+end)
+
+-- ghost.lua opens a refused song again before mpv counts it as failed.
+mp.register_script_message("ghost-refused", function(id)
+    id = tonumber(id)
+    if id then failed(id) end
 end)
 
 -- Lower priorities run first. ytdl_hook starts yt-dlp from its own on_load at
