@@ -1582,6 +1582,8 @@ MainWindow::MainWindow()
     m_releasesTimer.start();
     QTimer::singleShot(60000, this, &MainWindow::checkReleases);
     QTimer::singleShot(0, this, &MainWindow::showReleases);
+    m_watchingTimer.setInterval(30 * 1000);
+    connect(&m_watchingTimer, &QTimer::timeout, this, &MainWindow::refreshWatching);
     m_notifyTimer.setInterval(30 * 60 * 1000);
     connect(&m_notifyTimer, &QTimer::timeout, this, &MainWindow::checkNotifications);
     m_notifyTimer.start();
@@ -10928,8 +10930,36 @@ bool MainWindow::refreshRelated()
     return true;
 }
 
+void MainWindow::refreshWatching()
+{
+    // Only while it can be seen: nothing is asked for a page put away.
+    if (m_watchingId.isEmpty() || isMinimized() || m_pages->currentWidget() != m_videoPage)
+        return;
+    m_ytClient.watching(m_watchingId, [this, id = m_watchingId](const ytmusic::Client::Watching &now) {
+        if (id != m_watchingId || now.count < 0)
+            return;
+        const QString what = now.live ? QStringLiteral(" watching now") : QStringLiteral(" views");
+        const auto line = [&](const QString &count) {
+            return now.started.isEmpty() ? count + what : count + what + QStringLiteral("  ·  ") + now.started;
+        };
+        m_watchingShort = line(VideoPage::compactCount(now.count));
+        m_watchingFull = line(QLocale(QLocale::English).toString(now.count));
+        m_videoPage->setMeta(m_watchingShort, m_watchingFull);
+        if (!now.live) {   // it has ended: these are its last words
+            m_watchingTimer.stop();
+            m_descriptions.remove(id);
+        }
+    });
+}
+
 void MainWindow::describeVideo(const QString &id)
 {
+    if (m_watchingId != id) {   // the stream shown before
+        m_watchingTimer.stop();
+        m_watchingId.clear();
+        m_watchingShort.clear();
+        m_watchingFull.clear();
+    }
     // Only for videos, only once each: one yt-dlp call that downloads
     // nothing, after the video has started, so it never delays playing.
     // The first line yt-dlp prints is "views|upload date", the rest is the
@@ -10983,22 +11013,51 @@ void MainWindow::describeVideo(const QString &id)
         const QLocale english(QLocale::English);
         QStringList meta, full;
         bool counted = false;
-        const qlonglong views = facts.value(0).toLongLong(&counted);
-        if (counted) {
+        // On air: who watches now, not everyone who has (Batin, 2026-12-24:
+        // "332K views, 1 day ago" under a stream four hours old).
+        const bool onAir = facts.value(6).trimmed() == QLatin1String("is_live");
+        const qlonglong views = facts.value(onAir ? 5 : 0).trimmed().toLongLong(&counted);
+        if (counted && onAir) {
+            meta << VideoPage::compactCount(views) + " watching now";
+            full << english.toString(views) + " watching now";
+        } else if (counted) {
             meta << VideoPage::compactCount(views) + (views == 1 ? " view" : " views");
             full << english.toString(views) + (views == 1 ? " view" : " views");
         }
-        const QDate date = QDate::fromString(facts.value(1).trimmed(), QStringLiteral("yyyyMMdd"));
+        // The moment it came out when YouTube gives it: the day alone (and
+        // YouTube's, not here) made a video some hours old "1 day ago".
+        bool timed = false;
+        const qint64 at = facts.value(7).trimmed().section(QLatin1Char('.'), 0, 0).toLongLong(&timed);
+        const QDate date = timed && at > 0 ? QDateTime::fromSecsSinceEpoch(at).date()
+                                           : QDate::fromString(facts.value(1).trimmed(), QStringLiteral("yyyyMMdd"));
         if (date.isValid()) {
-            const qint64 days = date.daysTo(QDate::currentDate());
+            const qint64 minutes = timed && at > 0 ? qMax<qint64>(0, (QDateTime::currentSecsSinceEpoch() - at) / 60) : -1;
+            const qint64 days = minutes >= 0 ? minutes / 1440 : date.daysTo(QDate::currentDate());
             const auto ago = [](qint64 n, const char *unit) {
                 return QStringLiteral("%1 %2%3 ago").arg(n).arg(QLatin1String(unit)).arg(n == 1 ? "" : "s");
             };
-            meta << (days <= 0 ? QStringLiteral("today") : days < 7 ? ago(days, "day") : days < 31 ? ago(days / 7, "week")
-                     : days < 365 ? ago(days / 30, "month") : ago(days / 365, "year"));
-            full << english.toString(date, QStringLiteral("MMM d, yyyy"));
+            const QString age = minutes >= 0 && minutes < 60 ? ago(qMax<qint64>(1, minutes), "minute")
+                              : minutes >= 0 && minutes < 1440 ? ago(minutes / 60, "hour") : QString();
+            if (onAir) {
+                const QString began = age.isEmpty() ? QStringLiteral("Started streaming on ") + english.toString(date, QStringLiteral("MMM d"))
+                                                    : QStringLiteral("Started streaming ") + age;
+                meta << began;
+                full << began;
+            } else {
+                meta << (!age.isEmpty() ? age : days <= 0 ? QStringLiteral("today") : days < 7 ? ago(days, "day")
+                         : days < 31 ? ago(days / 7, "week") : days < 365 ? ago(days / 30, "month") : ago(days / 365, "year"));
+                full << english.toString(date, QStringLiteral("MMM d, yyyy"));
+            }
         }
         m_videoPage->setDescription(text, meta.join(QStringLiteral("  ·  ")), full.join(QStringLiteral("  ·  ")));
+        if (onAir && m_watchingId == id) {
+            if (!m_watchingShort.isEmpty())   // shown again: newer than what was kept
+                m_videoPage->setMeta(m_watchingShort, m_watchingFull);
+        } else if (onAir) {
+            m_watchingId = id;
+            m_watchingTimer.start();
+            refreshWatching();   // what is kept from the first look may be hours old
+        }
         // "144, 240, 360, ...": the heights of every format the video has.
         int tallest = 0;
         for (const QString &h : facts.value(3).split(QLatin1Char(',')))
@@ -11035,7 +11094,7 @@ void MainWindow::describeVideo(const QString &id)
             });
         }
         // Its name, when mpv had none for it (a live stream has no uploader).
-        const QString name = facts.mid(5).join(QLatin1Char('|')).trimmed();
+        const QString name = facts.mid(8).join(QLatin1Char('|')).trimmed();
         if (!name.isEmpty() && name != QLatin1String("NA"))
             m_videoPage->setChannelName(name);
         m_ratedId = id;
@@ -11095,7 +11154,8 @@ void MainWindow::describeVideo(const QString &id)
                  "--print", "%(formats.0:6)j",
                  // Second: each format's language, note and codecs, for dubs.
                  "--print", "%(formats.:.{language,format_note,vcodec,acodec})j",
-                 "--print", "%(view_count)s|%(upload_date)s|%(channel_id)s|%(formats.:.height)l|%(channel_follower_count)s|%(channel)s",
+                 "--print", "%(view_count)s|%(upload_date)s|%(channel_id)s|%(formats.:.height)l|%(channel_follower_count)s|"
+                            "%(concurrent_view_count)s|%(live_status)s|%(release_timestamp,timestamp)s|%(channel)s",
                  "--print", "description",
                  QStringLiteral("https://www.youtube.com/watch?v=") + id});
 }

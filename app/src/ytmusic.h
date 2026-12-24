@@ -184,6 +184,15 @@ public:
     // history has only the channel's name.
     void channelOf(const QString &videoId, std::function<void(QString id)> done);
 
+    // A stream on air: how many watch it now and "Started streaming 4 hours
+    // ago", as its page keeps them fresh. live is false once it has ended.
+    struct Watching {
+        bool live = false;
+        qlonglong count = -1;
+        QString started;
+    };
+    void watching(const QString &videoId, std::function<void(Watching)> done);
+
     // A video's top comments, 20 at a time; commentsPage with a page's next
     // (or a comment's repliesToken) brings the rest. Nothing is written or
     // liked: the app only reads them.

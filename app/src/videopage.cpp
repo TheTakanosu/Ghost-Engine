@@ -2493,6 +2493,14 @@ void VideoPage::setDescription(const QString &text, const QString &meta, const Q
     setExpanded(false);
 }
 
+void VideoPage::setMeta(const QString &meta, const QString &fullMeta)
+{
+    m_metaShort = meta;
+    m_metaFull = fullMeta;
+    m_meta->setText(m_expanded ? m_metaFull : m_metaShort);
+    m_meta->setVisible(!meta.isEmpty());
+}
+
 void VideoPage::showDescription()
 {
     QString html = linkify(m_descriptionText);

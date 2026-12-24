@@ -811,6 +811,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Music starts at the volume you left it at, as videos do. Want the same level every time? Settings > Playback > Starting volume. If you had set a level of your own, it stays.",
             "A channel's picture opens the channel in History too, as it does on Home.",
             "On Discord, a video left at its end says End of the video, not Paused.",
+            "A live stream says how many are watching now and when it started, and keeps the number fresh. A video some hours old says so, not 1 day ago.",
             "Fixes: the dark behind the videos offered at the end no longer blinks as you scroll, and they scroll away with the picture; About this video says video, not song.",
         }},
     };

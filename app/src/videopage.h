@@ -202,6 +202,8 @@ public:
     void setChannelFace(const QPixmap &face);   // null: none
     void setChannelName(const QString &name);   // when the player had none
     void setSubscribers(qlonglong count);       // under the name; below 0: none known
+    // The line over the description alone, which stays open or folded.
+    void setMeta(const QString &meta, const QString &fullMeta);
     static QString compactCount(qlonglong count);   // 1.23K, 12.3K, 1.23M
     void setSubscribersText(const QString &text);   // as YouTube words it: "527M subscribers"
     // Like (1), dislike (-1) or neither (0), for this app only.

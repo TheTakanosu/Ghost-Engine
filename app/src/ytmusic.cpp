@@ -520,6 +520,21 @@ void Client::channelOf(const QString &videoId, std::function<void(QString id)> d
     }, true);
 }
 
+void Client::watching(const QString &videoId, std::function<void(Watching)> done)
+{
+    post("updated_metadata", {{"videoId", videoId}}, [done](const QJsonObject &answer) {
+        const QJsonObject views = first(answer, "videoViewCountRenderer");
+        Watching out;
+        out.live = views.value("isLive").toBool();
+        bool ok = false;
+        const qlonglong count = views.value("originalViewCount").toString().toLongLong(&ok);
+        if (ok)
+            out.count = count;
+        out.started = first(answer, "updateDateTextAction").value("dateText").toObject().value("simpleText").toString();
+        done(out);
+    }, true);
+}
+
 void Client::comments(const QString &videoId, std::function<void(CommentsPage)> done)
 {
     // The watch page's first answer holds the comments' section with the

@@ -542,6 +542,9 @@ private:
     QString m_describing;            // the id being fetched
     QHash<QString, int> m_describeTries;   // video id -> failed asks in a row
     void describeVideo(const QString &id);
+    void refreshWatching();   // a stream on air: how many watch it now
+    QTimer m_watchingTimer;
+    QString m_watchingId, m_watchingShort, m_watchingFull;
     QHash<QString, QString> m_songInfo;   // a song's entry -> what yt-dlp printed about it
     // `playing`: it is what mpv plays now, so "For the curious" shows mpv's
     // view of it; `video`: a YouTube video, not a song.
