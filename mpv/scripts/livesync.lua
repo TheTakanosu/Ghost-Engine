@@ -30,6 +30,25 @@ end
 -- stream opened in 8 to 18 s (measured, 2026-12-19). Returns a file, or nil
 -- to open the whole master as before.
 local list_file
+-- How long the stream's segments are: 5 s as a rule, 1 s for a stream in low
+-- latency. Its playlist's first lines say so; the rest (an hour of them, some
+-- megabytes) is not fetched.
+local function segment_length(url)
+    local got = mp.command_native({
+        name = "subprocess", playback_only = false, capture_stdout = true, capture_stderr = true,
+        args = {"curl", "-s", "-L", "-m", "3", "-r", "0-1023", url}, capture_size = 4096,
+    })
+    return got and got.stdout and tonumber(got.stdout:match("#EXT%-X%-TARGETDURATION:(%d+)"))
+end
+
+-- ffmpeg reads the sound 32 KB at a time and stamps it with the newest time
+-- it has seen. With 1 s segments that is two of them at once: the first sound
+-- was stamped a second late, and for its first ten seconds the stream's
+-- sound was up to a second off the picture (Batin, 2026-12-24; measured:
+-- stamped right from the third segment on). Such a stream is opened a few
+-- segments earlier and goes past that part at once, before it is heard.
+local short_segments = false
+local skip_from = nil
 mp.register_event("shutdown", function() if list_file then os.remove(list_file) end end)
 local function only_wanted(manifest, rate)
     local got = mp.command_native({
@@ -52,6 +71,7 @@ local function only_wanted(manifest, rate)
         end
     end
     if not best then return nil end
+    short_segments = (segment_length(best.url) or 5) <= 2
     local out, sounds = {"#EXTM3U", "#EXT-X-INDEPENDENT-SEGMENTS"}, 0
     for _, line in ipairs(lines) do
         if best.sound and line:find("^#EXT%-X%-MEDIA:") and line:find('TYPE=AUDIO', 1, true)
@@ -139,10 +159,16 @@ end)
 mp.register_event("start-file", function()
     mp.set_property_native("user-data/ghost/live", false)
     sound_only = false
+    short_segments = false
+    skip_from = nil
     restore_norm()
 end)
 
 mp.register_event("playback-restart", function()
+    if short_segments and not skip_from then
+        skip_from = mp.get_property_number("time-pos")
+        if skip_from then mp.commandv("seek", tostring(skip_from + 3.2), "absolute", "exact") end
+    end
     if sound_only then
         sound_only = false
         mp.set_property("vid", "no")
@@ -214,11 +240,11 @@ mp.add_hook("on_load", 11, function()
     -- came just as the last ran out), the one before it never; it plays
     -- 6-10 s from the end, still "LIVE" (within 25 s).
     local lavf = mp.get_property_native("options/demuxer-lavf-o", {}) or {}
-    lavf["live_start_index"] = "-2"
-    mp.set_property_native("file-local-options/demuxer-lavf-o", lavf)
     mp.msg.info("live stream: the HLS master playlist, sound and picture together" ..
                 (rate and (" (up to " .. rate .. " b/s)") or ""))
     local small = only_wanted(manifest, rate or 100000000)
+    lavf["live_start_index"] = short_segments and "-8" or "-2"
+    mp.set_property_native("file-local-options/demuxer-lavf-o", lavf)
     -- A file here, so mpv takes the stream for one on this disk and reads
     -- nothing ahead unless told.
     if small then mp.set_property("file-local-options/cache", "yes") end

@@ -538,6 +538,9 @@ private:
     double m_startSecond = 0;
     QElapsedTimer m_startLost;
     bool m_resetStartThere = true;   // that entry is what mpv is at (a new list reaches it through 0)
+    QSet<QString> m_onAir;   // the streams known to be on air now
+    QSet<QString> m_channelNamesAsked;
+    void nameChannels();     // the history's videos without a channel
     QHash<QString, QString> m_descriptions;   // video id -> its description
     QString m_describing;            // the id being fetched
     QHash<QString, int> m_describeTries;   // video id -> failed asks in a row

@@ -7,6 +7,7 @@
 #include "theme.h"
 #include "tiles.h"
 
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QClipboard>
 #include <QGuiApplication>
@@ -943,7 +944,7 @@ public:
                                fm.horizontalAdvance(len) + 8, fm.height() + 2);
             QPainterPath b;
             b.addRoundedRect(badge, 4, 4);
-            p->fillPath(b, QColor(0, 0, 0, 190));
+            p->fillPath(b, len == QLatin1String("LIVE") ? QColor(0xE5, 0x2B, 0x2B) : QColor(0, 0, 0, 190));
             p->setFont(f);
             p->setPen(Qt::white);
             p->drawText(badge, Qt::AlignCenter, len);
@@ -2599,6 +2600,19 @@ void VideoPage::setListPlace(int position, int count)
     m_nextButton->setVisible(list && position < count - 1);
 }
 
+double VideoPage::liveOffset(double duration)
+{
+    // YouTube gives the last hour of a stream, so its timeline said 1:00 of
+    // one four hours old (Batin, 2026-12-24). Held once found: the end comes
+    // in steps of a segment, and the clock would jump with it.
+    if (!m_isLive || m_liveSince <= 0 || duration <= 0)
+        return 0;
+    const double before = qMax(0.0, double(QDateTime::currentSecsSinceEpoch() - m_liveSince) - duration);
+    if (m_liveOffset <= 0 || qAbs(before - m_liveOffset) > 20)
+        m_liveOffset = before;
+    return m_liveOffset;
+}
+
 void VideoPage::setTimes(double position, double duration)
 {
     // The same video reopened (a quality or dub change, a retry): its
@@ -2624,7 +2638,7 @@ void VideoPage::setTimes(double position, double duration)
         m_chapter->setVisible(!title.isEmpty());
     }
     if (m_isLive)
-        m_time->setText(clock(position));
+        m_time->setText(clock(position + liveOffset(duration)));
     else if (m_showLeft && duration > 0 && position >= 0)
         m_time->setText(QStringLiteral("-") + clock(qMax(0.0, duration - position)) + QStringLiteral(" / ") + clock(duration));
     else
@@ -2789,7 +2803,7 @@ void VideoPage::showSeekPreview(int value)
     const int w = 176;
     const int h = qMax(40, int(w * double(picture.height()) / qMax(1, picture.width())));
     card->picture = picture;
-    card->time = clock(m_duration * value / kSeekSteps);
+    card->time = clock(m_duration * value / kSeekSteps + liveOffset(m_duration));
     card->resize(w + 2, h + 2 + 24);
     const int handle = 12;
     const int at = m_seek->x() + handle / 2 + QStyle::sliderPositionFromValue(0, kSeekSteps, value, m_seek->width() - handle);
@@ -2825,9 +2839,9 @@ void VideoPage::showSeekTip(int value)
     if (m_duration <= 0)
         return;
     const double when = m_duration * value / kSeekSteps;
-    const int c = chapterAt(when);
-    m_seekTip->setText(c >= 0 && !m_chapters[c].second.isEmpty() ? m_chapters[c].second + QStringLiteral("  \u00B7  ") + clock(when)
-                                                                 : clock(when));
+    const int c = m_isLive ? -1 : chapterAt(when);
+    const QString said = clock(when + liveOffset(m_duration));
+    m_seekTip->setText(c >= 0 && !m_chapters[c].second.isEmpty() ? m_chapters[c].second + QStringLiteral("  \u00B7  ") + said : said);
     m_seekTip->adjustSize();
     const int handle = 12;
     const int at = m_seek->x() + handle / 2 +

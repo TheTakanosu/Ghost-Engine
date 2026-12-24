@@ -512,11 +512,18 @@ Comment commentFrom(const QJsonObject &entity)
 
 } // namespace
 
-void Client::channelOf(const QString &videoId, std::function<void(QString id)> done)
+void Client::channelOf(const QString &videoId, std::function<void(Item channel)> done)
 {
     post("next", {{"videoId", videoId}}, [done](const QJsonObject &answer) {
-        const QString id = first(first(answer, "videoOwnerRenderer"), "browseEndpoint").value("browseId").toString();
-        done(id.startsWith(QLatin1String("UC")) ? id : QString());
+        const QJsonObject owner = first(answer, "videoOwnerRenderer");
+        const QString id = first(owner, "browseEndpoint").value("browseId").toString();
+        Item channel;
+        if (id.startsWith(QLatin1String("UC"))) {
+            channel.channelId = id;
+            channel.artist = runs(owner.value("title"));
+            channel.avatar = picture(owner.value("thumbnail"));
+        }
+        done(channel);
     }, true);
 }
 

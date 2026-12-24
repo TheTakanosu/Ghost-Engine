@@ -98,6 +98,7 @@ public:
     // History page, for "Remove from history"); its scroll, to shown again
     // where it was.
     bool showingVideos(const QString &title) const;
+    void rememberAvatar(const QString &channel, const QString &url);   // by its name, for the cards that have only that
     int homeScroll() const;
     void setHomeScroll(int value);
     // A channel's own videos, all of them page by page, under its name.

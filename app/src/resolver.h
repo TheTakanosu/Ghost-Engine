@@ -28,6 +28,7 @@ public:
 
     // A video's length in seconds, or 0 when nobody has told us yet.
     int durationFor(const QString &id) const { return m_durations.value(id); }
+    void forgetDuration(const QString &id) { m_durations.remove(id); }   // a stream on air has none yet
     // mpv reports the length of what it plays; that is remembered too.
     void rememberDuration(const QString &id, int seconds);
     // Looks a known video's length up (once a session) when nobody has.

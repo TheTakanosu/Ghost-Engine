@@ -846,6 +846,8 @@ MainWindow::MainWindow()
     m_videoPage->channelFor = [this](const QString &target) { return videoByline(idForTarget(target)); };
     m_videoPage->lengthFor = [this](const QString &target) {
         const QString id = idForTarget(target);
+        if (m_onAir.contains(id))
+            return QStringLiteral("LIVE");   // its hour of timeline is no length
         const int seconds = m_resolver.durationFor(id);
         if (seconds <= 0) {
             m_resolver.requestDuration(id);
@@ -2530,7 +2532,8 @@ MainWindow::MainWindow()
         if (name == "duration") {
             const QString id = youtube::videoId(m_mpv.property("user-data/ghost/source").toString().isEmpty()
                 ? m_mpv.property("path").toString() : m_mpv.property("user-data/ghost/source").toString());
-            m_resolver.rememberDuration(id, int(m_mpv.property("duration").toDouble()));
+            if (!m_mpv.property("user-data/ghost/live").toBool())   // a stream's is its last hour
+                m_resolver.rememberDuration(id, int(m_mpv.property("duration").toDouble()));
             fillDurations();
         }
     });
@@ -4500,7 +4503,9 @@ QString MainWindow::videoByline(const QString &id)
     else
         parts << channel;
     const QDate uploaded = m_resolver.uploadDateFor(id);
-    if (!uploaded.isValid()) {
+    if (m_onAir.contains(id)) {
+        parts << QStringLiteral("live now");
+    } else if (!uploaded.isValid()) {
         m_resolver.requestUploadDate(id);
     } else {
         const qint64 days = uploaded.daysTo(QDate::currentDate());
@@ -6682,6 +6687,9 @@ void MainWindow::trackListening()
     // On the video page it is a video; a song in the mini video is a song.
     const bool video = !m_mpv.property("user-data/ghost/audio").toBool() || (songVideo() && !panelVideo());
     m_listenVideo = video;
+    // mpv has no channel for a stream on air; YouTube's answer about it does.
+    if (video && artist.isEmpty() && !m_private)
+        QTimer::singleShot(0, this, &MainWindow::nameChannels);
     if (!m_private)
         m_stats.played(track.isEmpty() ? m_mpv.property("media-title").toString() : track, artist, id, playingListPath(), video);
     if (m_pages->currentWidget() == m_profileScroll)
@@ -7688,6 +7696,33 @@ void MainWindow::showWatchLater()
                                              : QStringLiteral("Watch later"), items);
 }
 
+void MainWindow::nameChannels()
+{
+    // A stream played before 1.8.7 is in the history without its channel:
+    // no name, no picture (Batin, 2026-12-24). Looked up, a few at a time.
+    int asked = 0;
+    for (const ListeningStats::Entry &e : m_stats.history()) {
+        if (!e.video || e.id.isEmpty() || !e.artist.isEmpty() || m_channelNamesAsked.contains(e.id))
+            continue;
+        m_channelNamesAsked.insert(e.id);
+        m_ytClient.channelOf(e.id, [this, id = e.id](const ytmusic::Item &channel) {
+            if (channel.artist.isEmpty()) {
+                m_channelNamesAsked.remove(id);   // asked again next time
+                return;
+            }
+            m_stats.nameChannel(id, channel.artist);
+            m_searchPage->rememberAvatar(channel.artist, channel.avatar);
+            if (m_ytNav.size() > 1 && m_ytNav[1]->isChecked() && m_searchPage->showingVideos("History")) {
+                const int at = m_searchPage->homeScroll();
+                showVideoHistory();
+                m_searchPage->setHomeScroll(at);
+            }
+        });
+        if (++asked >= 6)
+            break;
+    }
+}
+
 void MainWindow::showVideoHistory()
 {
     showYouTube();
@@ -7710,6 +7745,7 @@ void MainWindow::showVideoHistory()
         items << it;
     }
     m_searchPage->showVideos("History", items);
+    nameChannels();
 }
 
 namespace {
@@ -10948,6 +10984,7 @@ void MainWindow::refreshWatching()
         if (!now.live) {   // it has ended: these are its last words
             m_watchingTimer.stop();
             m_descriptions.remove(id);
+            m_onAir.remove(id);
         }
     });
 }
@@ -11050,6 +11087,13 @@ void MainWindow::describeVideo(const QString &id)
             }
         }
         m_videoPage->setDescription(text, meta.join(QStringLiteral("  ·  ")), full.join(QStringLiteral("  ·  ")));
+        if (onAir) {
+            m_onAir.insert(id);
+            m_resolver.forgetDuration(id);
+        } else {
+            m_onAir.remove(id);
+        }
+        m_videoPage->setLiveSince(onAir && timed ? at : 0);
         if (onAir && m_watchingId == id) {
             if (!m_watchingShort.isEmpty())   // shown again: newer than what was kept
                 m_videoPage->setMeta(m_watchingShort, m_watchingFull);

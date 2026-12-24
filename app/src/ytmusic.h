@@ -180,9 +180,10 @@ public:
     // The channel's stream on air now, or an empty item (no id) when none.
     void liveNow(const QString &channelId, std::function<void(Item)> done);
 
-    // The channel a video is on ("UC..."), or nothing: a play kept in the
-    // history has only the channel's name.
-    void channelOf(const QString &videoId, std::function<void(QString id)> done);
+    // The channel a video is on: its id ("UC..."), name (artist) and picture;
+    // empty when not known. A play kept in the history has only the name, and
+    // a stream's not even that.
+    void channelOf(const QString &videoId, std::function<void(Item channel)> done);
 
     // A stream on air: how many watch it now and "Started streaming 4 hours
     // ago", as its page keeps them fresh. live is false once it has ended.

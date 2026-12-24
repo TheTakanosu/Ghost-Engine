@@ -111,6 +111,8 @@ public:
     // 2026-11-21: plays from testing filled the home). By id, or by title and
     // artist for what has none. Returns how many plays went.
     int forget(const QString &id, const QString &title, const QString &artist);
+    // The channel of a video played before its name was known (a stream).
+    void nameChannel(const QString &id, const QString &channel);
 
     // Plays counted as songs before videos were counted apart, moved over
     // once: those whose video is in a video list.

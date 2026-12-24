@@ -1178,6 +1178,34 @@ void SearchPage::showVideos(const QString &title, const QVector<ytmusic::Item> &
              [this, title, items] { showVideos(title, items); });
 }
 
+// "FearZ - Topic" on a card is "FearZ" in History: one key for both.
+static QString avatarKey(const QString &channel)
+{
+    QString key = channel.trimmed().toLower();
+    if (key.endsWith(QLatin1String(" - topic")))
+        key.chop(8);
+    return key;
+}
+
+void SearchPage::rememberAvatar(const QString &channel, const QString &url)
+{
+    const QString key = avatarKey(channel);
+    const QString full = url.startsWith(QLatin1String("//")) ? QStringLiteral("https:") + url : url;
+    if (full.isEmpty() || key.isEmpty() || m_avatarByName.value(key) == full)
+        return;
+    m_avatarByName.insert(key, full);
+    if (m_avatarNamesDirty)
+        return;
+    m_avatarNamesDirty = true;
+    QTimer::singleShot(3000, this, [this] {
+        m_avatarNamesDirty = false;
+        QVariantMap keep;
+        for (auto a = m_avatarByName.cbegin(); a != m_avatarByName.cend() && keep.size() < 800; ++a)
+            keep.insert(a.key(), a.value());
+        QSettings().setValue("youtube/avatarsByName", keep);
+    });
+}
+
 bool SearchPage::showingVideos(const QString &title) const
 {
     return m_homeFixed && m_homeGrid->isVisible() && m_homeStatus->text() == title;
@@ -1232,25 +1260,9 @@ int SearchPage::appendHome(const QVector<ytmusic::Item> &items)
             m_avatarOf.insert(it.channelId, avatar);
         if (avatar.isEmpty())
             avatar = m_avatarOf.value(it.channelId);
-        // "FearZ - Topic" on a card is "FearZ" in History: one key for both.
-        QString nameKey = it.artist.trimmed().toLower();
-        if (nameKey.endsWith(QLatin1String(" - topic")))
-            nameKey.chop(8);
-        if (!avatar.isEmpty() && !nameKey.isEmpty() && m_avatarByName.value(nameKey) != avatar) {
-            m_avatarByName.insert(nameKey, avatar);
-            if (!m_avatarNamesDirty) {
-                m_avatarNamesDirty = true;
-                QTimer::singleShot(3000, this, [this] {
-                    m_avatarNamesDirty = false;
-                    QVariantMap keep;
-                    for (auto a = m_avatarByName.cbegin(); a != m_avatarByName.cend() && keep.size() < 800; ++a)
-                        keep.insert(a.key(), a.value());
-                    QSettings().setValue("youtube/avatarsByName", keep);
-                });
-            }
-        }
-        if (avatar.isEmpty() && !nameKey.isEmpty())
-            avatar = m_avatarByName.value(nameKey);
+        rememberAvatar(it.artist, avatar);
+        if (avatar.isEmpty())
+            avatar = m_avatarByName.value(avatarKey(it.artist));
         row->setData(tiles::kAvatarRole, avatar);
         row->setToolTip(it.title + QStringLiteral("\n") + byline);
         m_homeGrid->addItem(row);
@@ -1302,13 +1314,14 @@ void SearchPage::showChannelOf(const ytmusic::Item &video)
         return isVisible() && m_views->currentWidget() == m_homePage &&
                std::any_of(m_home.cbegin(), m_home.cend(), [&id](const ytmusic::Item &it) { return it.id == id; });
     };
-    m_client.channelOf(video.id, [this, video, still](const QString &channelId) {
+    m_client.channelOf(video.id, [this, video, still](const ytmusic::Item &channel) {
         if (!still())
             return;
-        if (!channelId.isEmpty())
-            showChannel(channelId, video.artist);
+        if (!channel.channelId.isEmpty())
+            showChannel(channel.channelId, video.artist.isEmpty() ? channel.artist : video.artist);
         else if (onToast)
-            onToast(QStringLiteral("Couldn't open %1's channel. Try again in a moment.").arg(video.artist));
+            onToast(video.artist.isEmpty() ? QStringLiteral("Couldn't open the channel. Try again in a moment.")
+                                           : QStringLiteral("Couldn't open %1's channel. Try again in a moment.").arg(video.artist));
     });
 }
 

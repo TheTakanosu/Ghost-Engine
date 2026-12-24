@@ -204,6 +204,7 @@ public:
     void setSubscribers(qlonglong count);       // under the name; below 0: none known
     // The line over the description alone, which stays open or folded.
     void setMeta(const QString &meta, const QString &fullMeta);
+    void setLiveSince(qint64 began) { m_liveSince = began; m_liveOffset = 0; }   // 0: not known
     static QString compactCount(qlonglong count);   // 1.23K, 12.3K, 1.23M
     void setSubscribersText(const QString &text);   // as YouTube words it: "527M subscribers"
     // Like (1), dislike (-1) or neither (0), for this app only.
@@ -355,6 +356,9 @@ private:
     QLabel *m_time;
     QPushButton *m_live = nullptr;
     bool m_isLive = false;
+    qint64 m_liveSince = 0;     // when the stream began, seconds since 1970
+    double m_liveOffset = 0;    // how much of it came before the timeline's start
+    double liveOffset(double duration);
     QPushButton *m_mute;
     QSlider *m_volume;
     QPushButton *m_subs;

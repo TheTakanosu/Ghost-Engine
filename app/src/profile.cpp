@@ -439,6 +439,26 @@ void ListeningStats::clearHistory()
     save();
 }
 
+void ListeningStats::nameChannel(const QString &id, const QString &channel)
+{
+    if (id.isEmpty() || channel.isEmpty())
+        return;
+    QJsonArray history = m_data.value("history").toArray();
+    bool named = false;
+    for (qsizetype i = 0; i < history.size(); ++i) {
+        QJsonObject o = history[i].toObject();
+        if (o.value("id").toString() != id || !o.value("video").toBool() || !o.value("artist").toString().isEmpty())
+            continue;
+        o["artist"] = channel;
+        history[i] = o;
+        named = true;
+    }
+    if (!named)
+        return;
+    m_data["history"] = history;
+    save();
+}
+
 int ListeningStats::forget(const QString &id, const QString &title, const QString &artist)
 {
     const auto same = [&](const QJsonObject &o) {
