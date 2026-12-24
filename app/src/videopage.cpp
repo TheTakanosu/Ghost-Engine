@@ -1680,6 +1680,7 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     box->addLayout(nameRow);
     box->addWidget(m_list);
     m_chat = new LiveChatView;
+    m_chat->onOpenChanged = [this] { showChatButton(); };
     side->addWidget(m_chat);
     side->addWidget(m_listBox);
     side->addWidget(m_relatedName);
@@ -2153,6 +2154,11 @@ QWidget *VideoPage::buildControls()
         execAbove(menu, m_audio);
     });
     m_audio->setParent(bar);   // its menu is the More menu's now
+    // The stream's chat, put away or brought back (Batin, 2026-12-24).
+    m_chatButton = glyphButton(QString(QChar(0xE8F2)), "Live chat");
+    m_chatButton->hide();
+    connect(m_chatButton, &QPushButton::clicked, this, [this] { m_chat->setOpen(!m_chat->isOpen()); });
+    row->addWidget(m_chatButton);
     row->addWidget(m_subs);
     row->addWidget(m_quality);
     row->addWidget(m_speed);
@@ -2528,6 +2534,7 @@ void VideoPage::setDescription(const QString &text, const QString &meta, const Q
 void VideoPage::setLiveChat(const QString &videoId)
 {
     m_chat->setVideo(videoId);
+    showChatButton();
     if (!videoId.isEmpty())
         m_comments->setVideo(QString());   // a stream has none until it ends
 }
@@ -2698,6 +2705,14 @@ void VideoPage::setPaused(bool paused)
     m_miniPlay->setIcon(paused ? icons::Icon::Play : icons::Icon::Pause);
 }
 
+void VideoPage::showChatButton()
+{
+    // Not in full screen: the chat is on the page.
+    m_chatButton->setVisible(!m_controlsCompactNow && !m_full && !m_chat->video().isEmpty());
+    static_cast<FlatButton *>(m_chatButton)->setOn(m_chat->isOpen());
+    m_chatButton->setToolTip(m_chat->isOpen() ? QStringLiteral("Hide the live chat") : QStringLiteral("Show the live chat"));
+}
+
 void VideoPage::showSubtitlesButton()
 {
     // YouTube gives a stream on air none outside its own page: a button that
@@ -2803,6 +2818,7 @@ void VideoPage::setCinema(bool cinema)
         hideSeekPreview();
     m_info->setVisible(!m_full);
     m_side->setVisible(!m_full);
+    showChatButton();
     // Full screen is the picture alone: nothing to scroll to.
     m_page->setVerticalScrollBarPolicy(m_full ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
     if (m_full)
@@ -2834,6 +2850,7 @@ void VideoPage::setControlsCompact(bool compact)
     m_controlsCompactNow = compact;
     m_audio->hide();   // in the More menu
     showSubtitlesButton();
+    showChatButton();
     m_controls->layout()->activate();
 }
 

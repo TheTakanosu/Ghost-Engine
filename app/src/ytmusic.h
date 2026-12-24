@@ -136,6 +136,8 @@ struct ChatMessage {
     QString photo;         // their picture's address
     QString amount;        // a Super Chat's, "$5.00"
     Role role = Viewer;
+    QString note;          // what happened, beside the words: "Welcome to ...!", "Sent 5 gift memberships"
+    quint32 ground = 0;    // a Super Chat's or a new member's colour behind it (0xRRGGBB), 0 for none
     QVector<Part> parts;
 };
 struct ChatPage {

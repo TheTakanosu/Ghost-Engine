@@ -164,7 +164,13 @@ private:
     {
         const qreal z = theme::zoom();
         const bool light = theme::c().light;
-        const QString name = m.role == ytmusic::ChatMessage::Moderator ? (light ? QStringLiteral("#2f5fe0") : QStringLiteral("#6f9bff"))
+        // Paid for or joined: its colour behind it, as on YouTube, and words
+        // that can be read on that.
+        const QColor ground = m.ground ? QColor::fromRgb(QRgb(m.ground)) : QColor();
+        const QColor ink = !ground.isValid() ? theme::text()
+                         : qGray(ground.rgb()) > 120 ? QColor(0x11, 0x11, 0x11) : QColor(Qt::white);
+        const QString name = ground.isValid() ? ink.name()
+                           : m.role == ytmusic::ChatMessage::Moderator ? (light ? QStringLiteral("#2f5fe0") : QStringLiteral("#6f9bff"))
                            : m.role == ytmusic::ChatMessage::Member ? (light ? QStringLiteral("#107516") : QStringLiteral("#3fbf6b"))
                                                                     : theme::c().muted.name();
         QString html = QStringLiteral("<img src=\"%1#face\" width=\"%2\" height=\"%3\" style=\"vertical-align: middle;\">")
@@ -181,8 +187,11 @@ private:
         html += QStringLiteral("&nbsp;&nbsp;");
         if (!m.amount.isEmpty())
             html += QStringLiteral("<span style=\"color:%1; font-weight:700;\">%2</span>&nbsp; ")
-                        .arg(light ? QStringLiteral("#b26a00") : QStringLiteral("#ffb300"), m.amount.toHtmlEscaped());
-        html += QStringLiteral("<span style=\"color:%1;\">").arg(theme::text().name());
+                        .arg(ground.isValid() ? ink.name() : light ? QStringLiteral("#b26a00") : QStringLiteral("#ffb300"),
+                             m.amount.toHtmlEscaped());
+        if (!m.note.isEmpty())
+            html += QStringLiteral("<span style=\"color:%1; font-weight:600;\">%2</span>&nbsp; ").arg(ink.name(), m.note.toHtmlEscaped());
+        html += QStringLiteral("<span style=\"color:%1;\">").arg(ink.name());
         const int side = qRound(22 * z);
         for (const ytmusic::ChatMessage::Part &part : m.parts)
             html += part.picture.isEmpty()
@@ -198,6 +207,8 @@ private:
         format.setLeftMargin(qRound(40 * z));
         format.setTextIndent(-qRound(40 * z));
         format.setBottomMargin(9 * z);
+        if (ground.isValid())
+            format.setBackground(ground);
         cursor.setBlockFormat(format);
         cursor.insertHtml(html);
     }
@@ -217,10 +228,8 @@ LiveChatView::LiveChatView(QWidget *parent) : QWidget(parent)
     m_toggle->setObjectName("link");
     m_toggle->setCursor(Qt::PointingHandCursor);
     m_toggle->setFocusPolicy(Qt::NoFocus);
-    connect(m_toggle, &QPushButton::clicked, this, [this] {
-        setOpen(!m_open);
-        QSettings().setValue("video/chat", m_open);
-    });
+    m_toggle->setText(QStringLiteral("Hide"));
+    connect(m_toggle, &QPushButton::clicked, this, [this] { setOpen(false); });
     m_text = new ChatText;
     // Over the words at the foot, as Sync lyrics is over the lyrics.
     m_newest = new QPushButton(QStringLiteral("Jump to newest"), m_text);
@@ -261,7 +270,7 @@ LiveChatView::LiveChatView(QWidget *parent) : QWidget(parent)
     m_pollTimer.setInterval(kPollMs);
     connect(&m_pollTimer, &QTimer::timeout, this, &LiveChatView::poll);
     connect(&m_dripTimer, &QTimer::timeout, this, &LiveChatView::drip);
-    setOpen(m_open);
+    fit();
     hide();
 }
 
@@ -278,7 +287,7 @@ void LiveChatView::setVideo(const QString &videoId)
     m_first = true;
     m_failed = 0;
     m_text->wipe();
-    setVisible(!videoId.isEmpty());
+    setVisible(m_open && !videoId.isEmpty());
     if (videoId.isEmpty()) {
         m_pollTimer.stop();
         return;
@@ -291,13 +300,15 @@ void LiveChatView::setVideo(const QString &videoId)
 void LiveChatView::setOpen(bool open)
 {
     m_open = open;
-    m_toggle->setText(open ? QStringLiteral("Hide") : QStringLiteral("Show"));
-    m_text->setVisible(open);
-    fit();
-    m_status->setVisible(open && !m_status->text().isEmpty());
-    m_newest->setVisible(open && !m_text->atEnd());
-    if (open)
+    QSettings().setValue("video/chat", open);
+    setVisible(open && !m_video.isEmpty());
+    if (onOpenChanged)
+        onOpenChanged();
+    if (open) {
+        fit();
+        m_text->toEnd();
         poll();
+    }
 }
 
 void LiveChatView::setRoom(int height)

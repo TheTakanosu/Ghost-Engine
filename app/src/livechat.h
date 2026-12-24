@@ -24,13 +24,15 @@ public:
 
     void setVideo(const QString &videoId);   // empty: not a stream, nothing shown
     QString video() const { return m_video; }
+    void setOpen(bool open);     // closed, all of it goes; the video's bar has the button that brings it back
+    bool isOpen() const { return m_open; }
+    std::function<void()> onOpenChanged;
     void setRoom(int height);   // the picture's height beside it; 0: not beside it
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
-    void setOpen(bool open);
     void fit();
     void placeNewest();
     void poll();

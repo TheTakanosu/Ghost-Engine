@@ -158,6 +158,7 @@ end)
 -- The app shows "LIVE" and "Go live" by this.
 mp.register_event("start-file", function()
     mp.set_property_native("user-data/ghost/live", false)
+    mp.set_property_native("user-data/ghost/live-near", false)
     sound_only = false
     short_segments = false
     skip_from = nil
@@ -243,7 +244,10 @@ mp.add_hook("on_load", 11, function()
     mp.msg.info("live stream: the HLS master playlist, sound and picture together" ..
                 (rate and (" (up to " .. rate .. " b/s)") or ""))
     local small = only_wanted(manifest, rate or 100000000)
-    lavf["live_start_index"] = short_segments and "-8" or "-2"
+    -- Six of them: 3 s from the end after what is gone past, never waiting in
+    -- 40 s of a stream at 1080p; eight played 6 s from it (2026-12-24).
+    mp.set_property_native("user-data/ghost/live-near", short_segments)
+    lavf["live_start_index"] = short_segments and "-6" or "-2"
     mp.set_property_native("file-local-options/demuxer-lavf-o", lavf)
     -- A file here, so mpv takes the stream for one on this disk and reads
     -- nothing ahead unless told.

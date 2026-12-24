@@ -656,7 +656,7 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     auto *tabRow = new QHBoxLayout(m_channelTabs);
     tabRow->setContentsMargins(8, 0, 8, 8);
     tabRow->setSpacing(8);
-    const QStringList tabNames{QStringLiteral("Videos"), QStringLiteral("Live"), QStringLiteral("Playlists")};
+    const QStringList tabNames{QStringLiteral("All"), QStringLiteral("Videos"), QStringLiteral("Live"), QStringLiteral("Playlists")};
     for (int i = 0; i < tabNames.size(); ++i) {
         auto *tab = new QPushButton(tabNames[i]);
         tab->setObjectName("chip");
@@ -1372,6 +1372,7 @@ void SearchPage::showChannel(const QString &channelId, const QString &name)
         chip->setChecked(false);
     m_homeStatus->hide();
     m_channelTab = 0;
+    m_channelLive = {};
     m_channelTabEmpty = false;
     {
         const auto tabs = m_channelTabs->findChildren<QPushButton *>();
@@ -1384,9 +1385,8 @@ void SearchPage::showChannel(const QString &channelId, const QString &name)
     m_homeGrid->verticalScrollBar()->setValue(0);
     homeMore();
     // On air now: its stream leads the videos, the picture ringed in red.
-    const int liveSerial = m_homeSerial;
-    m_client.liveNow(channelId, [this, liveSerial](const ytmusic::Item &live) {
-        if (liveSerial != m_homeSerial || live.id.isEmpty())
+    m_client.liveNow(channelId, [this, channelId](const ytmusic::Item &live) {
+        if (channelId != m_homeChannelId || live.id.isEmpty())
             return;
         m_channelHeader->setLive(true);
         ytmusic::Item first = live;
@@ -1395,21 +1395,29 @@ void SearchPage::showChannel(const QString &channelId, const QString &name)
             if (onPlay)
                 onPlay({first}, m_homeChannelName, 0, false, false);
         };
-        if (m_channelTab != 0)
-            return;
-        QVector<ytmusic::Item> items{first};
-        for (const ytmusic::Item &it : std::as_const(m_home))
-            if (it.id != live.id)
-                items << it;
-        m_home.clear();
-        m_homeSeen.clear();
-        m_homeGrid->clear();
-        appendHome(items);
+        m_channelLive = first;
+        pinLive();
     });
     QTimer::singleShot(0, this, &SearchPage::fitHomeGrid);
     if (onChannelShown)
         onChannelShown(channelId, name);
     noteView(QStringLiteral("channel:") + channelId, [this, channelId, name] { showChannel(channelId, name); }, name);
+}
+
+void SearchPage::pinLive()
+{
+    // What is on air is no video of the channel's yet: it leads All, and
+    // Videos is its videos alone (Batin, 2026-12-24).
+    if (m_channelTab != 0 || m_channelLive.id.isEmpty() || m_home.value(0).id == m_channelLive.id)
+        return;
+    QVector<ytmusic::Item> items{m_channelLive};
+    for (const ytmusic::Item &it : std::as_const(m_home))
+        if (it.id != m_channelLive.id)
+            items << it;
+    m_home.clear();
+    m_homeSeen.clear();
+    m_homeGrid->clear();
+    appendHome(items);
 }
 
 void SearchPage::setChannelTab(int tab)
@@ -1427,6 +1435,8 @@ void SearchPage::setChannelTab(int tab)
     m_homeSeen.clear();
     m_homeNext.clear();
     m_homeGrid->clear();
+    pinLive();
+    m_homeLoading = false;
     homeMore();
 }
 
@@ -1571,7 +1581,9 @@ void SearchPage::homeMore()
 
     // A channel's page: its Videos tab, page after page.
     if (!m_homeChannelId.isEmpty()) {
-        if ((!m_home.isEmpty() && m_homeNext.isEmpty()) || m_channelTabEmpty)
+        // The stream alone under All: its videos are still to come.
+        const bool begun = m_home.size() > (m_home.value(0).id == m_channelLive.id && !m_channelLive.id.isEmpty() ? 1 : 0);
+        if ((begun && m_homeNext.isEmpty()) || m_channelTabEmpty)
             return;
         m_homeLoading = true;
         m_client.channelVideos(m_homeChannelId, m_homeNext, [this, add, serial](ytmusic::ChannelPage page) {
@@ -1579,8 +1591,8 @@ void SearchPage::homeMore()
                 return;
             if (page.videos.isEmpty() && m_home.isEmpty() && !page.name.isEmpty()) {
                 m_channelTabEmpty = true;   // it has none: not asked again and again
-                if (onToast && m_channelTab > 0)
-                    onToast(m_channelTab == 1 ? QStringLiteral("%1 has no streams.").arg(page.name)
+                if (onToast && m_channelTab > 1)
+                    onToast(m_channelTab == 2 ? QStringLiteral("%1 has no streams.").arg(page.name)
                                               : QStringLiteral("%1 has no playlists.").arg(page.name));
             }
             m_homeNext = page.next;
@@ -1600,7 +1612,7 @@ void SearchPage::homeMore()
                     it.avatar = page.avatar.isEmpty() ? m_avatarOf.value(m_homeChannelId) : page.avatar;
             }
             add(page.videos);
-        }, ytmusic::Client::ChannelTab(m_channelTab));
+        }, ytmusic::Client::ChannelTab(qMax(0, m_channelTab - 1)));   // All is the videos with what is on air
         return;
     }
     const bool mixed = m_homeChannel.isEmpty() && !m_homeSearch && homeTaste;

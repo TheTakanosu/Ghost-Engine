@@ -103,7 +103,9 @@ public:
     void setHomeScroll(int value);
     // A channel's own videos, all of them page by page, under its name.
     void showChannel(const QString &channelId, const QString &name);
-    void setChannelTab(int tab);   // 0 its videos, 1 its streams, 2 its playlists
+    // 0 all: what is on air, then its videos; 1 its videos; 2 its streams; 3 its playlists
+    void setChannelTab(int tab);
+    void pinLive();
     void openVideoPlaylist(const QString &id, const QString &title);
     void showChannelOf(const ytmusic::Item &video);   // its channel looked up first when not known
     // "Show less from this channel": its cards on the home put away (Undo on
@@ -217,6 +219,7 @@ private:
     tiles::VideoCardDelegate *m_homeCards = nullptr;
     QWidget *m_channelTabs = nullptr;
     int m_channelTab = 0;
+    ytmusic::Item m_channelLive;   // on air now, first under All
     bool m_channelTabEmpty = false;
     QVector<ytmusic::Item> m_home;
     QStringList m_homeQueries;    // recent YouTube searches still to show a few of

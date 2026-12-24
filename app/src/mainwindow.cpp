@@ -2111,6 +2111,14 @@ MainWindow::MainWindow()
         } else if (live && (name == "time-pos" || name == "duration" || name == "pause")) {
             const double at = m_mpv.property("time-pos").toDouble();
             const double end = m_mpv.property("duration").toDouble();
+            // Sped up it soon has nothing left to play, and stopped at every
+            // new second (Batin, 2026-12-24: 3x on a stream). Caught up, it
+            // goes on at the speed things happen.
+            const bool closeBy = m_mpv.property("user-data/ghost/live-near").toBool();
+            if (name == "time-pos" && end > 0 && end - at < (closeBy ? 5 : 10) && m_mpv.property("speed").toDouble() > 1.001) {
+                m_mpv.setProperty("speed", 1.0);
+                toast("Caught up with the stream: back to normal speed.");
+            }
             const bool behind = end > 0 && end - at > kLiveBehind;
             if (behind != m_liveBehind) {
                 m_liveBehind = behind;
@@ -2124,7 +2132,7 @@ MainWindow::MainWindow()
         // Not the very end: there it waits for each new segment and falls
         // back to where the next one is anyway (measured, 2026-11-12).
         if (end > 0)
-            m_mpv.command({"seek", qMax(0.0, end - kLiveGoTo), "absolute"});
+            m_mpv.command({"seek", qMax(0.0, end - (m_mpv.property("user-data/ghost/live-near").toBool() ? 4 : kLiveGoTo)), "absolute"});
         else
             m_mpv.command({"playlist-play-index", "current"});
         m_liveBehind = false;
@@ -5805,6 +5813,28 @@ void MainWindow::exportPlaylistText(int index)
         ghost::Box::warning(this, "Export as text", "The file couldn't be written there.");
 }
 
+namespace {
+// Its ground painted by hand: a style sheet's does not hold on a floating
+// window, and the number stood bare on the video.
+class ZoomPill : public QLabel {
+public:
+    using QLabel::QLabel;
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        {
+            QPainter p(this);
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(theme::c().tick, 1));
+            p.setBrush(theme::c().raisedHover);
+            p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), height() / 2.0 - 0.5, height() / 2.0 - 0.5);
+        }
+        QLabel::paintEvent(event);
+    }
+};
+} // namespace
+
 void MainWindow::changeZoom(qreal step)
 {
     // Wheel steps gathered and applied once the wheel rests: each step
@@ -5832,17 +5862,21 @@ void MainWindow::changeZoom(qreal step)
         });
     }
     if (!m_zoomPill) {
-        m_zoomPill = new QLabel(centralWidget());
+        // A window of its own: mpv's picture is one too, and covered it on a
+        // video's page (Batin, 2026-12-24).
+        m_zoomPill = new ZoomPill(this, Qt::Tool | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint |
+                                          Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput);
         m_zoomPill->setAlignment(Qt::AlignCenter);
-        m_zoomPill->setAttribute(Qt::WA_TransparentForMouseEvents);
+        m_zoomPill->setAttribute(Qt::WA_TranslucentBackground);
+        m_zoomPill->setAttribute(Qt::WA_ShowWithoutActivating);
     }
     // Fixed pixels, not the theme's: it must not change with what it shows.
     // The theme's raised card and its line: dark on dark was not seen.
-    m_zoomPill->setStyleSheet(theme::css(QStringLiteral("QLabel { background: @raisedHover; color: @textBright; border: 1px solid @tick;"
-                                                        " border-radius: 22px; font-size: 15px; font-weight: 700; padding: 0 22px; }")));
+    m_zoomPill->setStyleSheet(theme::css(QStringLiteral("QLabel { background: transparent; color: @textBright; border: none;"
+                                                        " font-size: 15px; font-weight: 700; padding: 0 22px; }")));
     m_zoomPill->setText(QStringLiteral("%1%").arg(qRound(m_zoomTarget * 100)));
     m_zoomPill->resize(120, 44);
-    m_zoomPill->move((centralWidget()->width() - 120) / 2, 70);
+    m_zoomPill->move(centralWidget()->mapToGlobal(QPoint((centralWidget()->width() - 120) / 2, 70)));
     m_zoomPill->show();
     m_zoomPill->raise();
     m_zoomSoon->start(350);

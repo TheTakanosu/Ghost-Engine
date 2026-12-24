@@ -587,8 +587,28 @@ void Client::chat(const QString &token, std::function<void(ChatPage)> done)
         for (const QJsonValue &v : chat.value("actions").toArray()) {
             const QJsonObject item = v.toObject().value("addChatItemAction").toObject().value("item").toObject();
             const QJsonObject paid = item.value("liveChatPaidMessageRenderer").toObject();
-            const QJsonObject said = paid.isEmpty() ? item.value("liveChatTextMessageRenderer").toObject() : paid;
+            // Who paid, joined or gave memberships, each its own kind of row.
+            const QJsonObject sticker = item.value("liveChatPaidStickerRenderer").toObject();
+            const QJsonObject member = item.value("liveChatMembershipItemRenderer").toObject();
+            const QJsonObject gifts = item.value("liveChatSponsorshipsGiftPurchaseAnnouncementRenderer").toObject()
+                                          .value("header").toObject().value("liveChatSponsorshipsHeaderRenderer").toObject();
+            const QJsonObject said = !paid.isEmpty() ? paid : !sticker.isEmpty() ? sticker : !member.isEmpty() ? member
+                                   : !gifts.isEmpty() ? gifts : item.value("liveChatTextMessageRenderer").toObject();
             ChatMessage m;
+            if (!paid.isEmpty())
+                m.ground = quint32(paid.value("bodyBackgroundColor").toDouble()) & 0xFFFFFF;
+            else if (!sticker.isEmpty())
+                m.ground = quint32(sticker.value("backgroundColor").toDouble()) & 0xFFFFFF;
+            else if (!member.isEmpty() || !gifts.isEmpty())
+                m.ground = 0x0F9D58;
+            if (!sticker.isEmpty()) {
+                m.note = QStringLiteral("sent a sticker");
+            } else if (!member.isEmpty()) {
+                const QString since = runs(member.value("headerPrimaryText"));   // "Member for 5 months"
+                m.note = since.isEmpty() ? runs(member.value("headerSubtext")) : since;
+            } else if (!gifts.isEmpty()) {
+                m.note = runs(gifts.value("primaryText"));
+            }
             m.author = runs(said.value("authorName"));
             if (m.author.isEmpty())
                 m.author = said.value("authorName").toObject().value("simpleText").toString();
@@ -615,7 +635,7 @@ void Client::chat(const QString &token, std::function<void(ChatPage)> done)
                                                                           : emoji.value("emojiId").toString(),
                                     emoji.value("image").toObject().value("thumbnails").toArray().last().toObject().value("url").toString()});
             }
-            if (!m.parts.isEmpty() || !m.amount.isEmpty())
+            if (!m.parts.isEmpty() || !m.amount.isEmpty() || !m.note.isEmpty())
                 page.messages << m;
         }
         done(page);

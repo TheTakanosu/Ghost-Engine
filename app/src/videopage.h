@@ -149,6 +149,7 @@ public:
     class CommentsView *comments() const { return m_comments; }
     class LiveChatView *chat() const { return m_chat; }
     void showSubtitlesButton();
+    void showChatButton();
     void setLiveChat(const QString &videoId);   // a stream on air: its chat, in place of comments
     void checkComments();
     // What mpv says: position and length in seconds, paused or not, its
@@ -335,6 +336,7 @@ private:
     QPushButton *m_toAudio = nullptr;
     class CommentsView *m_comments = nullptr;
     class LiveChatView *m_chat = nullptr;
+    QPushButton *m_chatButton = nullptr;
     QWidget *m_card;            // the description's box
     QLabel *m_meta;
     QTextBrowser *m_description = nullptr;

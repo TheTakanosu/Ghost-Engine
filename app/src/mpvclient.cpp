@@ -14,6 +14,7 @@ const char *const kObserved[] = {
     "playlist-pos", "playlist-count", "path", "user-data/ghost/source",
     "metadata/by-key/uploader", "metadata/by-key/artist", "chapter-list", "playlist-path", "loop-playlist", "loop-file", "user-data/ghost/audio", "mute", "pid", "playlist", "track-list", "speed", "ytdl-format", "video-params/aspect", "user-data/ghost/video-on", "user-data/ghost/video-panel",
     "user-data/ghost/live",   // livesync.lua: a stream on air
+    "user-data/ghost/live-near",   // and one that is played a few seconds from its end
     "current-ao",             // "null" while no sound device could be opened
     "eof-reached",            // a video at its end (keep-open): the Up next card
     "user-data/ghost/skipped",   // sponsorblock.lua: a part skipped (the Undo note)
