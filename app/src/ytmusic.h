@@ -125,6 +125,23 @@ QString searchRegion();
 // Windows' Location as a two-letter code, empty when it is not a country.
 QString windowsRegion();
 
+// One message of a live stream's chat: words and a channel's own emoji.
+struct ChatMessage {
+    enum Role { Viewer, Member, Moderator, Owner };
+    struct Part {
+        QString text;
+        QString picture;   // an emoji's address; the text is its name then
+    };
+    QString author;
+    QString amount;        // a Super Chat's, "$5.00"
+    Role role = Viewer;
+    QVector<Part> parts;
+};
+struct ChatPage {
+    QVector<ChatMessage> messages;
+    QString next;          // empty: no more to be had with this
+};
+
 class Client : public QObject {
     Q_OBJECT
 public:
@@ -189,10 +206,18 @@ public:
     // ago", as its page keeps them fresh. live is false once it has ended.
     struct Watching {
         bool live = false;
+        QString title;
         qlonglong count = -1;
         QString started;
     };
     void watching(const QString &videoId, std::function<void(Watching)> done);
+    // The stream a channel has on air now (id and title), or an empty item.
+    // answered is false when YouTube could not be asked. About 1 KB, where
+    // liveNow reads the channel's whole page, some 350.
+    void onAir(const QString &channelId, std::function<void(bool answered, Item stream)> done);
+    // A stream's chat: the way in, then page by page.
+    void chatStart(const QString &videoId, std::function<void(QString token)> done);
+    void chat(const QString &token, std::function<void(ChatPage)> done);
 
     // A video's top comments, 20 at a time; commentsPage with a page's next
     // (or a comment's repliesToken) brings the rest. Nothing is written or

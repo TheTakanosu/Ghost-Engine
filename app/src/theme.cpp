@@ -420,9 +420,13 @@ void apply(QApplication &app)
             if (g_kind == Kind::System)
                 apply(app);
         });
+        // Once: neither changes with the theme or the zoom. Set again at each
+        // zoom, the style took over half of its 1.4 s standstill, and the
+        // filters piled up, each looking at every event of the app (Batin,
+        // 2026-12-24: slow, and as if about to crash).
+        app.setStyle(new ClickToJumpStyle(QStyleFactory::create("Fusion")));
+        app.installEventFilter(new RoundMenus(&app));
     }
-    app.setStyle(new ClickToJumpStyle(QStyleFactory::create("Fusion")));
-    app.installEventFilter(new RoundMenus(&app));
     QFont font("Segoe UI");
     font.setPointSizeF(10 * g_zoom);
     app.setFont(font);

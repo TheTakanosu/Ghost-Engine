@@ -538,6 +538,8 @@ private:
     double m_startSecond = 0;
     QElapsedTimer m_startLost;
     bool m_resetStartThere = true;   // that entry is what mpv is at (a new list reaches it through 0)
+    void noteItem(const ytmusic::Item &it);   // its age and whether it is on air, for the list beside the video
+    QHash<QString, qint64> m_cameAt;   // video id -> when it came out, for those less than a day old
     QSet<QString> m_onAir;   // the streams known to be on air now
     QSet<QString> m_channelNamesAsked;
     void nameChannels();     // the history's videos without a channel

@@ -754,9 +754,13 @@ void VideoCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
     const QColor liveRed(0xE5, 0x2B, 0x2B);
     const bool live = !playing && length.compare(QLatin1String("LIVE"), Qt::CaseInsensitive) == 0;
     if (playing || live) {
+        // Its middle half a pen inside the picture's edge, and its corners as
+        // much tighter: with the picture's own 12 the picture showed outside
+        // the ring there (Batin, 2026-12-24).
+        const qreal pen = playing ? 3.5 : 3;
         QPainterPath ring;
-        ring.addRoundedRect(thumb.adjusted(1.5, 1.5, -1.5, -1.5), 12, 12);
-        painter->setPen(QPen(playing ? theme::accent() : liveRed, playing ? 3.5 : 3));
+        ring.addRoundedRect(thumb.adjusted(pen / 2, pen / 2, -pen / 2, -pen / 2), 12 - pen / 2, 12 - pen / 2);
+        painter->setPen(QPen(playing ? theme::accent() : liveRed, pen));
         painter->drawPath(ring);
     }
     // Watched part way: a red line along the picture's foot, as on YouTube

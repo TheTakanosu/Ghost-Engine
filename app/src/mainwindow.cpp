@@ -14,6 +14,7 @@
 #include "equalizer.h"
 #include "island.h"
 #include "commentsview.h"
+#include "livechat.h"
 #include "listheader.h"
 #include "tour.h"
 #include "searchpopup.h"
@@ -498,6 +499,8 @@ MainWindow::MainWindow()
     m_videoPage->comments()->fetchFirst = [this](const QString &id, CommentsView::Done done) {
         m_ytClient.comments(id, done);
     };
+    m_videoPage->chat()->fetchStart = [this](const QString &id, std::function<void(QString)> done) { m_ytClient.chatStart(id, done); };
+    m_videoPage->chat()->fetchMore = [this](const QString &token, std::function<void(ytmusic::ChatPage)> done) { m_ytClient.chat(token, done); };
     m_videoPage->comments()->fetchMore = [this](const QString &token, CommentsView::Done done) {
         m_ytClient.commentsPage(token, done);
     };
@@ -4492,6 +4495,26 @@ void MainWindow::fillDurations()
     markLikedRows();
 }
 
+void MainWindow::noteItem(const ytmusic::Item &it)
+{
+    if (it.id.isEmpty() || it.kind != ytmusic::Kind::Video)
+        return;
+    if (it.duration.isEmpty() || it.duration.compare(QLatin1String("LIVE"), Qt::CaseInsensitive) == 0) {
+        if (it.extra.contains(QLatin1String("watching")))
+            m_onAir.insert(it.id);
+        return;
+    }
+    m_onAir.remove(it.id);
+    static const QRegularExpression young(QStringLiteral(R"((\d+)\s*(second|minute|hour|s|m|min|h)s? ago)"));
+    const QRegularExpressionMatch m = young.match(it.extra);
+    if (!m.hasMatch())
+        return;
+    const QString unit = m.captured(2);
+    // "16 hours ago" on a channel's page, "16h ago" in the side list.
+    const int seconds = unit.startsWith(QLatin1Char('h')) ? 3600 : unit.startsWith(QLatin1Char('m')) ? 60 : 1;
+    m_cameAt.insert(it.id, QDateTime::currentSecsSinceEpoch() - m.captured(1).toLongLong() * seconds);
+}
+
 QString MainWindow::videoByline(const QString &id)
 {
     // "Channel  ·  3 days ago", as YouTube writes under a video; each part
@@ -4503,8 +4526,12 @@ QString MainWindow::videoByline(const QString &id)
     else
         parts << channel;
     const QDate uploaded = m_resolver.uploadDateFor(id);
+    const qint64 hours = m_cameAt.contains(id) ? (QDateTime::currentSecsSinceEpoch() - m_cameAt.value(id)) / 3600 : 24;
     if (m_onAir.contains(id)) {
         parts << QStringLiteral("live now");
+    } else if (hours < 24) {   // the day alone made it "1 day ago" past midnight
+        parts << (hours < 1 ? QStringLiteral("less than an hour ago") : hours < 2 ? QStringLiteral("1 hour ago")
+                                                                      : QStringLiteral("%1 hours ago").arg(hours));
     } else if (!uploaded.isValid()) {
         m_resolver.requestUploadDate(id);
     } else {
@@ -7099,7 +7126,7 @@ void MainWindow::fillYouTubeSidebar()
     // is on screen (Batın, 2026-11-08: a live channel's name in red).
     if (!m_liveTimer) {
         m_liveTimer = new QTimer(this);
-        m_liveTimer->setInterval(4 * 60 * 1000);
+        m_liveTimer->setInterval(2 * 60 * 1000);
         connect(m_liveTimer, &QTimer::timeout, this, [this] {
             if (m_ytSidebar && m_ytSidebar->isVisible() && !isMinimized())
                 checkLive();
@@ -7111,32 +7138,56 @@ void MainWindow::fillYouTubeSidebar()
 
 void MainWindow::checkLive()
 {
-    const auto channels = following();
+    // Six at a time, about 1 KB each, and each row marked as its answer
+    // comes. Every channel's whole page was asked for at once, 350 KB each:
+    // with many followed all of them timed out, none was ever marked, and
+    // the stream being watched lost the line to them (Batin, 2026-12-24:
+    // Jynxzi on air and not shown so).
+    const auto channels = std::make_shared<QList<QPair<QString, QString>>>(following());
     const int serial = ++m_liveSerial;
-    auto found = std::make_shared<QHash<QString, ytmusic::Item>>();
-    auto left = std::make_shared<int>(channels.size());
-    if (channels.isEmpty()) {
-        m_liveNow.clear();
-        markLive();
-        return;
-    }
-    for (const auto &[id, name] : channels) {
-        m_ytClient.liveNow(id, [this, serial, found, left, id = id](const ytmusic::Item &live) {
+    const auto next = std::make_shared<int>(0);
+    const auto mark = [this](const QString &id) {
+        for (int i = 0; i < m_ytChannels->count(); ++i)
+            if (m_ytChannels->item(i)->data(Qt::UserRole).toString() == id)
+                markLiveRow(i);
+    };
+    // The step holds itself only weakly; the request under way holds it.
+    const auto step = std::make_shared<std::function<void()>>();
+    *step = [this, channels, serial, next, mark, weak = std::weak_ptr(step)] {
+        const auto self = weak.lock();
+        if (!self || serial != m_liveSerial || *next >= channels->size())
+            return;
+        const auto [id, name] = channels->at((*next)++);
+        const auto told = [this, serial, mark, self, id = id, name = name](bool answered, ytmusic::Item live) {
             if (serial != m_liveSerial)
                 return;
+            if (answered && live.id != m_liveNow.value(id).id) {
+                live.artist = name;
+                if (live.id.isEmpty())
+                    m_liveNow.remove(id);
+                else
+                    m_liveNow.insert(id, live);
+                mark(id);
+            }
+            (*self)();
+        };
+        if (m_channelAvatars.contains(id)) {
+            m_ytClient.onAir(id, told);
+            return;
+        }
+        // Its page only for a channel whose picture is not known yet.
+        m_ytClient.liveNow(id, [this, told, mark, id = id](const ytmusic::Item &live) {
             const QString avatar = live.avatar.startsWith(QLatin1String("//")) ? QStringLiteral("https:") + live.avatar : live.avatar;
-            if (!avatar.isEmpty() && m_channelAvatars.value(id) != avatar) {
+            if (!avatar.isEmpty()) {
                 m_channelAvatars.insert(id, avatar);
                 QSettings().setValue(QStringLiteral("youtube/avatars/") + id, avatar);
+                mark(id);
             }
-            if (!live.id.isEmpty())
-                found->insert(id, live);
-            if (--*left == 0) {
-                m_liveNow = *found;
-                markLive();
-            }
+            told(!avatar.isEmpty() || !live.id.isEmpty(), live);
         });
-    }
+    };
+    for (int i = 0; i < 6; ++i)
+        (*step)();
 }
 
 QPixmap MainWindow::channelFace(const QString &id, bool live, int shown)
@@ -10631,6 +10682,8 @@ void MainWindow::askSide(bool more)
     };
     const auto page = [this, id, show] {
         m_ytClient.relatedPage(id, m_sideNext, [this, id, show](QVector<ytmusic::Item> items, const QString &after) {
+            for (const ytmusic::Item &it : std::as_const(items))
+                noteItem(it);
             if (id != m_sideId)
                 return;
             m_sideBusy = false;
@@ -10892,6 +10945,7 @@ void MainWindow::addRelated(const QString &list, const QString &id, const QStrin
         for (const ytmusic::Item &it : items) {
             if (it.id.isEmpty() || m_relatedSeen.contains(it.id) || disliked.contains(it.id))
                 continue;
+            noteItem(it);
             m_relatedSeen.insert(it.id);
             add << PlaylistEntry{it.lineTitle(), it.target(), {}};
             if (add.size() >= 20)
@@ -10996,6 +11050,7 @@ void MainWindow::describeVideo(const QString &id)
         m_watchingId.clear();
         m_watchingShort.clear();
         m_watchingFull.clear();
+        m_videoPage->setLiveChat(QString());
     }
     // Only for videos, only once each: one yt-dlp call that downloads
     // nothing, after the video has started, so it never delays playing.
@@ -11094,6 +11149,9 @@ void MainWindow::describeVideo(const QString &id)
             m_onAir.remove(id);
         }
         m_videoPage->setLiveSince(onAir && timed ? at : 0);
+        m_videoPage->setLiveChat(onAir ? id : QString());
+        if (onAir && timed)
+            m_cameAt.remove(id);
         if (onAir && m_watchingId == id) {
             if (!m_watchingShort.isEmpty())   // shown again: newer than what was kept
                 m_videoPage->setMeta(m_watchingShort, m_watchingFull);
@@ -12094,8 +12152,10 @@ void MainWindow::playFound(const QVector<ytmusic::Item> &items, const QString &n
     if (audio)
         body += "#GHOST_AUDIO\r\n";
     body += QStringLiteral("#PLAYLIST:%1\r\n").arg(name).toUtf8();
-    for (const ytmusic::Item &it : items)
+    for (const ytmusic::Item &it : items) {
+        noteItem(it);
         body += QStringLiteral("#EXTINF:-1, %1\r\n%2\r\n").arg(it.lineTitle(), it.target()).toUtf8();
+    }
     const QString path = dir + '/' + QString::fromLatin1(QCryptographicHash::hash(body, QCryptographicHash::Sha1).toHex().left(16)) + QStringLiteral(".m3u");
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(body) != body.size()) {
@@ -12881,6 +12941,8 @@ void MainWindow::startPreview(int index)
         m_videoPage->setList(tab.title, {{tab.title, tab.target}});
         if (!tab.id.isEmpty())
             m_ytClient.related(tab.id, [this, id = tab.id](QVector<ytmusic::Item> items) {
+                for (const ytmusic::Item &it : std::as_const(items))
+                    noteItem(it);
                 if (!m_preview || m_previewTab.id != id)
                     return;
                 items = rankRelated(items, m_previewTab.channel);

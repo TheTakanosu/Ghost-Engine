@@ -2,6 +2,7 @@
 #include "videopage.h"
 
 #include "commentsview.h"
+#include "livechat.h"
 
 #include "icons.h"
 #include "theme.h"
@@ -922,6 +923,14 @@ public:
         const QString target = index.data(kTargetRole).toString();
         const QRectF thumb(row.left() + 6, row.top() + 5, (row.height() - 10) * 16 / 9, row.height() - 10);
         tiles::paintCover(*p, thumb, cover ? cover(target) : QPixmap(), index.data(Qt::DisplayRole).toString(), 6);
+        // On air: red round its picture, as on the cards. Some videos draw
+        // LIVE on their own picture to be taken for one (Batin, 2026-12-24).
+        const QString len = length ? length(target) : QString();
+        if (len == QLatin1String("LIVE")) {
+            p->setPen(QPen(QColor(0xE5, 0x2B, 0x2B), 2));
+            p->setBrush(Qt::NoBrush);
+            p->drawRoundedRect(thumb.adjusted(1, 1, -1, -1), 5, 5);
+        }
         // How far it was watched, as on the cards.
         if (const double part = watched ? watched(target) : 0.0; part > 0.002) {
             QPainterPath round;
@@ -934,7 +943,6 @@ public:
                         QColor(0xE5, 0x2B, 0x2B));
             p->restore();
         }
-        const QString len = length ? length(target) : QString();
         if (!len.isEmpty()) {
             QFont f = option.font;
             f.setPointSizeF(f.pointSizeF() * 0.85);
@@ -1651,6 +1659,8 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     nameRow->addWidget(m_listCount);
     box->addLayout(nameRow);
     box->addWidget(m_list);
+    m_chat = new LiveChatView;
+    side->addWidget(m_chat);
     side->addWidget(m_listBox);
     side->addWidget(m_relatedName);
     side->addWidget(m_relatedList);
@@ -2299,7 +2309,8 @@ void VideoPage::setPlaying(const QString &target, const QString &title, const QS
             m_pageOf = id;
             m_page->verticalScrollBar()->setValue(0);
         }
-        m_comments->setVideo(QSettings().value("video/comments", true).toBool() ? id : QString());
+        const bool chatting = !id.isEmpty() && m_chat->video() == id;
+        m_comments->setVideo(!chatting && QSettings().value("video/comments", true).toBool() ? id : QString());
         QTimer::singleShot(0, this, &VideoPage::checkComments);
     }
     m_title->setText(title);
@@ -2492,6 +2503,13 @@ void VideoPage::setDescription(const QString &text, const QString &meta, const Q
     m_hasDescription = !text.trimmed().isEmpty() || !meta.isEmpty() || !m_chapters.isEmpty();
     m_card->setVisible(m_hasDescription);
     setExpanded(false);
+}
+
+void VideoPage::setLiveChat(const QString &videoId)
+{
+    m_chat->setVideo(videoId);
+    if (!videoId.isEmpty())
+        m_comments->setVideo(QString());   // a stream has none until it ends
 }
 
 void VideoPage::setMeta(const QString &meta, const QString &fullMeta)

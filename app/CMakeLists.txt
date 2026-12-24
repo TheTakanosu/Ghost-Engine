@@ -17,6 +17,7 @@ qt_add_executable(GhostEngine WIN32
     src/theme.h src/theme.cpp
     src/ghostdialog.h src/ghostdialog.cpp
     src/commentsview.h src/commentsview.cpp
+    src/livechat.h src/livechat.cpp
     src/tour.h src/tour.cpp
     src/thumbnails.h src/thumbnails.cpp
     src/youtube.h src/youtube.cpp

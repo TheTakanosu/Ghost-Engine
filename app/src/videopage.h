@@ -147,6 +147,8 @@ public:
     // The comments under the description (1.8.0): set per video by the
     // window, which also gives them their YouTube requests.
     class CommentsView *comments() const { return m_comments; }
+    class LiveChatView *chat() const { return m_chat; }
+    void setLiveChat(const QString &videoId);   // a stream on air: its chat, in place of comments
     void checkComments();
     // What mpv says: position and length in seconds, paused or not, its
     // tracks (for the subtitles menu), the height cap, the speed, the
@@ -331,6 +333,7 @@ private:
     QPushButton *m_popOut = nullptr;
     QPushButton *m_toAudio = nullptr;
     class CommentsView *m_comments = nullptr;
+    class LiveChatView *m_chat = nullptr;
     QWidget *m_card;            // the description's box
     QLabel *m_meta;
     QTextBrowser *m_description = nullptr;

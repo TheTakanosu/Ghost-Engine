@@ -533,12 +533,89 @@ void Client::watching(const QString &videoId, std::function<void(Watching)> done
         const QJsonObject views = first(answer, "videoViewCountRenderer");
         Watching out;
         out.live = views.value("isLive").toBool();
+        out.title = runs(first(answer, "updateTitleAction").value("title"));
         bool ok = false;
         const qlonglong count = views.value("originalViewCount").toString().toLongLong(&ok);
         if (ok)
             out.count = count;
         out.started = first(answer, "updateDateTextAction").value("dateText").toObject().value("simpleText").toString();
         done(out);
+    }, true);
+}
+
+void Client::onAir(const QString &channelId, std::function<void(bool answered, Item stream)> done)
+{
+    // Where the channel's /live address leads: to a video when one is on air
+    // (or waits to start), to the channel's page when none is.
+    post("navigation/resolve_url", {{"url", QStringLiteral("https://www.youtube.com/channel/%1/live").arg(channelId)}},
+         [this, channelId, done](const QJsonObject &answer) {
+        const QString id = first(answer, "watchEndpoint").value("videoId").toString();
+        if (answer.isEmpty() || id.isEmpty()) {
+            done(!answer.isEmpty(), Item());
+            return;
+        }
+        watching(id, [id, channelId, done](const Watching &now) {
+            Item stream;
+            if (now.live) {
+                stream.kind = Kind::Video;
+                stream.id = id;
+                stream.title = now.title;
+                stream.channelId = channelId;
+            }
+            done(now.live || now.count >= 0 || !now.started.isEmpty(), stream);
+        });
+    }, true);
+}
+
+void Client::chatStart(const QString &videoId, std::function<void(QString token)> done)
+{
+    post("next", {{"videoId", videoId}}, [done](const QJsonObject &answer) {
+        const QJsonObject way = first(answer, "liveChatRenderer").value("continuations").toArray().first().toObject();
+        done(way.isEmpty() ? QString() : way.begin().value().toObject().value("continuation").toString());
+    }, true);
+}
+
+void Client::chat(const QString &token, std::function<void(ChatPage)> done)
+{
+    post("live_chat/get_live_chat", {{"continuation", token}}, [done](const QJsonObject &answer) {
+        const QJsonObject chat = first(answer, "liveChatContinuation");
+        ChatPage page;
+        const QJsonObject way = chat.value("continuations").toArray().first().toObject();
+        if (!way.isEmpty())
+            page.next = way.begin().value().toObject().value("continuation").toString();
+        for (const QJsonValue &v : chat.value("actions").toArray()) {
+            const QJsonObject item = v.toObject().value("addChatItemAction").toObject().value("item").toObject();
+            const QJsonObject paid = item.value("liveChatPaidMessageRenderer").toObject();
+            const QJsonObject said = paid.isEmpty() ? item.value("liveChatTextMessageRenderer").toObject() : paid;
+            ChatMessage m;
+            m.author = runs(said.value("authorName"));
+            if (m.author.isEmpty())
+                m.author = said.value("authorName").toObject().value("simpleText").toString();
+            if (m.author.isEmpty())
+                continue;
+            m.amount = said.value("purchaseAmountText").toObject().value("simpleText").toString();
+            for (const QJsonObject &badge : all(said.value("authorBadges"), "liveChatAuthorBadgeRenderer")) {
+                const QString icon = badge.value("icon").toObject().value("iconType").toString();
+                const ChatMessage::Role role = icon == QLatin1String("OWNER") ? ChatMessage::Owner
+                                             : icon == QLatin1String("MODERATOR") ? ChatMessage::Moderator
+                                             : badge.contains("customThumbnail") ? ChatMessage::Member : ChatMessage::Viewer;
+                m.role = qMax(m.role, role);
+            }
+            for (const QJsonValue &r : said.value("message").toObject().value("runs").toArray()) {
+                const QJsonObject run = r.toObject();
+                const QJsonObject emoji = run.value("emoji").toObject();
+                if (emoji.isEmpty())
+                    m.parts.append({run.value("text").toString(), {}});
+                else if (!emoji.value("isCustomEmoji").toBool())
+                    m.parts.append({emoji.value("emojiId").toString(), {}});
+                else
+                    m.parts.append({emoji.value("shortcuts").toArray().first().toString(),
+                                    emoji.value("image").toObject().value("thumbnails").toArray().first().toObject().value("url").toString()});
+            }
+            if (!m.parts.isEmpty() || !m.amount.isEmpty())
+                page.messages << m;
+        }
+        done(page);
     }, true);
 }
 
