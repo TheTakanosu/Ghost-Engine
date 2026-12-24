@@ -1149,6 +1149,15 @@ MainWindow::MainWindow()
             offerNextVideo();   // the card shown again the new way
     };
     m_videoPage->onUpNextCancel = [this] { offerNextVideo(false); };
+    // Darkened by mpv, in the picture itself: a dark window laid over it
+    // followed a frame late as the page scrolled, and blinked.
+    m_videoPage->onDim = [this](bool on) {
+        if (on)
+            m_mpv.command({"osd-overlay", 63, "ass-events",
+                           "{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H000000&\\1a&H32&\\p1}m 0 0 l 4000 0 4000 720 0 720", 0, 720});
+        else
+            m_mpv.command({"osd-overlay", 63, "none", ""});
+    };
     m_videoPage->onUpNextPlay = [this](int which) {
         const UpNext next = m_upNext.value(which);
         m_videoPage->hideUpNext();
@@ -10308,8 +10317,9 @@ void MainWindow::placeSurface()
     } else {
         controls->hide();
     }
-    // The Up next card over the middle of what shows of the picture.
-    m_videoPage->placeUpNext(onPage && !searchOpen() && !listen ? m_videoArea : QRect());
+    // The Up next card over the middle of the picture.
+    const bool cardThere = onPage && !searchOpen() && !listen;
+    m_videoPage->placeUpNext(cardThere ? global : QRect(), cardThere ? m_videoArea : QRect());
     // The song bar is for songs: on the video page the controls over the
     // picture stand in for it.
     // Nor on the YouTube side at all: the video's own controls and the

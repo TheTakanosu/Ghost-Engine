@@ -102,6 +102,7 @@ public:
     void setHomeScroll(int value);
     // A channel's own videos, all of them page by page, under its name.
     void showChannel(const QString &channelId, const QString &name);
+    void showChannelOf(const ytmusic::Item &video);   // its channel looked up first when not known
     // "Show less from this channel": its cards on the home put away (Undo on
     // each), and it is left out of the home from then on (youtube/showLess).
     void showLess(const QString &channelId);

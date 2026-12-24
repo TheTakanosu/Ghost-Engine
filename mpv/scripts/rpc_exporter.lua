@@ -17,8 +17,9 @@
 --                  for this kind (songs or videos)
 --  10  list         the playlist's name, when a .m3u is playing
 --  11  speed        playback speed, 1 when normal
+--  12  ended        yes once a video has stood at its end for a while
 --
--- Lines 5-11 were added later; the reader treats a shorter file as "playing,
+-- Lines 5-12 were added later; the reader treats a shorter file as "playing,
 -- unknown duration, no id, no channel, no list, normal speed", so an old
 -- bridge still works.
 --
@@ -64,6 +65,15 @@ local function list_name(path)
     return list_names[path]
 end
 
+-- A video left at its end stays paused there (keep-open), and "Paused at
+-- 01:16:41" is not what it is. Only after a while: the next one is often
+-- picked within seconds.
+local ENDED_AFTER = 20
+local ended_at = nil
+mp.observe_property("eof-reached", "bool", function(_, ended)
+    ended_at = ended and mp.get_time() or nil
+end)
+
 function export_advanced_presence()
     local title = mp.get_property("media-title", "Standing by...")
     local is_paused = mp.get_property("pause", "false")
@@ -95,6 +105,7 @@ function export_advanced_presence()
         file:write((shown == false and "yes" or "no") .. "\n")
         file:write(list_name(mp.get_property("playlist-path", "")) .. "\n")
         file:write(mp.get_property("speed", "1") .. "\n")
+        file:write((not song and ended_at and mp.get_time() - ended_at >= ENDED_AFTER and "yes" or "no") .. "\n")
         file:close()
     end
 end

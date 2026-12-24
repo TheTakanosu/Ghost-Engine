@@ -2,6 +2,8 @@
 #include "episodes.h"
 #include "interests.h"
 
+#include <algorithm>
+
 #include <QGridLayout>
 #include <QRandomGenerator>
 #include <memory>
@@ -1289,6 +1291,27 @@ void SearchPage::searchInGrid(const QString &query)
     });
 }
 
+void SearchPage::showChannelOf(const ytmusic::Item &video)
+{
+    if (!video.channelId.isEmpty()) {
+        showChannel(video.channelId, video.artist);
+        return;
+    }
+    // Gone on to something else before the answer came: that stays.
+    const auto still = [this, id = video.id] {
+        return isVisible() && m_views->currentWidget() == m_homePage &&
+               std::any_of(m_home.cbegin(), m_home.cend(), [&id](const ytmusic::Item &it) { return it.id == id; });
+    };
+    m_client.channelOf(video.id, [this, video, still](const QString &channelId) {
+        if (!still())
+            return;
+        if (!channelId.isEmpty())
+            showChannel(channelId, video.artist);
+        else if (onToast)
+            onToast(QStringLiteral("Couldn't open %1's channel. Try again in a moment.").arg(video.artist));
+    });
+}
+
 void SearchPage::showChannel(const QString &channelId, const QString &name)
 {
     if (channelId.isEmpty())
@@ -2021,8 +2044,8 @@ bool SearchPage::eventFilter(QObject *watched, QEvent *event)
             const qreal size = qRound(34 * theme::zoom());
             const QRectF circle(card.left() + 2, card.top() + card.width() * 9 / 16 + 10, size, size);
             const ytmusic::Item it = m_home.value(item->data(tiles::kEntryRole).toInt());
-            if (circle.adjusted(-4, -4, 4, 4).contains(at) && !it.channelId.isEmpty()) {
-                showChannel(it.channelId, it.artist);
+            if (circle.adjusted(-4, -4, 4, 4).contains(at) && it.kind == ytmusic::Kind::Video && !it.id.isEmpty()) {
+                showChannelOf(it);
                 return true;
             }
         }

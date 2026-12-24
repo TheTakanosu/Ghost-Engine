@@ -248,7 +248,7 @@ public:
     // As YouTube's (Batin, 2026-12-23: a small picture in a box at an odd
     // place): the count over a large picture, the name and the channel under
     // it, the buttons as wide as the picture together. The video behind is
-    // dimmed by the mask, so the card has no box of its own.
+    // dimmed by mpv, so the card has no box of its own.
     static constexpr int kCount = 28, kButtons = 36, kGap = 20;
     static int textTall() { return QFontMetrics(titleFont()).lineSpacing() * 2 + 26; }
     static int tall(int wide) { return kCount + wide * 9 / 16 + 12 + textTall() + 12 + kButtons; }
@@ -444,7 +444,6 @@ private:
 class CornerMask : public Floating {
 public:
     QRect picture;             // the whole picture, in this window's coordinates
-    bool dim = false;          // the video behind the Up next card
     std::function<void()> clicked;
     std::function<void()> doubleClicked;
     std::function<void(QWheelEvent *)> wheeled;
@@ -467,7 +466,7 @@ protected:
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        p.fillRect(rect(), QColor(0, 0, 0, dim ? 205 : 1));
+        p.fillRect(rect(), QColor(0, 0, 0, 1));
         if (corner <= 0)
             return;
         QPainterPath outside;
@@ -2379,11 +2378,11 @@ void VideoPage::showUpNext(const QVector<NextUp> &videos, int seconds)
 
 void VideoPage::dimPicture(bool on)
 {
-    auto *mask = static_cast<CornerMask *>(m_corners);
-    if (mask->dim != on) {
-        mask->dim = on;
-        mask->update();
-    }
+    if (m_dimmed == on)
+        return;
+    m_dimmed = on;
+    if (onDim)
+        onDim(on);
 }
 
 void VideoPage::hideUpNext()
@@ -2395,50 +2394,55 @@ void VideoPage::hideUpNext()
     dimPicture(false);
 }
 
-void VideoPage::placeUpNext(const QRect &picture)
+void VideoPage::placeUpNext(const QRect &picture, const QRect &visible)
 {
-    // A little over YouTube's quarter of the picture's width, as long as it stands
-    // clear of the controls along the bottom.
-    const int room = picture.height() - 110;
+    // Laid out on the whole picture and cut to what shows of it, so it
+    // scrolls away with the video. Fitted to the part in view, it shrank and
+    // jumped as the page scrolled, and the dark behind it went on and off
+    // (Batin, 2026-12-24: hard on the eyes).
     auto *card = static_cast<UpNextCard *>(m_upNext);
-    if (const int n = int(card->videos.size()); m_upNextOn && n > 1 && card->left <= 0) {
+    // Clear of the controls along the bottom.
+    const int room = picture.height() - 110;
+    const int n = int(card->videos.size());
+    QSize size;
+    bool row = false;
+    if (m_upNextOn && n > 1 && card->left <= 0) {
         const int gaps = (n - 1) * UpNextCard::kGap;
         int each = qMin(qBound(150, picture.width() / 4, 380), (picture.width() - 48 - gaps) / n);
         while (each >= 150 && UpNextCard::rowTall(each) > room)
             each -= 10;
         if (each >= 150) {
-            if (!card->row) {
-                card->row = true;
-                card->update();
-            }
-            dimPicture(true);
-            const QSize size(each * n + gaps, UpNextCard::rowTall(each));
-            card->setGeometry(QRect(QPoint(picture.center().x() - size.width() / 2, picture.top() + (room - size.height()) / 2 + 20), size));
-            card->lay();
-            card->show();
-            card->raise();
-            keepUnderDialogs();
-            return;
+            row = true;
+            size = QSize(each * n + gaps, UpNextCard::rowTall(each));
         }
     }
-    if (card->row) {
-        card->row = false;
+    if (!row) {
+        // A little over YouTube's quarter of the picture's width.
+        int wide = qBound(240, picture.width() * 3 / 10, 480);
+        while (wide > 140 && UpNextCard::tall(wide) > room)
+            wide -= 10;
+        if (m_upNextOn && picture.width() >= 300 && UpNextCard::tall(wide) <= room)
+            size = QSize(wide, UpNextCard::tall(wide));
+    }
+    if (card->row != row) {
+        card->row = row;
         card->update();
     }
-    int wide = qBound(240, picture.width() * 3 / 10, 480);
-    while (wide > 140 && UpNextCard::tall(wide) > room)
-        wide -= 10;
-    if (!m_upNextOn || picture.width() < 300 || UpNextCard::tall(wide) > room) {
-        m_upNext->hide();
-        dimPicture(false);
+    dimPicture(!size.isEmpty());
+    const QRect at(QPoint(picture.center().x() - size.width() / 2, picture.top() + (room - size.height()) / 2 + 20), size);
+    const QRect shown = at.intersected(visible);
+    if (size.isEmpty() || shown.isEmpty()) {
+        card->hide();
         return;
     }
-    dimPicture(true);
-    const QSize size(wide, UpNextCard::tall(wide));
-    m_upNext->setGeometry(QRect(QPoint(picture.center().x() - size.width() / 2, picture.top() + (room - size.height()) / 2 + 20), size));
+    card->setGeometry(at);
+    if (shown == at)
+        card->clearMask();
+    else
+        card->setMask(QRegion(shown.translated(-at.topLeft())));
     card->lay();
-    m_upNext->show();
-    m_upNext->raise();
+    card->show();
+    card->raise();
     keepUnderDialogs();
 }
 

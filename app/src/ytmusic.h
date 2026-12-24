@@ -180,6 +180,10 @@ public:
     // The channel's stream on air now, or an empty item (no id) when none.
     void liveNow(const QString &channelId, std::function<void(Item)> done);
 
+    // The channel a video is on ("UC..."), or nothing: a play kept in the
+    // history has only the channel's name.
+    void channelOf(const QString &videoId, std::function<void(QString id)> done);
+
     // A video's top comments, 20 at a time; commentsPage with a page's next
     // (or a comment's repliesToken) brings the rest. Nothing is written or
     // liked: the app only reads them.

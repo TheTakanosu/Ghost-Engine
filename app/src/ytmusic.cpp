@@ -512,6 +512,14 @@ Comment commentFrom(const QJsonObject &entity)
 
 } // namespace
 
+void Client::channelOf(const QString &videoId, std::function<void(QString id)> done)
+{
+    post("next", {{"videoId", videoId}}, [done](const QJsonObject &answer) {
+        const QString id = first(first(answer, "videoOwnerRenderer"), "browseEndpoint").value("browseId").toString();
+        done(id.startsWith(QLatin1String("UC")) ? id : QString());
+    }, true);
+}
+
 void Client::comments(const QString &videoId, std::function<void(CommentsPage)> done)
 {
     // The watch page's first answer holds the comments' section with the

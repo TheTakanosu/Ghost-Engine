@@ -106,7 +106,8 @@ public:
     void setUpNextCover(const QString &id, const QPixmap &cover);   // once it has come
     void hideUpNext();
     bool upNextShown() const { return m_upNextOn; }
-    void placeUpNext(const QRect &picture);   // global; hidden when empty
+    // The whole picture and what shows of it, global; hidden when empty.
+    void placeUpNext(const QRect &picture, const QRect &visible);
     void setAutoplay(bool on);
     // Just opened by a click elsewhere: that click's release is not a
     // click on the picture.
@@ -249,6 +250,7 @@ public:
     std::function<void()> onRepeat;                  // repeat this video on or off
     std::function<void()> onAutoplay;                // Autoplay on or off
     std::function<void(int)> onUpNextPlay;           // one of the Up next card's: clicked, or its count reached 0
+    std::function<void(bool on)> onDim;              // the picture darkened behind the Up next card
     std::function<void()> onUpNextCancel;            // the count stopped
     std::function<void(bool on)> onListenOnly;       // sound only, or the video again
     std::function<void(double speed)> onSpeed;
@@ -359,6 +361,7 @@ private:
     QPushButton *m_cinemaButton = nullptr;
     QWidget *m_upNext = nullptr;
     bool m_upNextOn = false;
+    bool m_dimmed = false;
     QPushButton *m_listen;
     QPushButton *m_backToVideo;
     QPushButton *m_coverPlay = nullptr;

@@ -255,7 +255,9 @@ def compose(state: dict, status: str, anchor: int = 0) -> dict:
     buttons.append({"label": BUTTON_APP, "url": APP_PAGE})
     payload["buttons"] = buttons
 
-    if status == "paused":
+    if status == "paused" and state["ended"]:
+        payload["state"] = "🏁 End of the video"
+    elif status == "paused":
         payload["state"] = f"⏸️ Paused at {format_timestamp(state['position'])}"
     elif status == "loading":
         payload["state"] = "⏳ Loading…"
@@ -341,6 +343,8 @@ def read_bridge():
         # Playback speed. Discord counts wall-clock seconds, so every timer
         # below divides media time by this. Nonsense reads as normal speed.
         "speed": speed if (speed := _number(_line(lines, 10), 1.0)) > 0 else 1.0,
+        # A video left standing at its end.
+        "ended": _line(lines, 11, "no").lower() in ("true", "yes"),
     }
 
 
@@ -466,6 +470,7 @@ def run_advanced_ghost_presence() -> None:
     last_title = ""
     last_pause_state = None
     last_loading = None
+    last_ended = None
     last_has_video = None
     last_position = 0.0
     last_speed = 1.0
@@ -546,6 +551,7 @@ def run_advanced_ghost_presence() -> None:
             state["title"] != last_title
             or state["paused"] != last_pause_state
             or state["loading"] != last_loading
+            or state["ended"] != last_ended
             # "Listen only audio" turns the picture off on the same video:
             # Watching becomes Listening (Batin, 2026-11-20).
             or state["has_video"] != last_has_video
@@ -580,6 +586,7 @@ def run_advanced_ghost_presence() -> None:
                 last_title = state["title"]
                 last_pause_state = state["paused"]
                 last_loading = state["loading"]
+                last_ended = state["ended"]
                 last_has_video = state["has_video"]
                 last_speed = state["speed"]
                 is_cleared = False

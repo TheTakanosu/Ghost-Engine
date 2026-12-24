@@ -150,9 +150,15 @@ Facts parse(const QString &printed)
 
 // -- the window -----------------------------------------------------------------
 
+bool SongInfoDialog::isVideo() const
+{
+    return m_kicker->text() == QLatin1String("VIDEO");
+}
+
 void SongInfoDialog::setKicker(const QString &kicker)
 {
     m_kicker->setText(kicker);
+    setWindowTitle(isVideo() ? "About this video" : "About this song");
 }
 
 void SongInfoDialog::setCurious(const QList<QPair<QString, QString>> &rows)
@@ -334,7 +340,8 @@ void SongInfoDialog::setFacts(const songinfo::Facts &facts)
     if (!facts.label.isEmpty())
         addRow("Label", facts.label);
     m_status->setVisible(facts.isEmpty());
-    m_status->setText("YouTube has nothing more to say about this song.");
+    m_status->setText(isVideo() ? "YouTube has nothing more to say about this video."
+                                : "YouTube has nothing more to say about this song.");
     for (const auto &[role, who] : facts.credits) {
         auto *key = new QLabel(role);
         key->setObjectName("statLabel");

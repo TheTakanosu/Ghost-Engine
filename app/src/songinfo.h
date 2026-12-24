@@ -49,6 +49,7 @@ protected:
 
 private:
     void addRow(const QString &name, const QString &value);
+    bool isVideo() const;
     QLabel *m_cover = nullptr;
     QLabel *m_status = nullptr;
     QGridLayout *m_rows = nullptr;
