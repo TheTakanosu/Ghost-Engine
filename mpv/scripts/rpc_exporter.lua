@@ -67,8 +67,8 @@ end
 
 -- A video left at its end stays paused there (keep-open), and "Paused at
 -- 01:16:41" is not what it is. Only after a while: the next one is often
--- picked within seconds.
-local ENDED_AFTER = 20
+-- picked within seconds, and Autoplay counts 8 of them before it goes on.
+local ENDED_AFTER = 10
 local ended_at = nil
 mp.observe_property("eof-reached", "bool", function(_, ended)
     ended_at = ended and mp.get_time() or nil
