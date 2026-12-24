@@ -812,10 +812,11 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "A channel's picture opens the channel in History too, as it does on Home.",
             "On Discord, a video left at its end says End of the video, not Paused.",
             "Live chat: a stream's chat beside it, to read. Hide puts it away, and nothing is asked for while it is.",
+            "A channel's page has its Live streams and its Playlists beside its Videos.",
             "The channels you follow show LIVE again as soon as they go on air, also with many of them, and a live video has a red frame in the list beside the player.",
-            "Zooming (Ctrl + wheel) takes less than half the time, and no longer slows the app down a little more each time.",
+            "Zooming (Ctrl + wheel) is applied once, when you let go of Ctrl, takes less than half the time, and no longer slows the app down a little more each time.",
             "A live stream says how many are watching now and when it started, and keeps the number fresh; its clock is the stream's own, and the list beside it says LIVE. A video some hours old says so, not 1 day ago.",
-            "Fixes: the sound of a live stream is in step with the picture from the start; a stream in History has its channel's name and picture; the dark behind the videos offered at the end no longer blinks as you scroll, and they scroll away with the picture; About this video says video, not song.",
+            "Fixes: on the Light theme the bars' knobs are no longer black; a button of the video's bar no longer stays lit after its menu closes; a video's channel opened from the music side opens on the YouTube side; the sound of a live stream is in step with the picture from the start; a stream in History has its channel's name and picture; the dark behind the videos offered at the end no longer blinks as you scroll, and they scroll away with the picture; About this video says video, not song.",
         }},
     };
     return notes;

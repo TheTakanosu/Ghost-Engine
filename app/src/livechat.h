@@ -24,9 +24,15 @@ public:
 
     void setVideo(const QString &videoId);   // empty: not a stream, nothing shown
     QString video() const { return m_video; }
+    void setRoom(int height);   // the picture's height beside it; 0: not beside it
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     void setOpen(bool open);
+    void fit();
+    void placeNewest();
     void poll();
     void drip();
     void say(const QString &status);
@@ -41,6 +47,7 @@ private:
     QQueue<ytmusic::ChatMessage> m_waiting;
     QTimer m_pollTimer;
     QTimer m_dripTimer;
+    int m_room = 0;
     bool m_open = true;
     bool m_busy = false;
     bool m_first = true;

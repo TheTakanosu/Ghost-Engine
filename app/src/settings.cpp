@@ -529,7 +529,7 @@ protected:
         p.drawRoundedRect(groove, 2, 2);
         p.setBrush(theme::accent());
         p.drawRoundedRect(QRectF(12, line - 2, xOf(m_step) - 12, 4), 2, 2);
-        p.setBrush(theme::c().strong);
+        p.setBrush(theme::c().handle);
         p.drawEllipse(QPointF(xOf(m_step), line), 8, 8);
     }
     void mousePressEvent(QMouseEvent *e) override { move(e->position().x()); }
@@ -598,7 +598,7 @@ protected:
         p.drawRoundedRect(QRectF(12, line - 2, width() - 24, 4), 2, 2);
         p.setBrush(theme::accent());
         p.drawRoundedRect(QRectF(12, line - 2, xOf(m_step) - 12, 4), 2, 2);
-        p.setBrush(theme::c().strong);
+        p.setBrush(theme::c().handle);
         p.drawEllipse(QPointF(xOf(m_step), line), 8, 8);
     }
     void mousePressEvent(QMouseEvent *e) override { move(e->position().x()); }

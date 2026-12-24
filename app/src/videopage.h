@@ -148,6 +148,7 @@ public:
     // window, which also gives them their YouTube requests.
     class CommentsView *comments() const { return m_comments; }
     class LiveChatView *chat() const { return m_chat; }
+    void showSubtitlesButton();
     void setLiveChat(const QString &videoId);   // a stream on air: its chat, in place of comments
     void checkComments();
     // What mpv says: position and length in seconds, paused or not, its

@@ -133,6 +133,7 @@ struct ChatMessage {
         QString picture;   // an emoji's address; the text is its name then
     };
     QString author;
+    QString photo;         // their picture's address
     QString amount;        // a Super Chat's, "$5.00"
     Role role = Viewer;
     QVector<Part> parts;
@@ -191,7 +192,11 @@ public:
     void channelFeed(const QString &channelId, std::function<void(QVector<Item>)> done);
     // The channel's Videos tab, every upload page by page (~30 a page):
     // `next` empty for the first page with the channel's header.
-    void channelVideos(const QString &channelId, const QString &next, std::function<void(ChannelPage)> done);
+    enum class ChannelTab { Videos, Live, Playlists };
+    void channelVideos(const QString &channelId, const QString &next, std::function<void(ChannelPage)> done,
+                       ChannelTab tab = ChannelTab::Videos);
+    // A YouTube playlist's videos, in its order (the first 500).
+    void videoPlaylist(const QString &id, std::function<void(QVector<Item>)> done);
     // The channel's About (from ChannelPage::aboutToken).
     void channelAbout(const QString &token, std::function<void(ChannelAbout)> done);
     // The channel's stream on air now, or an empty item (no id) when none.

@@ -40,6 +40,7 @@ struct Palette {
     QColor accentHover;
     QColor accentText;    // accent-coloured text and numbers
     QColor onAccent;      // text on an accent background
+    QColor handle;        // a slider's knob
     QColor strong;        // the brightest text: a hovered icon, a name
     QColor textBright;
     QColor text;

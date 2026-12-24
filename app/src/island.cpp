@@ -193,7 +193,7 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
             "QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: %1; }"
             "QSlider::sub-page:horizontal { height: 4px; border-radius: 2px; background: %2; }"
             "QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; background: %3; }")
-            .arg(theme::c().line.name(), theme::accent().name(), theme::c().textBright.name()));
+            .arg(theme::c().line.name(), theme::accent().name(), theme::c().handle.name()));
     };
     styleVolume();
     theme::whenChanged(this, [this, fitFont, styleVolume] {
@@ -318,7 +318,7 @@ void NowIsland::place()
                             static_cast<QWidget *>(m_miniButton), static_cast<QWidget *>(m_previous),
                             static_cast<QWidget *>(m_next), static_cast<QWidget *>(m_volume),
                             static_cast<QWidget *>(m_volumeIcon)})
-        button->setVisible(shown && !(m_audio && button == m_miniButton));
+        button->setVisible(shown && !(button == m_miniButton && (m_audio || (miniThere && miniThere()))));
     m_closeButton->move(int(b.right()) - m_closeButton->width() - 8, int(b.top()) + 8);
     m_closeButton->setVisible(shown);
     if (shown)

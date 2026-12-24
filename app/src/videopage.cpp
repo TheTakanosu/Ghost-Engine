@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "elidedlabel.h"
 #include "videopage.h"
 
@@ -1020,7 +1021,20 @@ public:
     }
     QSize minimumSizeHint() const override { return sizeHint(); }
 
+    // The mouse gone while its menu was open: no leave came, and the button
+    // stayed lit (Batin, 2026-12-24).
+    void unlight()
+    {
+        setAttribute(Qt::WA_UnderMouse, false);
+        update();
+    }
+
 protected:
+    void hideEvent(QHideEvent *event) override
+    {
+        QPushButton::hideEvent(event);
+        unlight();   // the bar went away under the mouse: the same
+    }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
@@ -1102,7 +1116,10 @@ void execAbove(QMenu &menu, QWidget *button)
         at.setY(qMax(room.top(), at.y()));
         at.setX(qBound(room.left(), at.x(), room.right() - size.width()));
     }
+    const QPointer<QWidget> there(button);
     menu.exec(at);
+    if (there && !button->rect().contains(button->mapFromGlobal(QCursor::pos())))
+        static_cast<FlatButton *>(button)->unlight();
 }
 
 QPushButton *textButton(const QString &text, const QString &tip)
@@ -1462,7 +1479,7 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
             } else {
                 menu.addAction(QStringLiteral("Watch on YouTube"), this, [this] { QDesktopServices::openUrl(QUrl(m_link)); });
             }
-            menu.addAction(QStringLiteral("Copy video link"), this, [this] { QGuiApplication::clipboard()->setText(m_link); });
+            menu.addAction(m_isLive ? QStringLiteral("Copy live link") : QStringLiteral("Copy video link"), this, [this] { QGuiApplication::clipboard()->setText(m_link); });
             if (timed)
                 menu.addAction(QStringLiteral("Copy link at %1").arg(clock(at)), this,
                                [linkAt] { QGuiApplication::clipboard()->setText(linkAt()); });
@@ -1532,7 +1549,10 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
             QStringLiteral("a { color: %1; text-decoration: none; }").arg(theme::accentText().name()));
     };
     linkColour();
-    theme::whenChanged(m_description, linkColour);
+    theme::whenChanged(m_description, [this, linkColour] {
+        linkColour();
+        showDescription();   // the links written in the last theme's colour
+    });
     m_description->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_description->viewport()->installEventFilter(this);
     connect(m_description, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
@@ -2597,6 +2617,7 @@ void VideoPage::setLive(bool live, bool behind)
 {
     m_isLive = live;
     m_live->setVisible(live);
+    showSubtitlesButton();
     if (!live)
         return;
     m_live->setText(behind ? QStringLiteral("●  Go live") : QStringLiteral("●  LIVE"));
@@ -2677,9 +2698,19 @@ void VideoPage::setPaused(bool paused)
     m_miniPlay->setIcon(paused ? icons::Icon::Play : icons::Icon::Pause);
 }
 
+void VideoPage::showSubtitlesButton()
+{
+    // YouTube gives a stream on air none outside its own page: a button that
+    // could only say so is left out.
+    const bool any = std::any_of(m_tracks.cbegin(), m_tracks.cend(),
+                                 [](const QVariant &v) { return v.toMap().value("type").toString() == QLatin1String("sub"); });
+    m_subs->setVisible(!m_controlsCompactNow && (!m_isLive || any));
+}
+
 void VideoPage::setTracks(const QVariantList &tracks)
 {
     m_tracks = tracks;
+    showSubtitlesButton();
     bool on = false;
     for (const QVariant &v : tracks)
         if (v.toMap().value("type").toString() == "sub" && v.toMap().value("selected").toBool())
@@ -2802,6 +2833,7 @@ void VideoPage::setControlsCompact(bool compact)
         w->setVisible(!compact);
     m_controlsCompactNow = compact;
     m_audio->hide();   // in the More menu
+    showSubtitlesButton();
     m_controls->layout()->activate();
 }
 
@@ -3160,6 +3192,7 @@ void VideoPage::fitPlayer()
     const int width = viewWidth - m.left() - m.right() - (m_cinema || m_stacked ? 0 : kSideWidth + 20);
     const int under = m_cinema ? 120 : m_under;
     m_player->setFixedHeight(qMax(180, qMin(width * 9 / 16, viewHeight - under - m.top() - m.bottom())));
+    m_chat->setRoom(m_cinema || m_stacked ? 0 : m_player->height());
     fitList();
 }
 

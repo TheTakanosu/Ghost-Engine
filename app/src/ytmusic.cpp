@@ -2,6 +2,7 @@
 
 #include <climits>
 
+#include <memory>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QDateTime>
@@ -593,6 +594,7 @@ void Client::chat(const QString &token, std::function<void(ChatPage)> done)
                 m.author = said.value("authorName").toObject().value("simpleText").toString();
             if (m.author.isEmpty())
                 continue;
+            m.photo = said.value("authorPhoto").toObject().value("thumbnails").toArray().last().toObject().value("url").toString();
             m.amount = said.value("purchaseAmountText").toObject().value("simpleText").toString();
             for (const QJsonObject &badge : all(said.value("authorBadges"), "liveChatAuthorBadgeRenderer")) {
                 const QString icon = badge.value("icon").toObject().value("iconType").toString();
@@ -604,13 +606,14 @@ void Client::chat(const QString &token, std::function<void(ChatPage)> done)
             for (const QJsonValue &r : said.value("message").toObject().value("runs").toArray()) {
                 const QJsonObject run = r.toObject();
                 const QJsonObject emoji = run.value("emoji").toObject();
+                // Everyone's emoji come as YouTube's pictures too, not only
+                // the channel's own: Windows drew them small and flat.
                 if (emoji.isEmpty())
                     m.parts.append({run.value("text").toString(), {}});
-                else if (!emoji.value("isCustomEmoji").toBool())
-                    m.parts.append({emoji.value("emojiId").toString(), {}});
                 else
-                    m.parts.append({emoji.value("shortcuts").toArray().first().toString(),
-                                    emoji.value("image").toObject().value("thumbnails").toArray().first().toObject().value("url").toString()});
+                    m.parts.append({emoji.value("isCustomEmoji").toBool() ? emoji.value("shortcuts").toArray().first().toString()
+                                                                          : emoji.value("emojiId").toString(),
+                                    emoji.value("image").toObject().value("thumbnails").toArray().last().toObject().value("url").toString()});
             }
             if (!m.parts.isEmpty() || !m.amount.isEmpty())
                 page.messages << m;
@@ -707,10 +710,55 @@ void Client::relatedPage(const QString &videoId, const QString &next,
     }, true);
 }
 
-void Client::channelVideos(const QString &channelId, const QString &next, std::function<void(ChannelPage)> done)
+namespace {
+// A playlist's row on a channel's page: its name, "62 videos", and the video
+// whose picture it wears.
+Item playlistItem(const QJsonObject &row)
+{
+    Item item;
+    if (row.value("contentType").toString() != QLatin1String("LOCKUP_CONTENT_TYPE_PLAYLIST"))
+        return item;
+    item.kind = Kind::Playlist;
+    item.id = row.value("contentId").toString();
+    item.title = first(row.value("metadata"), "lockupMetadataViewModel").value("title").toObject().value("content").toString();
+    item.duration = first(row.value("contentImage"), "thumbnailBadgeViewModel").value("text").toString();
+    static const QRegularExpression video(QStringLiteral(R"(/vi/([\w-]{11})/)"));
+    item.thumbnail = video.match(QString::fromUtf8(QJsonDocument(row.value("contentImage").toObject()).toJson(QJsonDocument::Compact)))
+                         .captured(1);
+    return item;
+}
+} // namespace
+
+void Client::videoPlaylist(const QString &id, std::function<void(QVector<Item>)> done)
+{
+    const auto found = std::make_shared<QVector<Item>>();
+    const auto page = std::make_shared<std::function<void(const QJsonObject &, int)>>();
+    // Held by the request under way, weakly by itself.
+    *page = [this, found, done, weak = std::weak_ptr(page)](const QJsonObject &body, int left) {
+        post("browse", body, [found, done, left, self = weak.lock()](const QJsonObject &answer) {
+            const qsizetype before = found->size();
+            for (const QJsonObject &row : all(answer, "lockupViewModel")) {
+                const Item item = lockupItem(row, true);
+                if (!item.id.isEmpty() && !item.title.isEmpty())
+                    found->append(item);
+            }
+            const QString next = first(answer, "continuationCommand").value("token").toString();
+            if (left > 1 && !next.isEmpty() && found->size() > before)
+                (*self)({{"continuation", next}}, left - 1);
+            else
+                done(*found);
+        }, true);
+    };
+    (*page)({{"browseId", QStringLiteral("VL") + id}}, 5);
+}
+
+void Client::channelVideos(const QString &channelId, const QString &next, std::function<void(ChannelPage)> done, ChannelTab tab)
 {
     // "EgZ2aWRlb3PyBgQKAjoA" is the channel page's Videos tab.
-    const QJsonObject body = next.isEmpty() ? QJsonObject{{"browseId", channelId}, {"params", "EgZ2aWRlb3PyBgQKAjoA"}}
+    const QString which = tab == ChannelTab::Live ? QStringLiteral("EgdzdHJlYW1z8gYECgJ6AA==")
+                        : tab == ChannelTab::Playlists ? QStringLiteral("EglwbGF5bGlzdHPyBgQKAkIA")
+                                                       : QStringLiteral("EgZ2aWRlb3PyBgQKAjoA");
+    const QJsonObject body = next.isEmpty() ? QJsonObject{{"browseId", channelId}, {"params", which}}
                                             : QJsonObject{{"continuation", next}};
     post("browse", body, [channelId, done](const QJsonObject &answer) {
         ChannelPage page;
@@ -746,6 +794,8 @@ void Client::channelVideos(const QString &channelId, const QString &next, std::f
         page.aboutToken = first(header.value("description"), "continuationCommand").value("token").toString();
         for (const QJsonObject &row : all(answer, "lockupViewModel")) {
             Item item = lockupItem(row, false);
+            if (item.id.isEmpty())
+                item = playlistItem(row);
             if (item.id.isEmpty() || item.title.isEmpty())
                 continue;
             item.channelId = channelId;

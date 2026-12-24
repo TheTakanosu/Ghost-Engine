@@ -2075,6 +2075,7 @@ MainWindow::MainWindow()
             openPlayingList();
     };
     m_island->onPlayPause = [this] { togglePause(); };
+    m_island->miniThere = [this] { return m_videoPage->miniWindow()->isVisible(); };
     m_island->onMini = [this] {
         m_miniAsked = true;
         m_pictureAway = false;
@@ -5819,6 +5820,13 @@ void MainWindow::changeZoom(qreal step)
         m_zoomSoon->setSingleShot(true);
         m_zoomSoon->setInterval(350);
         connect(m_zoomSoon, &QTimer::timeout, this, [this] {
+            // Ctrl still held: more steps may come. Turned one at a time each
+            // was applied by itself, and the app stood still at every one
+            // (Batin, 2026-12-24). Applied once, when Ctrl is let go.
+            if (QGuiApplication::queryKeyboardModifiers() & Qt::ControlModifier) {
+                m_zoomSoon->start(60);
+                return;
+            }
             applyZoom(m_zoomTarget);
             QTimer::singleShot(700, m_zoomPill, &QWidget::hide);
         });
@@ -5837,7 +5845,7 @@ void MainWindow::changeZoom(qreal step)
     m_zoomPill->move((centralWidget()->width() - 120) / 2, 70);
     m_zoomPill->show();
     m_zoomPill->raise();
-    m_zoomSoon->start();
+    m_zoomSoon->start(350);
 }
 
 void MainWindow::applyZoom(qreal zoom)
@@ -8213,6 +8221,14 @@ void MainWindow::markYouTubeMenu(int nav, int list, const QString &channel)
 
 void MainWindow::showYouTube()
 {
+    // YouTube's pages are the YouTube side's: "Go to channel" on a video
+    // found from the music side opened the channel beside the music library
+    // (Batin, 2026-12-24).
+    if (!m_youtubeLayout && QSettings().value("look/usage", "both").toString() != QLatin1String("music")) {
+        setYouTubeLayout(true, false);
+        if (m_youtubeLayout)
+            return;   // it came through here
+    }
     markYouTubeMenu(0);
     QWidget *now = m_pages->currentWidget();
     if (now != m_searchPage)
@@ -12409,9 +12425,10 @@ void MainWindow::showNotifications()
         remove->setFlat(true);
         remove->setCursor(Qt::PointingHandCursor);
         remove->setToolTip(QStringLiteral("Remove this notification"));
-        remove->setFixedSize(26, 26);
+        // Its size in the sheet: "min-width: 0" there undid a fixed one, and
+        // the light under the mouse was a narrow box (Batin, 2026-12-24).
         theme::style(remove, QStringLiteral("QPushButton { border: none; border-radius: 13px; background: transparent; color: @muted; font-size: 9pt;"
-                                            " padding: 0; min-width: 0; min-height: 0; }"
+                                            " padding: 0; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; }"
                                             "QPushButton:hover { background: @raisedHover; color: @textBright; }"));
         rowBox->addWidget(open, 1);
         rowBox->addWidget(remove);
@@ -12419,7 +12436,7 @@ void MainWindow::showNotifications()
         // the padding was applied, and the X fell past the menu's edge.
         open->ensurePolished();
         remove->ensurePolished();
-        row->setMinimumWidth(open->sizeHint().width() + remove->width() + 16);
+        row->setMinimumWidth(open->sizeHint().width() + remove->sizeHint().width() + 16);
         menu.setMinimumWidth(qMax(menu.minimumWidth(), row->minimumWidth() + 16));
         auto *action = new QWidgetAction(&menu);
         action->setDefaultWidget(row);
@@ -13286,7 +13303,10 @@ void MainWindow::queueSongs(const QVector<PlaylistEntry> &songs, bool next)
         m_queuePending << e.target;
         m_queueTitles.insert(e.target, e.title);
     }
-    if (next)
+    // A stream has no end to wait for: said, or it looks as if nothing came.
+    if (m_mpv.property("user-data/ghost/live").toBool())
+        toast(QStringLiteral("Added. It plays when the stream ends, or press Next."));
+    else if (next)
         toast(songs.size() == 1 ? QStringLiteral("Plays next") : QStringLiteral("%1 play next").arg(songs.size()));
     else
         toast(songs.size() == 1 ? QStringLiteral("Added to queue") : QStringLiteral("%1 added to queue").arg(songs.size()));

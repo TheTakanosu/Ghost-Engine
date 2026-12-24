@@ -143,6 +143,9 @@ void choosePalette()
     }
     if (g_accent.isValid())
         useAccent(g_palette, g_accent);
+    // White on the dark themes; on Light the brightest text is black, and
+    // black knobs stood on every bar (Batin, 2026-12-24): the bar's own colour.
+    g_palette.handle = g_palette.light ? g_palette.accent : g_palette.strong;
 }
 
 const QHash<QString, QColor Palette::*> &roles()
@@ -161,7 +164,7 @@ const QHash<QString, QColor Palette::*> &roles()
         {"strong", &Palette::strong}, {"textBright", &Palette::textBright}, {"text", &Palette::text},
         {"textSoft", &Palette::textSoft}, {"textBody", &Palette::textBody},
         {"dim", &Palette::dim}, {"muted", &Palette::muted}, {"faint", &Palette::faint},
-        {"danger", &Palette::danger},
+        {"danger", &Palette::danger}, {"handle", &Palette::handle},
     };
     return table;
 }
@@ -583,7 +586,7 @@ void apply(QApplication &app)
         QPushButton#transportBig:hover { background: @strong; }
         QSlider::groove:horizontal { height: 4px; background: @track; border-radius: 2px; }
         QSlider::sub-page:horizontal { background: @accent; border-radius: 2px; }
-        QSlider::handle:horizontal { background: @strong; width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; }
+        QSlider::handle:horizontal { background: @handle; width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; }
         QSlider::groove:horizontal:hover { background: @trackHover; }
         QPushButton {
             background: @card; border: 1px solid @line;

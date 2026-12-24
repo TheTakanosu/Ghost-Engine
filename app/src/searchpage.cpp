@@ -651,6 +651,24 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     pairBox->setContentsMargins(0, 0, 0, 0);
     pairBox->setSpacing(0);
     pairBox->addWidget(m_channelHeader);
+    // As YouTube's own tabs on a channel (Batin, 2026-12-24).
+    m_channelTabs = new QWidget;
+    auto *tabRow = new QHBoxLayout(m_channelTabs);
+    tabRow->setContentsMargins(8, 0, 8, 8);
+    tabRow->setSpacing(8);
+    const QStringList tabNames{QStringLiteral("Videos"), QStringLiteral("Live"), QStringLiteral("Playlists")};
+    for (int i = 0; i < tabNames.size(); ++i) {
+        auto *tab = new QPushButton(tabNames[i]);
+        tab->setObjectName("chip");
+        tab->setCheckable(true);
+        tab->setCursor(Qt::PointingHandCursor);
+        tab->setFocusPolicy(Qt::NoFocus);
+        connect(tab, &QPushButton::clicked, this, [this, i] { setChannelTab(i); });
+        tabRow->addWidget(tab);
+    }
+    tabRow->addStretch();
+    m_channelTabs->hide();
+    pairBox->addWidget(m_channelTabs);
     // Scrolled down, the header folds to one row.
     // Not while the bar's handle is held: the grid grew as the header
     // folded, the range under the mouse shrank, and the handle jumped ten
@@ -672,6 +690,10 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     connect(m_homeGrid, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
         if (item->data(tiles::kHiddenRole).toBool())
             return;   // put away: only its Undo
+        if (const ytmusic::Item it = m_home.value(item->data(tiles::kEntryRole).toInt()); it.kind == ytmusic::Kind::Playlist) {
+            openVideoPlaylist(it.id, it.title);
+            return;
+        }
         if (onHome() && onHomeOpened)
             onHomeOpened(item->data(Qt::UserRole).toString());
         if (onPlay)
@@ -681,7 +703,8 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     m_homeGrid->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_homeGrid, &QListWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
         QListWidgetItem *item = m_homeGrid->itemAt(pos);
-        if (!item || item->data(tiles::kHiddenRole).toBool())
+        if (!item || item->data(tiles::kHiddenRole).toBool() ||
+            m_home.value(item->data(tiles::kEntryRole).toInt()).kind == ytmusic::Kind::Playlist)
             return;
         if (!item->isSelected()) {
             m_homeGrid->clearSelection();
@@ -1252,7 +1275,7 @@ int SearchPage::appendHome(const QVector<ytmusic::Item> &items)
         row->setData(tiles::kSubtitleRole, byline);
         row->setData(tiles::kDurationRole, it.duration.isEmpty() && !m_homeFixed ? QStringLiteral("LIVE") : it.duration);
         row->setData(tiles::kEntryRole, i);
-        row->setData(Qt::UserRole, it.id);
+        row->setData(Qt::UserRole, it.kind == ytmusic::Kind::Playlist ? it.thumbnail : it.id);   // whose picture it wears
         if (progressFor)
             row->setData(tiles::kProgressRole, progressFor(it.id));
         QString avatar = it.avatar.startsWith(QLatin1String("//")) ? QStringLiteral("https:") + it.avatar : it.avatar;
@@ -1348,6 +1371,13 @@ void SearchPage::showChannel(const QString &channelId, const QString &name)
     for (QPushButton *chip : m_homeChips->findChildren<QPushButton *>())
         chip->setChecked(false);
     m_homeStatus->hide();
+    m_channelTab = 0;
+    m_channelTabEmpty = false;
+    {
+        const auto tabs = m_channelTabs->findChildren<QPushButton *>();
+        for (int i = 0; i < tabs.size(); ++i)
+            tabs[i]->setChecked(i == 0);
+    }
     m_channelHeader->reset(channelId, name);
     m_channelHeader->setFollowed(isFollowed && isFollowed(channelId));
     showChannelHeader(true);
@@ -1365,6 +1395,8 @@ void SearchPage::showChannel(const QString &channelId, const QString &name)
             if (onPlay)
                 onPlay({first}, m_homeChannelName, 0, false, false);
         };
+        if (m_channelTab != 0)
+            return;
         QVector<ytmusic::Item> items{first};
         for (const ytmusic::Item &it : std::as_const(m_home))
             if (it.id != live.id)
@@ -1378,6 +1410,37 @@ void SearchPage::showChannel(const QString &channelId, const QString &name)
     if (onChannelShown)
         onChannelShown(channelId, name);
     noteView(QStringLiteral("channel:") + channelId, [this, channelId, name] { showChannel(channelId, name); }, name);
+}
+
+void SearchPage::setChannelTab(int tab)
+{
+    const auto tabs = m_channelTabs->findChildren<QPushButton *>();
+    for (int i = 0; i < tabs.size(); ++i)
+        tabs[i]->setChecked(i == tab);
+    if (tab == m_channelTab || m_homeChannelId.isEmpty())
+        return;
+    m_channelTab = tab;
+    m_channelTabEmpty = false;
+    ++m_homeSerial;
+    m_homeLoading = false;
+    m_home.clear();
+    m_homeSeen.clear();
+    m_homeNext.clear();
+    m_homeGrid->clear();
+    homeMore();
+}
+
+void SearchPage::openVideoPlaylist(const QString &id, const QString &title)
+{
+    const int serial = m_homeSerial;
+    m_client.videoPlaylist(id, [this, serial, title](const QVector<ytmusic::Item> &videos) {
+        if (serial != m_homeSerial || !isVisible())
+            return;   // gone on to something else meanwhile
+        if (!videos.isEmpty())
+            showVideos(title, videos);
+        else if (onToast)
+            onToast(QStringLiteral("This playlist couldn't be read. Try again in a moment."));
+    });
 }
 
 bool SearchPage::refreshHome()
@@ -1508,12 +1571,18 @@ void SearchPage::homeMore()
 
     // A channel's page: its Videos tab, page after page.
     if (!m_homeChannelId.isEmpty()) {
-        if (!m_home.isEmpty() && m_homeNext.isEmpty())
+        if ((!m_home.isEmpty() && m_homeNext.isEmpty()) || m_channelTabEmpty)
             return;
         m_homeLoading = true;
         m_client.channelVideos(m_homeChannelId, m_homeNext, [this, add, serial](ytmusic::ChannelPage page) {
             if (serial != m_homeSerial)
                 return;
+            if (page.videos.isEmpty() && m_home.isEmpty() && !page.name.isEmpty()) {
+                m_channelTabEmpty = true;   // it has none: not asked again and again
+                if (onToast && m_channelTab > 0)
+                    onToast(m_channelTab == 1 ? QStringLiteral("%1 has no streams.").arg(page.name)
+                                              : QStringLiteral("%1 has no playlists.").arg(page.name));
+            }
             m_homeNext = page.next;
             if (!page.name.isEmpty()) {
                 m_homeChannelName = page.name;
@@ -1531,7 +1600,7 @@ void SearchPage::homeMore()
                     it.avatar = page.avatar.isEmpty() ? m_avatarOf.value(m_homeChannelId) : page.avatar;
             }
             add(page.videos);
-        });
+        }, ytmusic::Client::ChannelTab(m_channelTab));
         return;
     }
     const bool mixed = m_homeChannel.isEmpty() && !m_homeSearch && homeTaste;
@@ -2046,7 +2115,7 @@ bool SearchPage::eventFilter(QObject *watched, QEvent *event)
                 return true;
             }
             // The ⋯ right of the title: the card's menu, as a right-click.
-            if (tiles::VideoCardDelegate::dotsRect(rect).contains(at)) {
+            if (tiles::VideoCardDelegate::dotsRect(rect).contains(at) && hit.kind != ytmusic::Kind::Playlist) {
                 m_homeGrid->clearSelection();
                 item->setSelected(true);
                 if (onMenu)
@@ -2207,6 +2276,7 @@ void SearchPage::noteView(const QString &key, std::function<void()> go, const QS
 void SearchPage::showChannelHeader(bool shown)
 {
     m_channelHeader->setVisible(shown);
+    m_channelTabs->setVisible(shown);
     m_homeChips->setVisible(!shown);
 }
 
