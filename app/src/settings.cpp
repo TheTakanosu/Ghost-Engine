@@ -14,6 +14,7 @@
 #include "taste.h"
 #include "theme.h"
 #include "ytmusic.h"
+#include "volumescale.h"
 
 #include <algorithm>
 
@@ -70,18 +71,21 @@ bool keepsLast()
 double forNext(bool audio)
 {
     const bool last = keepsLast();
+    // mpv.conf's own level, unless it is above where the volume ends now.
+    const double most = volumescale::most();
+    const double own = mpvconf::value("volume").toDouble() > most ? most : -1;
     if (audio && !last)
-        return -1;
+        return own;
     const QSettings settings;
     bool ok = false;
     double level = settings.value(audio ? "music/volume" : "youtube/volume").toDouble(&ok);
     if (!ok)
-        return last ? 40 : -1;   // the very first start
+        return last ? 40 : own;   // the very first start
     // Turned all the way down when it was closed: silence at the next start
     // looks broken, so the level it had before that.
     if (level < 1)
         level = settings.value(audio ? "music/volumeBack" : "youtube/volumeBack", 40).toDouble();
-    return qBound(1.0, level, 130.0);
+    return qBound(1.0, level, most);
 }
 
 } // namespace startvolume
@@ -992,7 +996,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     addRow(playback, "Song quality",
            "The sound of song lists. Standard is about 128 kbps, Data saver about 64 kbps; Best is YouTube's highest.", m_audio);
     m_volume = new QSlider(Qt::Horizontal);
-    m_volume->setRange(0, 130);
+    m_volume->setRange(0, volumescale::most());
     m_volume->setFixedWidth(150);
     m_volumeValue = new QLabel;
     m_volumeValue->setObjectName("statLabel");
@@ -1009,6 +1013,17 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     volumeRow->addWidget(m_volumeStart);
     addRow(playback, "Starting volume",
            "How loud music is when it starts. A video always goes on at the volume the last one had.", volumeBox);
+    m_louder = new ToggleSwitch;
+    addRow(playback, "Louder than 100%",
+           "The volume bars go on to 130%, for what is too quiet even at 100%. Loud songs may distort there.", m_louder);
+    connect(m_louder, &QAbstractButton::toggled, this, [this](bool on) {
+        if (m_loading)
+            return;
+        QSettings().setValue("playback/louder", on);
+        m_volume->setMaximum(volumescale::most());
+        if (onLouderChanged)
+            onLouderChanged();
+    });
     // How far Left and Right (and the video's arrows) jump.
     {
         auto *name = new QLabel("Seek step");
@@ -1874,7 +1889,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     });
     connect(m_volume, &QSlider::valueChanged, this, [this](int v) { m_volumeValue->setText(QString::number(v)); });
     connect(m_volume, &QSlider::sliderReleased, this, [this] {
-        mpvconf::setValue("volume", QString::number(m_volume->value()));
+        mpvconf::setValue("volume", QString::number(volumescale::toMpv(m_volume->value()), 'f', 1));
     });
     connect(m_volumeStart, &QComboBox::currentIndexChanged, this, [this] {
         const bool last = m_volumeStart->currentData().toBool();
@@ -2031,8 +2046,10 @@ void SettingsPage::load()
     m_autoQuality->setChecked(mpvconf::option("ghost-auto-quality") != "no");
     m_audio->setCurrentIndex(qMax(0, m_audio->findData(mpvconf::option("ghost-audio"))));
     bool ok = false;
-    const int volume = mpvconf::value("volume").toInt(&ok);
-    m_volume->setValue(ok ? volume : 100);
+    const double volume = mpvconf::value("volume").toDouble(&ok);
+    m_louder->setChecked(volumescale::louder());
+    m_volume->setMaximum(volumescale::most());
+    m_volume->setValue(ok ? qRound(volumescale::toBar(volume)) : 100);
     m_volumeValue->setText(QString::number(m_volume->value()));
     const bool lastVolume = startvolume::keepsLast();
     m_volumeStart->setCurrentIndex(lastVolume ? 0 : 1);

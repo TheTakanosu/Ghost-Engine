@@ -37,6 +37,7 @@
 #include "taste.h"
 #include "theme.h"
 #include "tiles.h"
+#include "volumescale.h"
 
 #include <utility>
 #include <QApplication>
@@ -1699,6 +1700,15 @@ MainWindow::MainWindow()
     };
     m_settings->onResumeChanged = [this] { showResume(); };
     m_settings->onNormalizeChanged = [this](bool) { applyNormalize(); };
+    m_settings->onLouderChanged = [this] {
+        const int most = volumescale::most();
+        if (m_mpv.property("volume").toDouble() > most)
+            m_mpv.setProperty("volume", most);
+        m_mpv.setProperty("volume-max", most);
+        m_nowPlaying->fitVolume();
+        m_videoPage->fitVolume();
+        m_island->fitVolume();
+    };
     m_settings->onSkipSilenceChanged = [this](bool on) { m_mpv.setProperty("user-data/ghost/skip-silence", on); };
     m_settings->onNeverChanged = [this] { markNeverRows(); };
     m_nowPlaying->onShuffle = [this] {
@@ -2373,9 +2383,10 @@ MainWindow::MainWindow()
             // at startvolume::forNext).
             const bool audio = m_mpv.property("user-data/ghost/audio").toBool();
             const QVariant want = QSettings().value(audio ? "music/volume" : "youtube/volume");
+            const double level = qMin(want.toDouble(), double(volumescale::most()));
             if (want.isValid() && (!audio || m_lastKindVideo) &&
-                qAbs(want.toDouble() - m_mpv.property("volume").toDouble()) > 0.5)
-                m_mpv.setProperty("volume", want.toDouble());
+                qAbs(level - m_mpv.property("volume").toDouble()) > 0.5)
+                m_mpv.setProperty("volume", level);
             // The sound turned off is a side's own too: a video muted left
             // the next song silent.
             if (audio == m_lastKindVideo) {
@@ -6287,10 +6298,10 @@ bool MainWindow::youTubeKey(QKeyEvent *key)
             m_mpv.seekTo(qMax(0.0, length - 0.5));
         return true;
     case Qt::Key_Up:
-        m_mpv.stepVolume(5);
+        m_mpv.stepVolume(1);
         return true;
     case Qt::Key_Down:
-        m_mpv.stepVolume(-5);
+        m_mpv.stepVolume(-1);
         return true;
     case Qt::Key_N:
     case Qt::Key_P:
@@ -6337,9 +6348,9 @@ void MainWindow::runShortcut(const QString &action)
     else if (action == QLatin1String("back") && playing)
         m_mpv.skip(-icons::skipSeconds());
     else if (action == QLatin1String("volumeUp") && playing)
-        m_mpv.stepVolume(5);
+        m_mpv.stepVolume(1);
     else if (action == QLatin1String("volumeDown") && playing)
-        m_mpv.stepVolume(-5);
+        m_mpv.stepVolume(-1);
     else if (action == QLatin1String("mute") && playing)
         m_mpv.toggleMute();
     else if (action == QLatin1String("subtitles") && playing)
@@ -9998,6 +10009,9 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
     // Given at the start, not set once connected: that was heard as a jump.
     if (const double level = startvolume::forNext(audio); level >= 0)
         args << QStringLiteral("--volume=%1").arg(level);
+    // mpv's own keys and wheel end where the bars do.
+    if (!volumescale::louder())
+        args << QStringLiteral("--volume-max=100");
     if (m_loadPaused)
         args << "--pause";
     if (m_videoPage->listenOnly())

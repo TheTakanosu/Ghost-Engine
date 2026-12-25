@@ -1,5 +1,7 @@
 #include "mpvclient.h"
 
+#include "volumescale.h"
+
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -145,20 +147,26 @@ bool MpvClient::silent() const
 
 int MpvClient::shownVolume() const
 {
-    return property("mute").toBool() ? 0 : qRound(property("volume").toDouble());
+    // Still heard: a level under the first step is not 0, which is a cross.
+    return silent() ? 0 : qMax(1, qRound(volumescale::toBar(property("volume").toDouble())));
 }
 
-void MpvClient::setVolume(double level)
+void MpvClient::setVolume(double bar)
 {
-    setProperty("volume", level);
-    if (level > 0 && property("mute").toBool())
+    m_stepClock.invalidate();
+    setProperty("volume", volumescale::toMpv(bar));
+    if (bar > 0 && property("mute").toBool())
         setProperty("mute", false);
 }
 
-void MpvClient::stepVolume(double by)
+void MpvClient::stepVolume(int steps)
 {
-    command({"add", "volume", by});
-    if (by > 0 && property("mute").toBool())
+    const bool held = m_stepClock.isValid() && m_stepClock.elapsed() < 400;
+    const double from = held ? m_steppedTo : qRound(volumescale::toBar(property("volume").toDouble()));
+    m_steppedTo = volumescale::step(from, steps);
+    setProperty("volume", volumescale::toMpv(m_steppedTo));
+    m_stepClock.start();
+    if (steps > 0 && property("mute").toBool())
         setProperty("mute", false);
 }
 

@@ -963,6 +963,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
         }},
         {QStringLiteral("1.8.7"), {
             "Music starts at the volume you left it at, as videos do. Want the same level every time? Settings > Playback > Starting volume. If you had set a level of your own, it stays.",
+            "The volume bar is even from end to end: quiet levels are no longer next to silence, and it still opens up near the top. Everything sounds as loud as it did, only the number beside it is another. The bars end at 100% now; Settings > Playback > Louder than 100% brings back 130%.",
             "A channel's picture opens the channel in History too, as it does on Home.",
             "The bell's menu shows each new video with its picture and its channel's. Ghost Engine's own updates have a section of their own under them; click a heading to fold it.",
             "Subtitles look the way you like: font, size, colour, outline, background and place, in Settings > Subtitles. Drag the words in the picture to put them anywhere; YouTube's own look is one click away.",

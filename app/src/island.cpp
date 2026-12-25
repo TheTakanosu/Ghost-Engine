@@ -5,6 +5,7 @@
 #include "theme.h"
 #include "thumbnails.h"
 #include "youtube.h"
+#include "volumescale.h"
 
 #include <QEnterEvent>
 #include <QMouseEvent>
@@ -135,7 +136,7 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
     m_next->hide();
     connect(m_next, &QAbstractButton::clicked, this, [this] { onStep ? onStep(1) : m_mpv->command({"playlist-next"}); });
     m_volume = new QSlider(Qt::Horizontal, this);
-    m_volume->setRange(0, 100);
+    m_volume->setRange(0, volumescale::most());
     m_volume->setFocusPolicy(Qt::NoFocus);
     m_volume->setCursor(Qt::PointingHandCursor);
     m_volume->setToolTip("Volume");
@@ -228,6 +229,12 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
             update();
     });
     parent->installEventFilter(this);
+}
+
+void NowIsland::fitVolume()
+{
+    const QSignalBlocker quiet(m_volume);
+    m_volume->setMaximum(volumescale::most());
 }
 
 void NowIsland::showSpeaker()

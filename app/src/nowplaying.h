@@ -36,6 +36,7 @@ public:
     std::function<QString()> positionText;
     void refreshPosition();
     void setVolumeNumber(bool shown);
+    void fitVolume();   // to where the volume ends (Settings)
     // A keyboard shortcut pressing one of the bar's buttons, so a key does
     // just what the click does ("playPause", "shuffle", "repeat").
     void press(const QString &button);

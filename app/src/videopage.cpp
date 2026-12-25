@@ -8,6 +8,7 @@
 #include "icons.h"
 #include "theme.h"
 #include "tiles.h"
+#include "volumescale.h"
 
 #include <QDateTime>
 #include <QDesktopServices>
@@ -1887,7 +1888,7 @@ QWidget *VideoPage::buildControls()
     m_mute = glyphButton(QString(QChar(0xE767)), "Mute");
     connect(m_mute, &QPushButton::clicked, this, [this] { if (onToggleMute) onToggleMute(); });
     m_volume = new QSlider(Qt::Horizontal);
-    m_volume->setRange(0, 130);
+    m_volume->setRange(0, volumescale::most());
     m_volume->setFixedWidth(84);
     m_volume->setCursor(Qt::PointingHandCursor);
     connect(m_volume, &QSlider::valueChanged, this, [this](int v) {
@@ -2257,7 +2258,7 @@ QWidget *VideoPage::buildMini()
     m_miniMute->setParent(face);
     connect(m_miniMute, &QPushButton::clicked, this, [this] { if (onToggleMute) onToggleMute(); });
     m_miniVolume = new QSlider(Qt::Horizontal, face);
-    m_miniVolume->setRange(0, 130);
+    m_miniVolume->setRange(0, volumescale::most());
     m_miniVolume->setCursor(Qt::PointingHandCursor);
     connect(m_miniVolume, &QSlider::valueChanged, this, [this](int v) {
         if ((m_miniVolume->isSliderDown() || m_miniVolume->underMouse()) && onVolume)
@@ -2769,6 +2770,16 @@ std::pair<QString, QString> VideoPage::rowAt(const QWidget *viewport, const QPoi
     QListWidgetItem *item = viewport == m_list->viewport() ? m_list->itemAt(at)
                             : viewport == m_relatedList->viewport() ? m_relatedList->itemAt(at) : nullptr;
     return item ? std::pair{item->data(kTargetRole).toString(), item->text()} : std::pair<QString, QString>{};
+}
+
+void VideoPage::fitVolume()
+{
+    for (QSlider *bar : {m_volume, m_miniVolume}) {
+        if (!bar)
+            continue;
+        const QSignalBlocker quiet(bar);
+        bar->setMaximum(volumescale::most());
+    }
 }
 
 void VideoPage::setVolume(int volume)

@@ -78,6 +78,7 @@ public:
     std::function<void(bool on)> onHistoryChanged;
     std::function<void()> onResumeChanged;
     std::function<void(bool)> onNormalizeChanged;
+    std::function<void()> onLouderChanged;   // the volume bars end elsewhere
     std::function<void(bool)> onSkipSilenceChanged;
     std::function<void()> onNeverChanged;   // a song plays again
     // Sound output picked: its mpv name, empty for the system's default.
@@ -150,6 +151,7 @@ private:
     QComboBox *m_audio;
     QComboBox *m_volumeStart;
     QSlider *m_volume;
+    ToggleSwitch *m_louder;
     QLabel *m_volumeValue;
     ToggleSwitch *m_window;
     ToggleSwitch *m_embedVideo;

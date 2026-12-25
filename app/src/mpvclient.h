@@ -29,9 +29,10 @@ public:
     // and on again at the level it had, also when that was dragged down to
     // 0 (Batin, 2026-12-19). Every speaker, slider and key goes through these.
     bool silent() const;            // muted, or at 0
+    // In the bars' own scale (volumescale.h), not in mpv's.
     int shownVolume() const;        // where a slider stands: 0 while muted
-    void setVolume(double level);   // above 0 also ends a mute
-    void stepVolume(double by);
+    void setVolume(double bar);     // above 0 also ends a mute
+    void stepVolume(int steps);     // a key press each, up or down
     void toggleMute();
     // To a second, or by some. streamheal.lua is told where first: past the
     // point where YouTube's connection was lost mpv goes back to that point
@@ -70,6 +71,8 @@ private:
     // not those a drag passes through. A video's and a song's are apart.
     QString volumeBackKey() const;
     QTimer m_volumeRests;
+    double m_steppedTo = 0;        // a held key asks again before mpv has answered
+    QElapsedTimer m_stepClock;
     void playOnFromEnd();
     double m_wanted = 0;           // where the last seek was to end
     QElapsedTimer m_wantedClock;

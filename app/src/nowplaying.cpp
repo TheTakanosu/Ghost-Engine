@@ -9,6 +9,7 @@
 #include "thumbnails.h"
 #include "tiles.h"
 #include "youtube.h"
+#include "volumescale.h"
 
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -40,7 +41,6 @@ protected:
 
 namespace {
 
-constexpr int kVolumeStep = 5;   // per wheel notch on the volume slider
 
 QString clock(double seconds)
 {
@@ -239,7 +239,7 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
     center->addLayout(timeline);
 
     m_volume = new QSlider(Qt::Horizontal);
-    m_volume->setRange(0, 130);
+    m_volume->setRange(0, volumescale::most());
     m_volume->setFixedWidth(120);
     m_volume->installEventFilter(this);
     auto *rightBox = new QWidget;
@@ -390,7 +390,7 @@ bool NowPlayingBar::eventFilter(QObject *watched, QEvent *event)
     // does nothing there, and turns the volume up and down on its slider.
     if (watched == m_volume) {
         const int notches = static_cast<QWheelEvent *>(event)->angleDelta().y() / 120;
-        const int v = qBound(0, m_volume->value() + notches * kVolumeStep, m_volume->maximum());
+        const int v = qRound(volumescale::step(m_volume->value(), notches));
         m_volume->setValue(v);
         m_mpv->setVolume(v);
     }
@@ -470,9 +470,11 @@ void NowPlayingBar::showIdle()
     if (!m_mpv->connected()) {
         // What the next song starts at: at 0 with a cross, it looked muted
         // and the speaker could not bring it back.
-        bool ok = false;
-        const int starts = mpvconf::value("volume").toInt(&ok);
-        m_volume->setValue(ok ? starts : 100);
+        double starts = startvolume::forNext(true);
+        bool ok = starts >= 0;
+        if (!ok)
+            starts = mpvconf::value("volume").toDouble(&ok);
+        m_volume->setValue(ok ? qRound(volumescale::toBar(starts)) : 100);
     }
     m_playPause->setIcon(icons::Icon::Play);
     if (!m_resume.title.isEmpty()) {
@@ -514,6 +516,11 @@ void NowPlayingBar::setPanelOpen(bool open)
 void NowPlayingBar::setQueueOpen(bool open)
 {
     theme::style(m_queue, open ? QStringLiteral("color: @accentText;") : QString());
+}
+
+void NowPlayingBar::fitVolume()
+{
+    m_volume->setMaximum(volumescale::most());
 }
 
 void NowPlayingBar::setVolumeNumber(bool shown)

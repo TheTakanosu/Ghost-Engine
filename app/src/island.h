@@ -36,6 +36,7 @@ public:
     // Shows or hides it and lays it out again: on a new video, a page
     // change, a resize of the window.
     void refresh();
+    void fitVolume();   // to where the volume ends (Settings)
 
 protected:
     void paintEvent(QPaintEvent *) override;

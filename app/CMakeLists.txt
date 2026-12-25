@@ -27,6 +27,7 @@ qt_add_executable(GhostEngine WIN32
     src/youtube.h src/youtube.cpp
     src/resolver.h src/resolver.cpp
     src/mpvclient.h src/mpvclient.cpp
+    src/volumescale.h src/volumescale.cpp
     src/tiles.h src/tiles.cpp
     src/nowplaying.h src/nowplaying.cpp
     src/icons.h src/icons.cpp
