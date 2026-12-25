@@ -1576,8 +1576,15 @@ bool SearchPage::refreshHome()
     m_homeGrid->verticalScrollBar()->setValue(0);
     if (!m_homeChannel.isEmpty())
         homeChip(m_homeChannel);
-    else
+    else {
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        m_homeAsked.removeIf([now](qint64 at) { return now - at >= kHomeKeeps; });
+        m_homeFromKept = m_homeAsked.size() >= 3;
+        if (!m_homeFromKept)
+            m_homeAsked << now;
         fillHome(true);
+        m_homeFromKept = false;
+    }
     return true;
 }
 
@@ -1830,7 +1837,21 @@ void SearchPage::homeRound()
                 (known.contains(m_home[i].artist.trimmed().toLower()) || m_homeFollowAll.contains(m_home[i].channelId)))
                 m_homeSeeds << m_home[i].id;
     }
-    if (m_homeSeeds.isEmpty() && m_homeFollow.isEmpty() && m_homeQueries.isEmpty() && m_taste.topics.isEmpty())
+    // Places at hand, in a new order: enough of them for a page, or it asks.
+    QVector<QVector<ytmusic::Item>> atHand;
+    if (m_homeFromKept && m_home.isEmpty()) {
+        QSet<QString> all;
+        for (auto it = m_kept.cbegin(); it != m_kept.cend(); ++it)
+            if (!it->items.isEmpty() && kept(it.key())) {
+                atHand << it->items;
+                for (const ytmusic::Item &one : it->items)
+                    all.insert(one.id);
+            }
+        if (all.size() < 48)
+            atHand.clear();
+        std::shuffle(atHand.begin(), atHand.end(), *QRandomGenerator::global());
+    }
+    if (atHand.isEmpty() && m_homeSeeds.isEmpty() && m_homeFollow.isEmpty() && m_homeQueries.isEmpty() && m_taste.topics.isEmpty())
         return;
     struct Round {
         QVector<QVector<ytmusic::Item>> from;
@@ -1841,7 +1862,8 @@ void SearchPage::homeRound()
     const int serial = m_homeSerial;
     const bool firstRound = m_home.isEmpty();
     m_homeLoading = true;
-    const auto finish = [this, round, serial, firstRound] {
+    const int least = atHand.isEmpty() ? 8 : 24;   // before what the last pages had may come again
+    const auto finish = [this, round, serial, firstRound, least] {
         if (round->shown || serial != m_homeSerial)
             return;
         round->shown = true;
@@ -1932,7 +1954,7 @@ void SearchPage::homeRound()
                         !(m_taste.timesShown && m_taste.timesShown(it.id) >= 3) && fits(it, false))
                         take(it);
         QHash<const void *, int> count;   // four of a place at most
-        for (bool any = true; any || (!again && firstRound && picked.size() < 8);) {
+        for (bool any = true; any || (!again && firstRound && picked.size() < least);) {
             if (!any)
                 again = true;
             any = false;
@@ -1969,6 +1991,14 @@ void SearchPage::homeRound()
                 homeMore();
         });
     };
+    if (!atHand.isEmpty()) {
+        for (ytmusic::Item &it : m_taste.goOn)
+            if (const Kept *had = kept(QStringLiteral("w:") + it.id))
+                it.extra = had->said;
+        round->from = atHand;
+        finish();
+        return;
+    }
     const auto place = [round] {
         round->from.append(QVector<ytmusic::Item>());
         ++round->waiting;

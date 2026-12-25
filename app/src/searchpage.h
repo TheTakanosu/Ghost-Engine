@@ -251,6 +251,10 @@ private:
     const Kept *kept(const QString &key) const;
     void keep(const QString &key, const QVector<ytmusic::Item> &items, const QString &said = QString());
     void leaveHome();
+    // F5 three times in a quarter of an hour may ask YouTube; further ones mix
+    // the answers at hand, so the page still changes (Batin, 2026-12-25).
+    QList<qint64> m_homeAsked;              // when those were
+    bool m_homeFromKept = false;            // this page's first round asks nothing
     bool m_homeOfAll = false;               // the page standing is All, not a chip or a channel
     qint64 m_homeMade = 0;                  // when Home was filled, in seconds
     int m_homeVersion = 0;                  // what homeVersion said when the page was made
