@@ -1773,7 +1773,10 @@ MainWindow::MainWindow()
     };
     m_applyPresence = applyPresence;
     m_settings->onPrivateChanged = [this](bool on) { setPrivateSession(on); };
-    m_settings->onPresenceChanged = [applyPresence](bool, bool) { applyPresence(); };
+    m_settings->onPresenceChanged = [applyPresence](bool, bool) {
+        QSettings().setValue("presence/told", true);   // found by themselves
+        applyPresence();
+    };
     m_settings->onSponsorChanged = [this] {
         m_sbId.clear();   // asked again for the video playing, with the new choice
         sponsorCheck();
@@ -1893,6 +1896,8 @@ MainWindow::MainWindow()
                 toast(QStringLiteral("No longer on YouTube, skipped: %1").arg(gone), 6000);
                 m_mpv.setProperty("user-data/ghost/gone", QString());
             }
+        } else if (name == "user-data/ghost/on-discord") {
+            tellPresence();
         } else if (name == "user-data/ghost/skipped") {
             const QJsonObject s = QJsonDocument::fromJson(m_mpv.property("user-data/ghost/skipped").toString().toUtf8()).object();
             if (s.isEmpty())
@@ -8941,6 +8946,27 @@ void MainWindow::tip(const QString &id, const QString &text, const QString &link
         toast(text, 8000);
     else
         toastWithAction(text, link, std::move(action), 10000);
+}
+
+void MainWindow::tellPresence()
+{
+    // Not one of the tips, which can be turned off: this is about what others
+    // see. Said while the card is really there, and only when it is looked at.
+    QSettings settings;
+    if (settings.value("presence/told").toBool() || !m_mpv.property("user-data/ghost/on-discord").toBool())
+        return;
+    const bool song = m_mpv.property("user-data/ghost/audio").toBool();
+    const bool shown = !m_private && settings.value(song ? "presence/songs" : "presence/videos", true).toBool();
+    if (!shown || !isVisible() || isMinimized() || !isActiveWindow() || m_videoFull || (m_toast && m_toast->isVisible())) {
+        QTimer::singleShot(5000, this, [this] { tellPresence(); });
+        return;
+    }
+    settings.setValue("presence/told", true);
+    toastWithAction(QStringLiteral("What you play here shows on your Discord profile."), QStringLiteral("Settings"),
+                    [this] {
+                        showSettings();
+                        m_settings->search(QStringLiteral("Discord"));
+                    }, 12000);
 }
 
 void MainWindow::tipSkipped()

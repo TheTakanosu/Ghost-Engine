@@ -121,6 +121,7 @@ private:
     void importSpotify();
     bool m_private = false;
     std::function<void()> m_applyPresence;
+    void tellPresence();   // once: what plays shows on the Discord profile
     void setPrivateSession(bool on);
     QLabel *m_playlistDesc = nullptr;   // the list's description, or "Add a description"
     void editDescription(int index);

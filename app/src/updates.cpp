@@ -970,6 +970,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Automatic subtitles stand still: two lines, the one being said under the one before, instead of jumping up and down.",
             "Subtitles in your language even when YouTube won't translate them: they are translated on your PC, by Firefox's translator, and nothing is sent anywhere. A language is downloaded once, about 20 MB; Settings > Subtitles turns it off.",
             "A dubbed video no longer shows its subtitles in a language you don't know, and the small video's subtitle button works.",
+            "The Discord card comes by itself when you open Discord, also after Ghost Engine, and nothing runs for it while Discord is closed. The first time it shows, Ghost Engine tells you; Settings > Discord turns it off.",
             "On Discord, a video left at its end says End of the video, not Paused.",
             "Live chat: a stream's chat beside it, to read, with Super Chats and new members in their colours. Hide puts it away and the chat button in the video's bar brings it back; nothing is asked for meanwhile.",
             "Live streams play closer to what is on air, and one sped up goes back to normal speed when it has caught up.",

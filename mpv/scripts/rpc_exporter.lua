@@ -124,6 +124,10 @@ mp.register_event("playback-restart", export_advanced_presence)
 -- is tied to the player: it starts here and exits on its own once this bridge
 -- file goes stale, which is what mpv closing looks like from its side.
 --
+-- And to Discord: it starts only while Discord is open, however late that is
+-- opened, and leaves when Discord closes. It used to run without one, asking
+-- every 30 seconds.
+--
 -- The previous design put a shortcut in the Startup folder instead. It worked,
 -- but it ran the agent from sign-in to shut-down to serve a player that is
 -- usually closed, and Task Manager's Startup tab listed it as `pythonw.exe` —
@@ -208,6 +212,8 @@ local function start_agent(index)
     }, function(ok)
         if ok then
             mp.msg.info("Rich Presence agent started (" .. INTERPRETERS[index] .. ").")
+            -- The app says once that what plays shows on the profile.
+            mp.set_property_native("user-data/ghost/on-discord", true)
         else
             start_agent(index + 1)
         end
@@ -226,7 +232,34 @@ end
 -- Skip silently when the agent is not installed: the exporter is useful on its
 -- own, and someone who only wants the bridge file should not be nagged.
 local agent_file = io.open(AGENT, "r")
-if agent_file then
-    agent_file:close()
-    start_agent(1)
+if not agent_file then return end
+agent_file:close()
+
+-- A Discord that is open holds a pipe named discord-ipc-0 to -9. Listing the
+-- names takes half a millisecond and connects to nothing.
+local function discord_open()
+    if not WINDOWS then return true end
+    local names = utils.readdir("\\\\.\\pipe\\", "all")
+    if not names then return true end   -- cannot tell: as before, let the agent find out
+    for _, name in ipairs(names) do
+        if name:match("^discord%-ipc%-%d$") then return true end
+    end
+    return false
 end
+
+-- Started once for each time Discord is there; not while Settings keeps what
+-- plays off the profile. A second agent finds the first one's lock and leaves,
+-- so a Discord that was only restarted costs nothing.
+local started = false
+local function look_for_discord()
+    if not discord_open() then
+        started = false
+    elseif not started then
+        local song = mp.get_property_native("user-data/ghost/audio") == true
+        if mp.get_property_native(song and "user-data/ghost/rpc-songs" or "user-data/ghost/rpc-videos") ~= false then
+            started = true
+            start_agent(1)
+        end
+    end
+end
+mp.add_periodic_timer(2, look_for_discord)

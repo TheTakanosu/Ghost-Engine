@@ -184,10 +184,11 @@ Rich Presence still gets the picked video's id, thumbnail and button.
 
 ## Discord Rich Presence
 
-If you said yes to Rich Presence, there is nothing else to do: mpv starts the
-agent when it opens and the agent exits a few seconds after mpv closes. Nothing
-is added to Windows' startup, and there is nothing running while you are not
-playing anything.
+If you said yes to Rich Presence, there is nothing else to do: while Discord is
+open, mpv starts the agent, and the agent exits a few seconds after mpv or
+Discord closes. Open Discord later and the card comes then. Nothing is added to
+Windows' startup, and there is nothing running while you are not playing
+anything.
 
 The card shows the track, the channel, the playlist, the video's thumbnail and a
 progress bar, with buttons to watch it on YouTube and to get Ghost Engine,

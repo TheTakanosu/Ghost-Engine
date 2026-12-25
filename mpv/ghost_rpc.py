@@ -14,6 +14,7 @@
 #   GHOST_RPC_BRIDGE     path to ghost_rpc.txt, if it is not next to this file
 #   GHOST_RPC_PIPE       force a specific discord-ipc-N socket (0-9)
 #   GHOST_RPC_ACTIVITY   force one kind: playing / listening / watching / competing
+import asyncio
 import os
 import re
 import sys
@@ -144,6 +145,13 @@ SEEK_THRESHOLD = 3.0
 # enough to cause it.
 DRIFT_TOLERANCE = 3.0
 RECONNECT_BACKOFF = (2, 5, 10, 30)
+# How long Discord may be gone before an agent that mpv started leaves. The
+# exporter looks every 2 s and starts another when Discord is back; it has to
+# have seen it gone first, so this is longer than a few of its looks.
+DISCORD_GONE_AFTER = 10.0
+# mpv hands over the bridge file. Run by hand there is no exporter to start it
+# again, so then it goes on waiting for Discord.
+STARTED_BY_MPV = len(sys.argv) > 1 and bool(sys.argv[1].strip())
 
 _VIDEO_ID_RE = re.compile(r"(?:v=|/|^)([A-Za-z0-9_-]{11})(?:[?&]|$)")
 
@@ -390,6 +398,17 @@ def video_id_from(path: str) -> str:
     return match.group(1) if match else ""
 
 
+def discord_open() -> bool:
+    """Whether a Discord is there to talk to; True when that cannot be told."""
+    if os.name != "nt":
+        return True
+    try:
+        names = os.listdir("\\\\.\\pipe\\")
+    except OSError:
+        return True
+    return any(re.fullmatch(r"discord-ipc-\d", name) for name in names)
+
+
 class PresenceAgent:
     """Owns the Discord connection and survives Discord restarting.
 
@@ -429,6 +448,25 @@ class PresenceAgent:
         except Exception:
             pass
         self.rpc = None
+
+    def lost(self) -> bool:
+        """True once, when Discord has closed the connection.
+
+        A dead pipe used to be noticed only by the next update, and one long
+        song sends none: Discord restarted meanwhile, or one of two clients
+        closed, and the card stayed away until the song changed. pypresence's
+        loop runs only while it sends, so it is given a moment to hear of it.
+        """
+        if self.rpc is None:
+            return False
+        try:
+            self.rpc.loop.run_until_complete(asyncio.sleep(0.01))
+            gone = self.rpc.sock_reader.at_eof() or self.rpc.sock_reader.exception() is not None
+        except Exception:
+            return False   # another pypresence: as before, the next update tells
+        if gone:
+            self._drop(ConnectionError("Discord closed it"))
+        return gone
 
     def update(self, **fields) -> bool:
         try:
@@ -479,6 +517,7 @@ def run_advanced_ghost_presence() -> None:
     is_cleared = True
     seen_mpv = False
     started = time.monotonic()
+    discord_seen = started
 
     while True:
         # Read the player before requiring Discord, not after. The reconnect
@@ -514,6 +553,20 @@ def run_advanced_ghost_presence() -> None:
             print(f"[*] No mpv within {int(STARTUP_GRACE)}s. Nothing to mirror.")
             agent.close()
             return
+
+        if agent.lost():
+            is_cleared = True   # nothing is on the profile: put it there again
+            anchor = 0
+
+        if discord_open():
+            discord_seen = time.monotonic()
+        elif STARTED_BY_MPV:
+            if time.monotonic() - discord_seen > DISCORD_GONE_AFTER:
+                print("[*] Discord closed. Agent exiting.")
+                agent.close()
+                return
+            time.sleep(POLL_SECONDS)
+            continue
 
         if not agent.ensure_connected():
             continue

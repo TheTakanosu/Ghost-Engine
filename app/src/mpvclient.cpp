@@ -21,6 +21,7 @@ const char *const kObserved[] = {
     "eof-reached",            // a video at its end (keep-open): the Up next card
     "user-data/ghost/skipped",   // sponsorblock.lua: a part skipped (the Undo note)
     "user-data/ghost/captions",  // captions.lua: a translation refused, or here after all
+    "user-data/ghost/on-discord",   // rpc_exporter.lua: the Discord card's agent runs
     "user-data/ghost/gone",      // songmatch.lua: a song no longer on YouTube, skipped
 };
 
