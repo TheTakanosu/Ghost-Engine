@@ -241,6 +241,17 @@ private:
     QSet<QString> m_veilWait;               // cards in view whose picture is still to come
     qint64 m_veilFrom = -1;                 // when its cards were there
     qint64 m_veilIdle = -1;                 // since when nothing is asked for
+    // What the last pages of Home showed: the next one is made of others.
+    QList<QSet<QString>> m_homeLately;
+    // What YouTube answered for Home in the last quarter of an hour. F5 draws
+    // other cards from it and asks only for what is new (Batin, 2026-12-25:
+    // so that YouTube does not block us).
+    struct Kept { qint64 at = 0; QVector<ytmusic::Item> items; QString said; };
+    QHash<QString, Kept> m_kept;
+    const Kept *kept(const QString &key) const;
+    void keep(const QString &key, const QVector<ytmusic::Item> &items, const QString &said = QString());
+    void leaveHome();
+    bool m_homeOfAll = false;               // the page standing is All, not a chip or a channel
     qint64 m_homeMade = 0;                  // when Home was filled, in seconds
     int m_homeVersion = 0;                  // what homeVersion said when the page was made
     // A new listener's first page (Batin, 2026-12-23): the week's most

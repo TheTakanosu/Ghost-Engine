@@ -1178,6 +1178,8 @@ bool SearchPage::onHome() const
            !m_homeSearch && !m_homeFixed;
 }
 
+static constexpr qint64 kHomeKeeps = 15 * 60;   // seconds
+
 void SearchPage::showTopics()
 {
     m_topicBox->setVisible(m_homeChannel.isEmpty() && m_homeChannelId.isEmpty() && !m_homeSearch && !m_homeFixed &&
@@ -1229,8 +1231,8 @@ void SearchPage::showYouTubeHome()
     } else if (m_home.isEmpty() && !m_homeLoading) {
         fillHome(true);
     } else if (m_homeChannel.isEmpty() && !(goingBack && goingBack()) &&
-               ((homeVersion && homeVersion() != m_homeVersion) || QDateTime::currentSecsSinceEpoch() - m_homeMade > 2 * 3600)) {
-        // Something was watched since, or it is hours old: Home follows, as
+               ((homeVersion && homeVersion() != m_homeVersion) || QDateTime::currentSecsSinceEpoch() - m_homeMade > kHomeKeeps)) {
+        // Something was watched since, or it is a quarter old: Home follows, as
         // it is opened, not only on F5 or the next start. Gone Back to, it is
         // as it was left.
         fillHome(true);
@@ -1288,6 +1290,7 @@ void SearchPage::showVideos(const QString &title, const QVector<ytmusic::Item> &
     m_homeSearch = false;
     m_homeChannelId.clear();
     m_homeLoading = false;
+    leaveHome();
     m_home.clear();
     m_homeSeen.clear();
     m_homeGrid->clear();
@@ -1405,6 +1408,7 @@ void SearchPage::searchInGrid(const QString &query)
     m_homeFixed = false;
     m_homeSearch = true;
     m_homeLoading = false;
+    leaveHome();
     m_home.clear();
     m_homeSeen.clear();
     m_homeSeeded.clear();
@@ -1460,6 +1464,7 @@ void SearchPage::showChannel(const QString &channelId, const QString &name)
     m_homeFixed = false;
     m_homeSearch = false;
     m_homeLoading = false;
+    leaveHome();
     m_home.clear();
     m_homeSeen.clear();
     m_homeSeeded.clear();
@@ -1533,6 +1538,7 @@ void SearchPage::setChannelTab(int tab)
     m_channelTabEmpty = false;
     ++m_homeSerial;
     m_homeLoading = false;
+    leaveHome();
     m_home.clear();
     m_homeSeen.clear();
     m_homeNext.clear();
@@ -1587,9 +1593,42 @@ void SearchPage::homeChip(const QString &channel)
     fillHome(true);
 }
 
+void SearchPage::leaveHome()
+{
+    // The page about to go: what was in view, or the first screenfuls.
+    if (m_homeOfAll && m_homeGrid->count() > 0) {
+        QSet<QString> page;
+        const int foot = m_homeGrid->isVisible() ? m_homeGrid->viewport()->height() : 0;
+        for (int i = 0; i < m_homeGrid->count(); ++i)
+            if (i < 16 || m_homeGrid->visualItemRect(m_homeGrid->item(i)).top() < foot)
+                page.insert(m_homeGrid->item(i)->data(Qt::UserRole).toString());
+        m_homeLately << page;
+        while (m_homeLately.size() > 4)
+            m_homeLately.removeFirst();
+    }
+    m_homeOfAll = false;
+}
+
+const SearchPage::Kept *SearchPage::kept(const QString &key) const
+{
+    const auto it = m_kept.constFind(key);
+    return it != m_kept.cend() && QDateTime::currentSecsSinceEpoch() - it->at < kHomeKeeps ? &*it : nullptr;
+}
+
+void SearchPage::keep(const QString &key, const QVector<ytmusic::Item> &items, const QString &said)
+{
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    for (auto it = m_kept.begin(); it != m_kept.end();)
+        it = now - it->at >= kHomeKeeps ? m_kept.erase(it) : std::next(it);
+    if (!items.isEmpty() || !said.isEmpty())   // nothing is an answer that failed: asked again
+        m_kept.insert(key, {now, items, said});
+}
+
 void SearchPage::fillHome(bool reset)
 {
     if (reset) {
+        leaveHome();
+        m_homeOfAll = m_homeChannel.isEmpty();
         ++m_homeSerial;
         m_home.clear();
         m_homeSeen.clear();
@@ -1834,9 +1873,14 @@ void SearchPage::homeRound()
             const Episode e = episodeIn(it.title);
             return QStringList{it.channelId.isEmpty() ? it.artist.trimmed().toLower() : it.channelId, e.number > 0 ? e.series : QString()};
         };
+        bool again = false;   // what the last pages had, only when little else is left
         const auto fits = [&](const ytmusic::Item &it, bool apart) {
             if (m_homeSeen.contains(it.id))
                 return false;
+            if (!again)
+                for (const QSet<QString> &page : std::as_const(m_homeLately))
+                    if (page.contains(it.id))
+                        return false;
             const Episode e = episodeIn(it.title);
             const QString title = e.number > 0 ? e.series + QLatin1Char('#') + QString::number(e.number) : plainTitle(it.title);
             if (m_homeTitles.contains(title) || m_taste.titles.contains(plainTitle(it.title)))
@@ -1888,7 +1932,9 @@ void SearchPage::homeRound()
                         !(m_taste.timesShown && m_taste.timesShown(it.id) >= 3) && fits(it, false))
                         take(it);
         QHash<const void *, int> count;   // four of a place at most
-        for (bool any = true; any;) {
+        for (bool any = true; any || (!again && firstRound && picked.size() < 8);) {
+            if (!any)
+                again = true;
             any = false;
             for (auto &items : round->from)
                 for (int i = 0; i < items.size(); ++i)
@@ -1966,8 +2012,14 @@ void SearchPage::homeRound()
     // day: asked for, so its card says what the others do.
     if (firstRound)
         for (int i = 0; i < m_taste.goOn.size(); ++i) {
+            const QString key = QStringLiteral("w:") + m_taste.goOn[i].id;
+            if (const Kept *had = kept(key)) {
+                m_taste.goOn[i].extra = had->said;
+                continue;
+            }
             ++round->waiting;
-            m_client.watching(m_taste.goOn[i].id, [this, round, finish, serial, i](const ytmusic::Client::Watching &now) {
+            m_client.watching(m_taste.goOn[i].id, [this, round, finish, serial, i, key](const ytmusic::Client::Watching &now) {
+                keep(key, {}, viewsAndDay(now));
                 if (serial == m_homeSerial && i < m_taste.goOn.size())
                     m_taste.goOn[i].extra = viewsAndDay(now);
                 if (--round->waiting <= 0)
@@ -1977,15 +2029,25 @@ void SearchPage::homeRound()
     for (int i = 0; i < qMax(seeds.size(), follow.size()); ++i) {
         if (i < seeds.size()) {
             const int at = place();
-            m_client.related(seeds[i], [arrive, at](QVector<ytmusic::Item> items) {
-                // Further down YouTube's side list drifts off the subject.
-                arrive(at, items.mid(0, 14));
-            });
+            const QString key = QStringLiteral("r:") + seeds[i];
+            if (const Kept *had = kept(key))
+                arrive(at, had->items);
+            else
+                m_client.related(seeds[i], [this, arrive, at, key](QVector<ytmusic::Item> items) {
+                    // Further down YouTube's side list drifts off the subject.
+                    keep(key, items.mid(0, 14));
+                    arrive(at, items.mid(0, 14));
+                });
         }
         if (i < follow.size()) {
             const int at = place();
             const QString channel = follow[i];
-            m_client.channelVideos(channel, QString(), [arrive, at, channel](ytmusic::ChannelPage page) {
+            const QString key = QStringLiteral("c:") + channel;
+            if (const Kept *had = kept(key)) {
+                arrive(at, had->items);
+                continue;
+            }
+            m_client.channelVideos(channel, QString(), [this, arrive, at, channel, key](ytmusic::ChannelPage page) {
                 QVector<ytmusic::Item> fresh;
                 for (ytmusic::Item &it : page.videos) {
                     const int days = daysOld(it.extra);
@@ -1999,20 +2061,35 @@ void SearchPage::homeRound()
                         it.avatar = page.avatar;
                     fresh << it;
                 }
+                keep(key, fresh, QStringLiteral("asked"));   // none new is an answer too
                 arrive(at, fresh);
             });
         }
     }
     for (const QString &query : std::as_const(queries)) {
         const int at = place();
-        m_client.topVideos(query, ytmusic::Client::Of::Month, [arrive, at, few = !m_taste.early](QVector<ytmusic::Item> items) { arrive(at, items.mid(0, few ? 2 : 10)); });
+        const QString key = QStringLiteral("q:") + query;
+        const int most = m_taste.early ? 10 : 2;
+        if (const Kept *had = kept(key))
+            arrive(at, had->items.mid(0, most));
+        else
+            m_client.topVideos(query, ytmusic::Client::Of::Month, [this, arrive, at, most, key](QVector<ytmusic::Item> items) {
+                keep(key, items);
+                arrive(at, items.mid(0, most));
+            });
     }
     for (const QString &topic : std::as_const(topics)) {
         const int at = place();
         const auto of = month ? ytmusic::Client::Of::Month
                         : Interests::topicsByViews() ? ytmusic::Client::Of::WeekByViews : ytmusic::Client::Of::Week;
-        m_client.topVideos(Interests::topicQuery(topic), of, [arrive, at](QVector<ytmusic::Item> items) {
+        const QString key = QStringLiteral("t%1:%2").arg(int(of)).arg(topic);
+        if (const Kept *had = kept(key)) {
+            arrive(at, had->items);
+            continue;
+        }
+        m_client.topVideos(Interests::topicQuery(topic), of, [this, arrive, at, key](QVector<ytmusic::Item> items) {
             items.erase(std::remove_if(items.begin(), items.end(), [](const ytmusic::Item &it) { return !Interests::fitForAll(it); }), items.end());
+            keep(key, items.mid(0, 12));
             arrive(at, items.mid(0, 12));
         });
     }

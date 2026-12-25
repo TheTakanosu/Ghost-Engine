@@ -261,7 +261,7 @@ void Interests::shown(const QStringList &ids)
     const qint64 at = QDateTime::currentSecsSinceEpoch();
     for (const QString &id : ids) {
         Seen &s = m_seen[id];
-        if (s.times > 0 && at - s.at < 3 * 3600)
+        if (s.times > 0 && at - s.at < 3600)
             continue;   // the same sitting
         ++s.times;
         s.at = at;

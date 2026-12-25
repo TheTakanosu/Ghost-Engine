@@ -788,6 +788,10 @@ MainWindow::MainWindow()
         });
         for (const auto &[id, name] : std::as_const(all))
             (m_interests.channel(name) > 0.1 ? often : seldom) << id;
+        // Among those watched most, too: the same one's newest video led
+        // every page (Batin, 2026-12-25).
+        for (int i = 0; i < often.size(); i += 8)
+            std::shuffle(often.begin() + i, often.begin() + qMin<int>(i + 8, often.size()), *QRandomGenerator::global());
         while (!often.isEmpty() || !seldom.isEmpty()) {
             if (!often.isEmpty())
                 out.follow << often.takeFirst();
