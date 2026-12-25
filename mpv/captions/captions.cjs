@@ -4,18 +4,24 @@
 //   node captions.cjs <job.json>
 //   {"source": <timedtext address>, "from": "en", "to": "tr" or "",
 //    "out": <file.vtt>, "at": <second to begin from>, "until": <seconds of it, 0: all>,
+//    "raw": <file.json3>: the source as YouTube gave it, kept, "asked": true: picked by hand,
 //    "local": true: may translate here, "fetch": true: may download a language for it}
 //
 // Lines: YouTube's own captions overlap in time (the line before stays while
 // the next is said), which players draw as two captions jumping about. Here
 // one caption is on at a time: the line before over the one being said.
 //
-// Translation: YouTube's is asked for first; it mostly answers 429. Then it
-// is made on this computer by the engine and the models Firefox translates
-// pages with (Mozilla, MPL 2.0), downloaded once per language and checked
-// against Mozilla's own SHA-256. No text leaves the computer for that.
+// Translation: made on this computer by the engine and the models Firefox
+// translates pages with (Mozilla, MPL 2.0), downloaded once per language and
+// checked against Mozilla's own SHA-256. No text leaves the computer for it.
+// YouTube's own is asked for only where that can't be; it mostly answers 429.
 //
-// Exit codes: 0 done, 3 the captions were refused, 4 no way to translate,
+// Asked too much, YouTube refuses a connection every caption, on its own site
+// too (Batin, 2026-12-25). So each text is asked for once and kept, and after
+// a refusal nothing is asked for 15 minutes, then 30, 60, 120.
+//
+// Exit codes: 0 done, 6 YouTube refuses this connection (says for how many
+// minutes more it is left alone), 3 the captions could not be had, 4 no way to translate,
 // 5 a language has to be downloaded and may not be, 1 anything else.
 "use strict";
 
@@ -31,7 +37,7 @@ const FILES = "https://firefox-settings-attachments.cdn.mozilla.net/";
 // The engine bergamot-translator.js beside this file was made for.
 const WASM = "a3a89d9ad0a4ed8f27bf3e403701b23f5709816f6376438503f2fa5b0182c2dc";
 const WASM_AT = "main-workspace/translations-wasm/05082c31-aee8-4249-9e01-c1865afd7520.wasm";
-const REFUSED_FOR = 6 * 3600 * 1000;   // YouTube's translations are not asked for again before this
+const BLOCKED = path.join(BASE, "youtube-blocked");
 const LINE = 42;
 
 class Stop extends Error {
@@ -43,16 +49,41 @@ const say = text => { try { fs.writeFileSync(job.out + ".state", text); } catch 
 
 // -- YouTube -------------------------------------------------------------------
 
+// Left alone while it refuses: {since, times}. One picked by hand may ask
+// again after five minutes.
+function blocked() {
+  try {
+    const b = JSON.parse(fs.readFileSync(BLOCKED, "utf8"));
+    const wait = Math.min(120, 15 * 2 ** (b.times - 1)) * 60000;
+    return { times: b.times, left: b.since + wait - Date.now(), ago: Date.now() - b.since };
+  } catch { return { times: 0, left: 0, ago: Infinity }; }
+}
+
 async function captions(address, to) {
+  if (!to && job.raw && fs.existsSync(job.raw)) {
+    try { return JSON.parse(fs.readFileSync(job.raw, "utf8")); } catch { }
+  }
+  const before = blocked();
+  if (before.left > 0 && !(job.asked && before.ago > 5 * 60000)) throw new Stop(6, `blocked ${Math.ceil(before.left / 60000)}`);
   const url = new URL(address);
   url.searchParams.set("fmt", "json3");
   url.searchParams.delete("tlang");
   if (to) url.searchParams.set("tlang", to);
   const reply = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  // A translation is refused by itself, with the captions still given.
+  if (reply.status === 429 && !to) {
+    keep(BLOCKED, JSON.stringify({ since: Date.now(), times: before.times + 1 }));
+    throw new Stop(6, `blocked ${Math.ceil(blocked().left / 60000)}`);
+  }
   if (!reply.ok) throw new Stop(3, `HTTP ${reply.status}`);
   const text = await reply.text();
   if (!text.startsWith("{")) throw new Stop(3, "empty answer");
-  return JSON.parse(text);
+  const data = JSON.parse(text);
+  if (!to) {
+    fs.rmSync(BLOCKED, { force: true });
+    if (job.raw) keep(job.raw, text);
+  }
+  return data;
 }
 
 // The lines: {start, stop, text, words: [{at, text}]}, in ms.
@@ -344,26 +375,17 @@ async function engine(from, to) {
 // -- the job -------------------------------------------------------------------
 
 async function run() {
-  const asked = path.join(BASE, "youtube-refused");
   const kept = job.out + ".json";   // what is translated so far, by sentence
   if (!job.to) {
     const lines = linesOf(await captions(job.source));
     write(spokenOnly(job.source) ? rolling(lines) : together(lines), true);
     return "own";
   }
-  let refused = 0;
-  try { refused = fs.statSync(asked).mtimeMs; } catch { }
-  if (Date.now() - refused > REFUSED_FOR && !fs.existsSync(kept)) {
-    try {
-      const lines = linesOf(await captions(job.source, job.to));
-      write(together(lines), true);
-      return "YouTube's";
-    } catch (e) {
-      if (!(e instanceof Stop)) throw e;
-      keep(asked, e.message);
-    }
-  }
-  if (!job.local) throw new Stop(3, "refused");
+  const youTubes = async () => {
+    write(together(linesOf(await captions(job.source, job.to))), true);
+    return "YouTube's";
+  };
+  if (!job.local) return youTubes();
   const from = model(job.from), to = model(job.to);
   let have = null;
   try { have = JSON.parse(fs.readFileSync(kept, "utf8")); } catch { }
@@ -374,7 +396,13 @@ async function run() {
   const end = job.until ? at + 5000 + job.until * 1000 : Infinity;
   const order = [...list.filter(s => s.stop >= at && s.start < end), ...(job.until ? [] : list.filter(s => s.stop < at))].filter(s => s.said === undefined);
   if (order.length) {
-    const translate = await engine(from, to);
+    let translate;
+    try { translate = await engine(from, to); }
+    catch (e) {
+      // No such language here: YouTube's, for one somebody asked for.
+      if (e instanceof Stop && e.code === 4 && job.asked) return youTubes();
+      throw e;
+    }
     let wrote = Date.now();
     for (let i = 0; i < order.length;) {
       const some = order.slice(i, i + (i ? 32 : 12));

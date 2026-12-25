@@ -19,7 +19,7 @@ struct Look {
     QColor color = Qt::white;
     int opacity = 100;       // of the text, percent
     int box = 0;             // the background behind the words, percent; 0: none
-    int outline = 2;         // around the words without a background: 0 none, 1 thin, 2 mpv's own
+    int outline = 2;         // around the letters: 0 none, 1 thin, 2 mpv's own
     int side = 0;            // sub-align-x: -1 left, 0 middle, 1 right
     int position = 100;      // sub-pos: 100 the bottom; 0: from the top down (sub-align-y)
 };

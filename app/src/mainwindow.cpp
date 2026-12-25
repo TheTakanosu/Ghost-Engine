@@ -6210,12 +6210,18 @@ void MainWindow::captionsSaid(const QString &json)
         toast(QStringLiteral("Downloading the %1 translator, %2 MB, only this once").arg(name).arg(o.value("size").toInt()), 6000);
         return;
     }
+    const bool blocked = o.value("what").toString() == QLatin1String("blocked");
     // Picked by hand: always said. Subtitles that come on by themselves
     // would say it at every video while YouTube refuses.
     const bool picked = m_subtitlePicked.isValid() && m_subtitlePicked.elapsed() < 20000;
     if (!picked && m_captionsTold.isValid() && m_captionsTold.elapsed() < 30 * 60 * 1000)
         return;
     m_captionsTold.start();
+    if (blocked) {
+        toast(QStringLiteral("YouTube is refusing all subtitles on your connection for now. Trying again in %1 min.")
+                  .arg(o.value("size").toInt()), 8000);
+        return;
+    }
     const QString instead = o.value("instead").toString();
     toast(instead.isEmpty() ? QStringLiteral("%1 subtitles can't be had right now. Trying again shortly.").arg(name)
                             : QStringLiteral("%1 subtitles can't be had right now. Showing %2, trying again shortly.").arg(name, instead),

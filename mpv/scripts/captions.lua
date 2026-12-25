@@ -10,10 +10,13 @@
 -- So each automatic track is put in as a small waiting file of our own. Once
 -- it is picked, captions/captions.cjs (node) fetches its text, lays it out,
 -- translates it on this computer when YouTube won't, and it is shown. The
--- first language of Settings > Subtitles is made ready as a video opens.
+-- first language of Settings > Subtitles is made ready as a video opens, for
+-- who uses subtitles: they are on in Settings, or one was picked since mpv
+-- was opened.
 -- The app is told by
 --   user-data/ghost/captions = {"n": <count>, "name": "Turkish", "instead": "English",
---                               "what": "download" | "refused" | "arrived", "size": <MB>}
+--                               "what": "download" | "refused" | "blocked" | "arrived",
+--                               "size": <MB, or minutes until YouTube is asked again>}
 
 local utils = require "mp.utils"
 local msg = require "mp.msg"
@@ -39,6 +42,7 @@ local file_no = 0                -- counts videos: an answer for the last one is
 local count = 0
 local instead_id = nil           -- the track shown in a refused one's place
 local retry, running = nil, nil
+local used = false
 
 local function tell(what, name, instead, size)
     count = count + 1
@@ -140,8 +144,10 @@ mp.add_hook("on_preloaded", 60, function()
                 heard[#heard + 1] = one
                 ours[#ours + 1] = one
             else
+                -- Ours to fetch too: refused, mpv showed nothing and said nothing.
                 by_hand[lang] = by_hand[lang] or one
                 by_hand[#by_hand + 1] = one
+                ours[#ours + 1] = one
             end
         end
     end
@@ -163,6 +169,10 @@ mp.add_hook("on_preloaded", 60, function()
     local langs = languages()
     for _, lang in ipairs(langs) do
         local b = base(lang)
+        if by_hand[b] and not seen["hand " .. b] then
+            seen["hand " .. b] = true
+            add[#add + 1] = {source = by_hand[b].url, from = b, name = by_hand[b].name, lang = lang, how = "", hand = true}
+        end
         if heard[b] then
             own(b)
         elseif offered[b] and not by_hand[b] and not seen[b] and source then
@@ -174,7 +184,7 @@ mp.add_hook("on_preloaded", 60, function()
     for _, t in ipairs(ours) do mp.commandv("sub-remove", t.id) end
     for _, t in ipairs(add) do
         local video = t.source:match("[?&]v=([%w_-]+)") or "video"
-        local path = (dir .. "\\" .. video .. "." .. t.from .. (t.to and "." .. t.to or "") .. ".vtt"):gsub("[^%w%-_.\\: ]", "")
+        local path = (dir .. "\\" .. video .. "." .. t.from .. (t.hand and "-written" or "") .. (t.to and "." .. t.to or "") .. ".vtt"):gsub("[^%w%-_.\\: ]", "")
         if not utils.file_info(path) then
             local f = io.open(path, "wb")
             if f then
@@ -183,8 +193,10 @@ mp.add_hook("on_preloaded", 60, function()
             end
         end
         wanted[path], shown[path] = t, writing(path)
-        if t.lang == langs[1] or base(langs[1] or "") == t.lang then first = path end
-        mp.commandv("sub-add", path, "auto", t.name .. " (" .. t.how .. ")", t.lang)
+        t.raw = path:gsub("[^\\]*$", "") .. video .. "." .. t.from:gsub("[^%w-]", "") ..
+                    ((t.source:find("[?&]kind=asr")) and "" or "-written") .. ".json3"
+        if not first and base(langs[1] or "") == base(t.lang) then first = path end
+        mp.commandv("sub-add", path, "auto", t.name .. (t.how ~= "" and " (" .. t.how .. ")" or ""), t.lang)
     end
 end)
 
@@ -222,17 +234,20 @@ end
 
 local make
 
-local function refused(path, try)
+local function refused(path, try, minutes)
     local t, now = wanted[path], track_of(path)
     if now and now.selected then
-        local shown = t.to and stand_in(path)
+        local shown = not minutes and t.to and stand_in(path)
         instead_id = shown and shown.id or nil
         if shown then mp.set_property_native("sid", shown.id) end
-        tell("refused", t.name, shown and plain(shown.title or shown.lang or ""))
+        if minutes then tell("blocked", t.name, nil, minutes)
+        else tell("refused", t.name, shown and plain(shown.title or shown.lang or "")) end
     end
-    if AGAIN[try] then
+    -- Refused as a connection: not asked again before its time.
+    local wait = minutes and minutes * 60 + 5 or AGAIN[try]
+    if wait then
         if retry then retry:kill() end
-        retry = mp.add_timeout(AGAIN[try], function()
+        retry = mp.add_timeout(wait, function()
             retry = nil
             -- Another pick, or Off, is an answer of its own.
             local again = track_of(path)
@@ -262,6 +277,7 @@ make = function(path, try)
     f:write(utils.format_json({
         source = t.source, from = t.from, to = t.to or "", out = path, at = mp.get_property_number("time-pos") or 0,
         ["until"] = ahead and AHEAD or 0, ["local"] = mp.get_opt("ghost-local-translate") ~= "no", fetch = not ahead,
+        raw = t.raw, asked = try == 1,
     }))
     f:close()
     local this = {path = path}
@@ -296,7 +312,7 @@ make = function(path, try)
             local now = track_of(path)
             if now and now.selected then make(path, 1) end
         else
-            refused(path, try)
+            refused(path, try, code == 6 and tonumber((result.stdout or ""):match("blocked (%d+)")) or nil)
         end
     end)
     running = this
@@ -304,6 +320,7 @@ end
 
 mp.observe_property("current-tracks/sub/external-filename", "string", function(_, path)
     if not path or not wanted[path] then return end
+    used = true
     if state(path) ~= "waiting" then reload(path) end   -- made ready since it was added
     if state(path) == "ready" then return end
     if running and running.path == path then return end
@@ -317,7 +334,7 @@ end)
 
 mp.register_event("file-loaded", function()
     local video, path = file_no, first
-    if not path then return end
+    if not path or not (used or mp.get_property("slang", "") ~= "") then return end
     mp.add_timeout(2, function()
         if video == file_no and not running and state(path) == "waiting" then make(path, 0) end
     end)

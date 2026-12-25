@@ -6,7 +6,6 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
-#include <QSettings>
 #include <QtMath>
 
 namespace sublook {
@@ -34,11 +33,11 @@ QList<QPair<QString, QString>> options(const Look &look)
         {QStringLiteral("sub-font"), look.font.isEmpty() ? QStringLiteral("sans-serif") : look.font},
         {QStringLiteral("sub-scale"), QString::number(look.size)},
         {QStringLiteral("sub-color"), argb(look.color, look.opacity)},
-        // The box is drawn in the "back" colour; its words need no outline,
+        // The box is drawn in the "back" colour; its words may have an outline too,
         // and the shadow's distance is the room around them.
         {QStringLiteral("sub-border-style"), box ? QStringLiteral("background-box") : QStringLiteral("outline-and-shadow")},
         {QStringLiteral("sub-back-color"), box ? argb(Qt::black, look.box) : QStringLiteral("#AF000000")},
-        {QStringLiteral("sub-outline-size"), QString::number(box ? 0 : outlineSize(look.outline))},
+        {QStringLiteral("sub-outline-size"), QString::number(outlineSize(look.outline))},
         {QStringLiteral("sub-shadow-offset"), box ? QStringLiteral("4") : QStringLiteral("0")},
         // Faint words over a solid outline read as dark ones.
         {QStringLiteral("sub-outline-color"), argb(Qt::black, look.opacity)},
@@ -67,9 +66,7 @@ Look load()
     }
     const QString side = mpvconf::value(QStringLiteral("sub-align-x"));
     look.side = side == QLatin1String("left") ? -1 : side == QLatin1String("right") ? 1 : 0;
-    // The background has none; the one picked for without it is kept here.
-    look.outline = QSettings().value(QStringLiteral("subs/outline"), 2).toInt();
-    if (const double edge = mpvconf::value(QStringLiteral("sub-outline-size")).toDouble(&ok); ok && !look.box)
+    if (const double edge = mpvconf::value(QStringLiteral("sub-outline-size")).toDouble(&ok); ok)
         look.outline = edge <= 0 ? 0 : edge < 1.2 ? 1 : 2;
     if (const double at = mpvconf::value(QStringLiteral("sub-pos")).toDouble(&ok); ok)
         look.position = qRound(at);
@@ -80,7 +77,6 @@ Look load()
 
 void save(const Look &look)
 {
-    QSettings().setValue(QStringLiteral("subs/outline"), look.outline);
     const auto own = options(Look());
     const auto now = options(look);
     for (int i = 0; i < now.size(); ++i) {
@@ -96,6 +92,7 @@ Look youTube()
     Look look;
     look.font = QStringLiteral("Roboto");
     look.box = 75;
+    look.outline = 0;
     return look;
 }
 
@@ -183,7 +180,7 @@ void Preview::paintEvent(QPaintEvent *)
         const qreal x = m_look.side < 0 ? block.left() : m_look.side > 0 ? block.right() - wide : block.center().x() - wide / 2;
         QPainterPath shape;
         shape.addText(QPointF(x, block.top() + i * fm.height() + fm.ascent()), letters, line);
-        const qreal edge = m_look.box > 0 ? 0 : outlineSize(m_look.outline) * height() / 720.0 * kLarger;
+        const qreal edge = outlineSize(m_look.outline) * height() / 720.0 * kLarger;
         if (edge > 0)
             p.strokePath(shape, QPen(QColor(0, 0, 0, ink.alpha()), 2 * edge, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         p.fillPath(shape, ink);

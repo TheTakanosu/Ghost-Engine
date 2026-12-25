@@ -865,7 +865,6 @@ QWidget *SettingsPage::buildSubtitles()
         const int known = look->side ? -1 : place->findData(look->position);
         place->setCurrentIndex(known >= 0 ? known : place->findData(-1));
         pick(outline, look->outline, QString());
-        outline->setEnabled(look->box == 0);
         preview->show(*look);
     };
     showLook();
@@ -929,7 +928,7 @@ QWidget *SettingsPage::buildSubtitles()
     addRow(subs, "Subtitle colour", "Custom takes any RGB or hex.", color);
     addRow(subs, "Subtitle opacity", "How solid the words are.", opacity);
     addRow(subs, "Subtitle background", "A black box behind the words, and how dark it is.", back);
-    addRow(subs, "Subtitle outline", "The dark edge around the letters, without a background.", outline);
+    addRow(subs, "Subtitle outline", "The dark edge around the letters.", outline);
     addRow(subs, "Subtitle position", "Or drag the words in the picture to where you want them.", place);
     return subsCard;
 }
