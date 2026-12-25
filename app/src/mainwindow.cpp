@@ -9950,6 +9950,7 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
         m_launching.invalidate();
     }
     const bool audio = listIsAudio(path);
+    m_playedAudio = audio;
     const int embed = embedFor(audio);
     if (m_mpv.connected()) {
         // An mpv drawing in the wrong place (in the app for a song list that
@@ -10260,8 +10261,12 @@ void MainWindow::fitVideoGrid()
 
 bool MainWindow::videoShowing() const
 {
-    return m_mpvEmbedded && m_mpv.connected() && !m_videoPoppedOut &&
-           (!m_mpv.property("user-data/ghost/audio").toBool() || songVideo());
+    // Until ghost.lua has said which it is, what was asked for: a song just
+    // started read as a video and the small player blinked, black (Batin,
+    // 2026-12-25).
+    const QVariant said = m_mpv.property("user-data/ghost/audio");
+    const bool audio = said.isNull() ? m_playedAudio : said.toBool();
+    return m_mpvEmbedded && m_mpv.connected() && !m_videoPoppedOut && (!audio || songVideo());
 }
 
 void MainWindow::placeWithPage()

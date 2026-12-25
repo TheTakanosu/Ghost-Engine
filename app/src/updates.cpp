@@ -978,7 +978,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Zooming (Ctrl + wheel) is applied once, when you let go of Ctrl, takes less than half the time, and no longer slows the app down a little more each time.",
             "A live stream says how many are watching now and when it started, and keeps the number fresh; its clock is the stream's own, and the list beside it says LIVE. A video some hours old says so, not 1 day ago.",
             "Ghost Engine looks for updates by itself, without starting PowerShell, which an antivirus could take for something harmful.",
-            "Fixes: on the Light theme the bars' knobs are no longer black; a button of the video's bar no longer stays lit after its menu closes; a video's channel opened from the music side opens on the YouTube side; the sound of a live stream is in step with the picture from the start; a stream in History has its channel's name and picture; the dark behind the videos offered at the end no longer blinks as you scroll, and they scroll away with the picture; About this video says video, not song.",
+            "Fixes: a small black window no longer blinks as the first song starts; on the Light theme the bars' knobs are no longer black; a button of the video's bar no longer stays lit after its menu closes; a video's channel opened from the music side opens on the YouTube side; the sound of a live stream is in step with the picture from the start; a stream in History has its channel's name and picture; the dark behind the videos offered at the end no longer blinks as you scroll, and they scroll away with the picture; About this video says video, not song.",
         }},
     };
     return notes;

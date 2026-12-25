@@ -372,6 +372,7 @@ private:
     QString m_frameWaitPath;
     Storyboard m_storyboard;         // the playing video's timeline pictures
     QElapsedTimer m_resumeClock;     // a video opened at a kept second...
+    bool m_playedAudio = false;      // the list last started was songs
     QString m_resumePath;            // ...this one; ended at once, it starts over   // what this mpv played last was a video (volumes per side)
     qreal m_zoomTarget = 1.0;
     static QString relativeTime(const QDateTime &when);
