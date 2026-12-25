@@ -12,14 +12,18 @@
 class QAbstractButton;
 class QAbstractScrollArea;
 class QLabel;
+class QNetworkAccessManager;
 class QPlainTextEdit;
 class QProcess;
 class QPushButton;
 
 // Updates come from update.ps1 next to mpv.exe, the same script update.bat
 // runs: it downloads, checks every file against its SHA-256 and replaces
-// nothing on a mismatch. The app only asks it what is behind (-Check) and
-// which parts to update (-Only), so there is one way to update, not two.
+// nothing on a mismatch. The app tells it which parts to update (-Only), so
+// there is one way to update, not two. What is behind the app finds out by
+// itself, by the rules of the script's -Check: PowerShell started unseen every
+// day is what malware does, and Defender's behaviour watch quarantined 1.8.5
+// on one PC (2026-12-25; that this set it off is likely, not proven).
 namespace updates {
 
 struct Part {
@@ -45,25 +49,27 @@ bool goBack();
 
 } // namespace updates
 
-// Runs update.ps1 -Check in the background, hidden; at most one at a time.
+// What is installed and what is out, asked in the background; at most one at
+// a time.
 class UpdateChecker : public QObject {
     Q_OBJECT
 
 public:
     explicit UpdateChecker(QObject *parent = nullptr);
     void check();
-    bool running() const { return m_process != nullptr; }
+    bool running() const { return m_checking; }
     const QList<updates::Part> &parts() const { return m_parts; }
     int newerCount() const;
 
 signals:
-    // ok is false when the script is missing or said nothing readable.
+    // ok is false when the script is missing and could not be fetched.
     void finished(bool ok);
 
 private:
     void mend();
     bool m_mended = false;
-    QProcess *m_process = nullptr;
+    bool m_checking = false;
+    QNetworkAccessManager *m_net = nullptr;
     QList<updates::Part> m_parts;
 };
 
@@ -94,6 +100,7 @@ protected:
 
 private:
     void start();
+    void run(const QStringList &keys);
     QPoint m_dragFrom;
     QList<QPair<updates::Part, QAbstractButton *>> m_rows;
     QLabel *m_status;

@@ -9,6 +9,10 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
 
+# Who made the exe and which version it is, for its Properties, Task Manager
+# and the scanners that look: it had none of it until 1.8.7.
+configure_file(version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/version.rc @ONLY)
+
 qt_add_executable(GhostEngine WIN32
     src/main.cpp
     src/playlist.h src/playlist.cpp
@@ -63,6 +67,7 @@ qt_add_executable(GhostEngine WIN32
     src/tabs.h src/tabs.cpp
     src/storyboard.h src/storyboard.cpp
     ghostengine.rc
+    ${CMAKE_CURRENT_BINARY_DIR}/version.rc
 )
 qt_add_resources(GhostEngine "assets" PREFIX "/" FILES assets/chevron-down.png)
 # mainwindow.cpp outgrew the default object file sections (2026-12-18).

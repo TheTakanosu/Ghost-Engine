@@ -17,6 +17,9 @@
 #include <QNetworkReply>
 #include <QSaveFile>
 #include <QDesktopServices>
+#include <QDate>
+#include <QLocale>
+#include <QRegularExpression>
 #include <QDir>
 #include <QFileInfo>
 #include <QFrame>
@@ -35,6 +38,8 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QTimer>
+
+#include <memory>
 
 namespace updates {
 
@@ -123,6 +128,60 @@ void mendScript(QObject *owner, std::function<void(bool changed)> done)
 
 UpdateChecker::UpdateChecker(QObject *parent) : QObject(parent) {}
 
+namespace {
+
+// What the installed programs and GitHub answered, gathered as they come.
+struct Answers {
+    int left = 1;   // check() itself, until everything is asked
+    QString ytdlp, mpv, node;
+    bool ytdlpBlocked = false, mpvBlocked = false, nodeBlocked = false;
+    QString ghostTag, ghostPage, ytdlpTag, mpvTag;
+};
+
+// "v1.3.0-beta.2" -> 1.3.0 and "beta.2"; a release sorts after its own
+// pre-releases. The same rules as update.ps1's Read-Tag and Is-Newer.
+struct Tag {
+    QVersionNumber core;
+    QString pre;
+    bool valid() const { return core.segmentCount() >= 2; }
+};
+
+Tag readTag(QString tag)
+{
+    tag = tag.trimmed();
+    if (tag.startsWith('v'))
+        tag.remove(0, 1);
+    return {QVersionNumber::fromString(tag.section('-', 0, 0)), tag.section('-', 1)};
+}
+
+bool isNewer(const Tag &a, const Tag &b)
+{
+    if (!b.valid())
+        return true;
+    if (a.core != b.core)
+        return a.core > b.core;
+    if (a.pre == b.pre)
+        return false;
+    if (a.pre.isEmpty() || b.pre.isEmpty())
+        return a.pre.isEmpty();
+    return a.pre > b.pre;
+}
+
+QString withoutV(const QString &tag)
+{
+    return tag.startsWith('v') ? tag.mid(1) : tag;
+}
+
+// Smart App Control refuses unsigned programs, mpv and yt-dlp among them: one
+// it will not start cannot be mended by an update, so none is offered.
+bool smartAppControlOn()
+{
+    return QSettings(QStringLiteral("HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\CI\\Policy"),
+                     QSettings::NativeFormat).value("VerifiedAndReputablePolicyState").toInt() == 1;
+}
+
+} // namespace
+
 int UpdateChecker::newerCount() const
 {
     int n = 0;
@@ -133,45 +192,120 @@ int UpdateChecker::newerCount() const
 
 void UpdateChecker::check()
 {
-    if (m_process)
+    if (m_checking)
         return;
     if (updates::script().isEmpty()) {
         mend();
         return;
     }
-    m_process = new QProcess(this);
-    m_process->setProcessChannelMode(QProcess::SeparateChannels);
-    connect(m_process, &QProcess::finished, this, [this] {
-        // The JSON is the last line; anything before it is the script saying
-        // it could not reach GitHub.
-        const QStringList lines = QString::fromUtf8(m_process->readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
-        m_process->deleteLater();
-        m_process = nullptr;
-        const QJsonObject report = QJsonDocument::fromJson(lines.isEmpty() ? QByteArray() : lines.last().trimmed().toUtf8()).object();
-        if (report.isEmpty()) {
-            mend();
+    m_checking = true;
+    const QDir dir = QFileInfo(updates::script()).absoluteDir();
+    const auto answers = std::make_shared<Answers>();
+    const auto done = [this, answers, dir] {
+        if (--answers->left > 0)
             return;
-        }
+        m_checking = false;
         m_parts.clear();
-        const std::pair<const char *, const char *> known[] = {
-            {"ghost", "Ghost Engine"}, {"ytdlp", "yt-dlp"}, {"mpv", "mpv"}, {"node", "node"},
-        };
-        for (const auto &[key, name] : known) {
-            const QJsonObject o = report.value(QLatin1String(key)).toObject();
-            if (o.isEmpty())
-                continue;   // not installed here (node, an mpv kept elsewhere)
-            m_parts.append({QString::fromLatin1(key), QString::fromLatin1(name), o.value("installed").toString(),
-                            o.value("latest").toString(), o.value("newer").toBool(), o.value("notes").toString()});
+
+        QFile file(dir.filePath("VERSION"));
+        const QString installed = file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
+        m_parts.append({"ghost", "Ghost Engine", withoutV(installed), withoutV(answers->ghostTag),
+                        !answers->ghostTag.isEmpty() && isNewer(readTag(answers->ghostTag), readTag(installed)),
+                        answers->ghostPage});
+
+        m_parts.append({"ytdlp", "yt-dlp", answers->ytdlp, answers->ytdlpTag,
+                        !answers->ytdlpTag.isEmpty() && !answers->ytdlpBlocked &&
+                            (answers->ytdlp != answers->ytdlpTag || !dir.exists("_internal")), QString()});
+
+        if (dir.exists("mpv.exe")) {
+            static const QRegularExpression builtOn(QStringLiteral("built on (\\w{3})\\s+(\\d{1,2})\\s+(\\d{4})"));
+            const QRegularExpressionMatch m = builtOn.match(answers->mpv);
+            const QDate built = m.hasMatch() ? QLocale::c().toDate(m.captured(1) + ' ' + m.captured(2) + ' ' + m.captured(3),
+                                                                  QStringLiteral("MMM d yyyy"))
+                                             : QDate();
+            const QDate latest = QDate::fromString(answers->mpvTag, QStringLiteral("yyyyMMdd"));
+            m_parts.append({"mpv", "mpv", built.toString(Qt::ISODate), latest.toString(Qt::ISODate),
+                            latest.isValid() && !answers->mpvBlocked && (!built.isValid() || built.daysTo(latest) > 30),
+                            QString()});
+        }
+
+        if (dir.exists("node.exe")) {
+            const QVersionNumber version = QVersionNumber::fromString(withoutV(answers->node));
+            m_parts.append({"node", "node", withoutV(answers->node), QString(),
+                            !version.isNull() && version.majorVersion() < 22, QString()});
         }
         emit finished(true);
+    };
+
+    // The installed programs, each asked its version.
+    const auto ask = [this, answers, done, dir](const QString &exe, QString Answers::*says, bool Answers::*blocked) {
+        if (!dir.exists(exe))
+            return;
+        ++answers->left;
+        auto *process = new QProcess(this);
+        connect(process, &QProcess::finished, this, [process, answers, done, says] {
+            (*answers).*says = QString::fromUtf8(process->readAllStandardOutput()).trimmed();
+            process->deleteLater();
+            done();
+        });
+        connect(process, &QProcess::errorOccurred, this, [process, answers, done, blocked](QProcess::ProcessError error) {
+            if (error != QProcess::FailedToStart)
+                return;   // finished() follows
+            (*answers).*blocked = smartAppControlOn();
+            process->deleteLater();
+            done();
+        });
+        QTimer::singleShot(30000, process, [process] { process->kill(); });
+        process->start(dir.filePath(exe), {"--version"});
+    };
+    ask("yt-dlp.exe", &Answers::ytdlp, &Answers::ytdlpBlocked);
+    // mpv.exe built since 2026-12-10 is a window program and prints nothing;
+    // mpv.com beside it is its console front.
+    ask(dir.exists("mpv.com") ? "mpv.com" : "mpv.exe", &Answers::mpv, &Answers::mpvBlocked);
+    ask("node.exe", &Answers::node, &Answers::nodeBlocked);
+
+    // What is out, from GitHub. One that cannot be reached has no "latest".
+    if (!m_net)
+        m_net = new QNetworkAccessManager(this);
+    const auto get = [this, answers, done](const QString &path, std::function<void(const QJsonDocument &)> read) {
+        ++answers->left;
+        QNetworkRequest request(QUrl(QStringLiteral("https://api.github.com/repos/") + path));
+        request.setHeader(QNetworkRequest::UserAgentHeader, "Ghost-Engine-MPV-Setup");
+        request.setRawHeader("Accept", "application/vnd.github+json");
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        request.setTransferTimeout(20000);
+        QNetworkReply *reply = m_net->get(request);
+        connect(reply, &QNetworkReply::finished, this, [reply, read, done] {
+            if (reply->error() == QNetworkReply::NoError)
+                read(QJsonDocument::fromJson(reply->readAll()));
+            reply->deleteLater();
+            done();
+        });
+    };
+    get("TheTakanosu/Ghost-Engine/releases?per_page=20", [answers](const QJsonDocument &json) {
+        for (const QJsonValue &v : json.array()) {
+            const QJsonObject o = v.toObject();
+            const QString tag = o.value("tag_name").toString();
+            if (o.value("draft").toBool() || o.value("prerelease").toBool() || !readTag(tag).valid() ||
+                !isNewer(readTag(tag), readTag(answers->ghostTag)))
+                continue;
+            answers->ghostTag = tag;
+            answers->ghostPage = o.value("html_url").toString();
+        }
     });
-    m_process->start("powershell.exe", updates::powershell({"-Check"}));
+    get("yt-dlp/yt-dlp/releases/latest", [answers](const QJsonDocument &json) {
+        answers->ytdlpTag = json.object().value("tag_name").toString();
+    });
+    get("shinchiro/mpv-winbuild-cmake/releases?per_page=1", [answers](const QJsonDocument &json) {
+        answers->mpvTag = json.array().first().toObject().value("tag_name").toString();
+    });
+    done();
 }
 
 void UpdateChecker::mend()
 {
-    // The script is gone, or said nothing that can be read: out of reach, or
-    // broken. Once a run, the published one is fetched and asked instead.
+    // The script that does the updating is gone. Once a run, the published
+    // one is fetched in its place.
     if (m_mended) {
         emit finished(false);
         return;
@@ -493,6 +627,26 @@ void UpdateDialog::start()
             keys << part.key;
     if (keys.isEmpty())
         return;
+    // A broken script cannot update itself out of it, and the check no longer
+    // runs it to find out: the published one is put in its place first. Not
+    // on a test build ahead of the last release, whose own script is newer.
+    bool behind = true;
+    for (const auto &[part, tick] : m_rows)
+        if (part.key == "ghost")
+            behind = !part.latest.isEmpty() && !isNewer(readTag(part.installed), readTag(part.latest));
+    if (!behind) {
+        run(keys);
+        return;
+    }
+    m_update->setEnabled(false);
+    updates::mendScript(this, [this, keys](bool) {
+        m_update->setEnabled(true);
+        run(keys);
+    });
+}
+
+void UpdateDialog::run(const QStringList &keys)
+{
     if (keys.contains("mpv") && onStopPlayer)
         onStopPlayer();
 
@@ -822,6 +976,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "The channels you follow show LIVE again as soon as they go on air, also with many of them, and a live video has a red frame in the list beside the player.",
             "Zooming (Ctrl + wheel) is applied once, when you let go of Ctrl, takes less than half the time, and no longer slows the app down a little more each time.",
             "A live stream says how many are watching now and when it started, and keeps the number fresh; its clock is the stream's own, and the list beside it says LIVE. A video some hours old says so, not 1 day ago.",
+            "Ghost Engine looks for updates by itself, without starting PowerShell, which an antivirus could take for something harmful.",
             "Fixes: on the Light theme the bars' knobs are no longer black; a button of the video's bar no longer stays lit after its menu closes; a video's channel opened from the music side opens on the YouTube side; the sound of a live stream is in step with the picture from the start; a stream in History has its channel's name and picture; the dark behind the videos offered at the end no longer blinks as you scroll, and they scroll away with the picture; About this video says video, not song.",
         }},
     };
