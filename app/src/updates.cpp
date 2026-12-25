@@ -811,6 +811,8 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Music starts at the volume you left it at, as videos do. Want the same level every time? Settings > Playback > Starting volume. If you had set a level of your own, it stays.",
             "A channel's picture opens the channel in History too, as it does on Home.",
             "The bell's menu shows each new video with its picture and its channel's. Ghost Engine's own updates have a section of their own under them; click a heading to fold it.",
+            "Subtitles look the way you like: font, size, colour, background and place, in Settings > Subtitles, with YouTube's own look one click away.",
+            "Subtitles YouTube translates by machine are listed apart. When YouTube refuses one, the app says so, shows the video's own language and tries again, instead of staying empty.",
             "On Discord, a video left at its end says End of the video, not Paused.",
             "Live chat: a stream's chat beside it, to read, with Super Chats and new members in their colours. Hide puts it away and the chat button in the video's bar brings it back; nothing is asked for meanwhile.",
             "Live streams play closer to what is on air, and one sped up goes back to normal speed when it has caught up.",
@@ -892,8 +894,21 @@ void WhatsNewDialog::showLatest(QWidget *parent, const std::function<void(QAbstr
     dialog.exec();
 }
 
+void WhatsNewDialog::showVersion(const QString &version, QWidget *parent,
+                                 const std::function<void(QAbstractScrollArea *)> &smooth)
+{
+    for (const auto &notes : allNotes())
+        if (notes.first == version && !notes.second.isEmpty()) {
+            WhatsNewDialog dialog(version, {{notes.first, notes.second}}, parent, smooth,
+                                  QStringLiteral("Ghost Engine %1").arg(version));
+            dialog.exec();
+            return;
+        }
+    showLatest(parent, smooth);
+}
+
 WhatsNewDialog::WhatsNewDialog(const QString &version, const QList<QPair<QString, QStringList>> &versions, QWidget *parent,
-                               const std::function<void(QAbstractScrollArea *)> &smooth)
+                               const std::function<void(QAbstractScrollArea *)> &smooth, const QString &heading)
     : QDialog(parent)
 {
     ghost::dragFromAnywhere(this);
@@ -902,7 +917,7 @@ WhatsNewDialog::WhatsNewDialog(const QString &version, const QList<QPair<QString
     setAttribute(Qt::WA_TranslucentBackground);
     setFixedWidth(430);
 
-    auto *title = text(QStringLiteral("Updated to %1").arg(version), 13, theme::c().textBright, QFont::DemiBold);
+    auto *title = text(heading.isEmpty() ? QStringLiteral("Updated to %1").arg(version) : heading, 13, theme::c().textBright, QFont::DemiBold);
     auto *about = text("What's new:", 10, theme::c().textBody);
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(24, 18, 24, 22);

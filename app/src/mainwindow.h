@@ -330,6 +330,9 @@ private:
     void showShortcuts();
     void runShortcut(const QString &action);
     void toggleSubtitles();
+    void captionsSaid(const QString &json);   // captions.lua: a translation refused, or here after all
+    QElapsedTimer m_subtitlePicked;  // since one was picked by hand
+    QElapsedTimer m_captionsTold;
     QString m_lastSubtitle;          // "lang|title" of the one last on
     void flashVideoBar();
     QElapsedTimer m_barFlash;

@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "subtitlelook.h"
 #include "updates.h"
 #include "audiodevices.h"
 #include "wheelguard.h"
@@ -21,6 +22,7 @@
 #include <QColorDialog>
 #include <QAbstractButton>
 #include <QComboBox>
+#include <QFontDatabase>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
@@ -46,6 +48,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <memory>
 #include <tuple>
 
 // -- mpv.conf ------------------------------------------------------------------
@@ -148,6 +151,19 @@ void addLine(QStringList &lines, const QString &line)
     lines.insert(end, line);
 }
 
+// The last of the app's lines gone: its heading goes too, with the blank
+// line before it, so the file is as it was.
+void dropEmptySection(QStringList &lines)
+{
+    const int heading = lines.indexOf(kSection);
+    if (heading >= 0 && (heading + 1 >= lines.size() || lines[heading + 1].trimmed().isEmpty() ||
+                         lines[heading + 1].startsWith('#'))) {
+        lines.removeAt(heading);
+        if (heading > 0 && lines[heading - 1].trimmed().isEmpty())
+            lines.removeAt(heading - 1);
+    }
+}
+
 } // namespace
 
 QString path()
@@ -180,6 +196,18 @@ bool setValue(const QString &key, const QString &value)
     return writeLines(lines, crlf);
 }
 
+bool removeValue(const QString &key)
+{
+    bool crlf;
+    QStringList lines = readLines(&crlf);
+    const int at = find(lines, keyLine(key));
+    if (at < 0)
+        return true;
+    lines.removeAt(at);
+    dropEmptySection(lines);
+    return writeLines(lines, crlf);
+}
+
 QString option(const QString &name)
 {
     bool crlf;
@@ -198,15 +226,7 @@ bool setOption(const QString &name, const QString &value)
         if (at < 0)
             return true;
         lines.removeAt(at);
-        // The last of the app's lines gone: its heading goes too, with the
-        // blank line before it, so the file is as it was.
-        const int heading = lines.indexOf(kSection);
-        if (heading >= 0 && (heading + 1 >= lines.size() || lines[heading + 1].trimmed().isEmpty() ||
-                             lines[heading + 1].startsWith('#'))) {
-            lines.removeAt(heading);
-            if (heading > 0 && lines[heading - 1].trimmed().isEmpty())
-                lines.removeAt(heading - 1);
-        }
+        dropEmptySection(lines);
     } else if (at >= 0) {
         lines[at] = line;
     } else {
@@ -776,6 +796,107 @@ QWidget *SettingsPage::buildSubtitles()
     addRowBox->addStretch();
     words->addLayout(addRowBox);
     subs->addLayout(words);
+
+    // The look (Batin, 2026-12-24): seen in the small picture as it is
+    // picked, and in the video that is open.
+    auto *preview = new sublook::Preview;
+    const auto look = std::make_shared<sublook::Look>(sublook::load());
+    preview->show(*look);
+    auto *font = new QComboBox;
+    font->addItem("Default", QString());
+    const QStringList installed = QFontDatabase::families();
+    for (const char *family : {"Arial", "Roboto", "Segoe UI", "Verdana", "Tahoma", "Trebuchet MS", "Calibri", "Georgia",
+                               "Times New Roman", "Comic Sans MS", "Consolas", "Courier New", "Impact"})
+        if (installed.contains(QLatin1String(family)))
+            font->addItem(QString::fromLatin1(family), QString::fromLatin1(family));
+    auto *size = new QComboBox;
+    for (int percent : {50, 75, 100, 125, 150, 200, 300})
+        size->addItem(QStringLiteral("%1%").arg(percent), percent);
+    auto *color = new QComboBox;
+    for (const auto &[label, value] : std::initializer_list<std::pair<const char *, QColor>>{
+             {"White", QColor(255, 255, 255)}, {"Yellow", QColor(255, 255, 0)}, {"Green", QColor(0, 255, 0)},
+             {"Cyan", QColor(0, 255, 255)}, {"Blue", QColor(0, 0, 255)}, {"Magenta", QColor(255, 0, 255)},
+             {"Red", QColor(255, 0, 0)}, {"Black", QColor(0, 0, 0)}})
+        color->addItem(QString::fromLatin1(label), value.name());
+    color->addItem("Custom...", QStringLiteral("custom"));
+    auto *opacity = new QComboBox;
+    for (int percent : {25, 50, 75, 100})
+        opacity->addItem(QStringLiteral("%1%").arg(percent), percent);
+    auto *back = new QComboBox;
+    back->addItem("None", 0);
+    for (int percent : {25, 50, 75, 100})
+        back->addItem(QStringLiteral("%1%").arg(percent), percent);
+    auto *place = new QComboBox;
+    for (const auto &[label, at] : std::initializer_list<std::pair<const char *, int>>{
+             {"Bottom", 100}, {"A little higher", 90}, {"Middle", 55}, {"Top", 0}})
+        place->addItem(QString::fromLatin1(label), at);
+    // The box says what is set, a value written into mpv.conf by hand too.
+    const auto pick = [](QComboBox *box, const QVariant &value, const QString &label) {
+        int at = box->findData(value);
+        if (at < 0) {
+            box->insertItem(0, label, value);
+            at = 0;
+        }
+        box->setCurrentIndex(at);
+    };
+    const auto showLook = [=] {
+        const QSignalBlocker b1(font), b2(size), b3(color), b4(opacity), b5(back), b6(place);
+        pick(font, look->font, look->font);
+        pick(size, qRound(look->size * 100), QStringLiteral("%1%").arg(qRound(look->size * 100)));
+        pick(color, look->color.name(), look->color.name());
+        pick(opacity, look->opacity, QStringLiteral("%1%").arg(look->opacity));
+        pick(back, look->box, QStringLiteral("%1%").arg(look->box));
+        pick(place, look->position, QStringLiteral("%1%").arg(look->position));
+        preview->show(*look);
+    };
+    showLook();
+    const auto apply = [this, look, showLook] {
+        sublook::save(*look);
+        showLook();
+        if (onSubtitleLook)
+            onSubtitleLook(sublook::options(*look));
+    };
+    for (QComboBox *box : {font, size, color, opacity, back, place})
+        box->setMinimumWidth(190);
+    connect(font, &QComboBox::activated, this, [=] { look->font = font->currentData().toString(); apply(); });
+    connect(size, &QComboBox::activated, this, [=] { look->size = size->currentData().toInt() / 100.0; apply(); });
+    connect(opacity, &QComboBox::activated, this, [=] { look->opacity = opacity->currentData().toInt(); apply(); });
+    connect(back, &QComboBox::activated, this, [=] { look->box = back->currentData().toInt(); apply(); });
+    connect(place, &QComboBox::activated, this, [=] { look->position = place->currentData().toInt(); apply(); });
+    connect(color, &QComboBox::activated, this, [=] {
+        QColor chosen(color->currentData().toString());
+        if (color->currentData().toString() == QLatin1String("custom"))
+            chosen = ghost::getColor(look->color, this, "Subtitle colour");
+        if (chosen.isValid())
+            look->color = chosen;
+        apply();
+    });
+    auto *ready = new QWidget;
+    auto *readyBox = new QHBoxLayout(ready);
+    readyBox->setContentsMargins(0, 0, 0, 0);
+    auto *asYouTube = new QPushButton("YouTube's look");
+    auto *reset = new QPushButton("Reset");
+    for (QPushButton *b : {asYouTube, reset}) {
+        b->setObjectName("link");
+        b->setCursor(Qt::PointingHandCursor);
+        readyBox->addWidget(b);
+    }
+    connect(asYouTube, &QPushButton::clicked, this, [=] {
+        *look = sublook::youTube();
+        if (font->findData(look->font) < 0)   // not on this PC
+            look->font = QStringLiteral("Arial");
+        apply();
+    });
+    connect(reset, &QPushButton::clicked, this, [=] { *look = sublook::Look(); apply(); });
+    subs->addSpacing(8);
+    addRow(subs, "Subtitle look", "Applied at once, to the video that is open too.", ready);
+    subs->addWidget(preview);
+    addRow(subs, "Subtitle font", "The letters subtitles are written in.", font);
+    addRow(subs, "Subtitle size", "They also grow and shrink with the video.", size);
+    addRow(subs, "Subtitle colour", "Custom takes any RGB or hex.", color);
+    addRow(subs, "Subtitle opacity", "How solid the words are.", opacity);
+    addRow(subs, "Subtitle background", "A black box behind the words, and how dark it is.", back);
+    addRow(subs, "Subtitle position", "Where on the video they stand.", place);
     return subsCard;
 }
 

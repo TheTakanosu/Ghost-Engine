@@ -122,6 +122,10 @@ public:
     static std::function<void(const QString &where)> onTry;
     // This version's notes again, from the notification it left.
     static void showLatest(QWidget *parent, const std::function<void(QAbstractScrollArea *)> &smooth = {});
+    // One version's own notes, from its line in the notifications; the
+    // latest ones when it has none here.
+    static void showVersion(const QString &version, QWidget *parent,
+                            const std::function<void(QAbstractScrollArea *)> &smooth = {});
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -131,6 +135,6 @@ protected:
 private:
     // versions: each version's lines, newest version first.
     WhatsNewDialog(const QString &version, const QList<QPair<QString, QStringList>> &versions, QWidget *parent,
-                   const std::function<void(QAbstractScrollArea *)> &smooth);
+                   const std::function<void(QAbstractScrollArea *)> &smooth, const QString &heading = QString());
     QPoint m_dragFrom;
 };

@@ -36,6 +36,7 @@ namespace mpvconf {
 QString path();                                   // mpv.conf next to mpv.exe
 QString value(const QString &key);                // "key=value" lines; empty if unset
 bool setValue(const QString &key, const QString &value);
+bool removeValue(const QString &key);             // its line goes; nothing to do without one
 // "script-opts-append=<name>=<value>" lines, read by the Ghost Engine scripts.
 QString option(const QString &name);
 bool setOption(const QString &name, const QString &value);   // empty removes it
@@ -107,6 +108,8 @@ public:
     std::function<void()> onQuit;   // the whole app, as the tray's Quit (a restore opens it again)
     // Subtitles on or off in videos, and the languages in the order wanted.
     std::function<void(bool on, const QStringList &languages)> onSubtitlesChanged;
+    // Their look: mpv options with a value each, for the video that is open.
+    std::function<void(const QList<QPair<QString, QString>> &options)> onSubtitleLook;
     // Each downloaded list, shown with its cover and what it takes.
     struct DownloadedList {
         QString path;

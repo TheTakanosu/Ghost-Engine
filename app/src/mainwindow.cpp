@@ -1068,7 +1068,10 @@ MainWindow::MainWindow()
     m_videoPage->onSeek = [this](double s) { m_mpv.seekTo(s); };
     m_videoPage->onSkip = [this](double s) { m_mpv.skip(s); };
     m_videoPage->onScrub = [this](double s) { m_mpv.command({"seek", s, "absolute+keyframes"}); };
-    m_videoPage->onSubtitle = [this](const QVariant &sid) { m_mpv.setProperty("sid", sid); };
+    m_videoPage->onSubtitle = [this](const QVariant &sid) {
+        m_subtitlePicked.start();
+        m_mpv.setProperty("sid", sid);
+    };
     m_videoPage->onSpeed = [this](double s) { m_mpv.setProperty("speed", s); };
     // The dub's language for this and the next videos (empty: as YouTube
     // gives it, the original), this one reopened at the same second.
@@ -1788,6 +1791,11 @@ MainWindow::MainWindow()
         m_mpv.command({"change-list", "script-opts", "append", "ghost-sub-langs=" + languages.join(',')});
         m_mpv.setProperty("slang", on ? languages.join(',') : QString());
     };
+    m_settings->onSubtitleLook = [this](const QList<QPair<QString, QString>> &options) {
+        if (m_mpv.connected())
+            for (const auto &[name, value] : options)
+                m_mpv.command({"set", name, value});   // "set" reads text as mpv.conf does
+    };
     m_settings->downloadedLists = [this] {
         QList<SettingsPage::DownloadedList> out;
         const auto &all = m_library.playlists();
@@ -1860,6 +1868,8 @@ MainWindow::MainWindow()
     connect(&m_mpv, &MpvClient::propertyChanged, this, [this](const QString &name) {
         if (name == "path" || name == "user-data/ghost/source" || name == "user-data/ghost/audio") {
             sponsorCheck();
+        } else if (name == "user-data/ghost/captions") {
+            captionsSaid(m_mpv.property("user-data/ghost/captions").toString());
         } else if (name == "user-data/ghost/gone") {
             // songmatch.lua: a song's video is gone and no other upload of it
             // by its artist was found; it was skipped (2026-12-18).
@@ -6166,8 +6176,32 @@ void MainWindow::toggleSubtitles()
         if (name == m_lastSubtitle)
             last = t.value("id");
     }
-    if (first.isValid())
+    if (first.isValid()) {
+        m_subtitlePicked.start();
         m_mpv.setProperty("sid", last.isValid() ? last : first);
+    }
+}
+
+void MainWindow::captionsSaid(const QString &json)
+{
+    const QJsonObject o = QJsonDocument::fromJson(json.toUtf8()).object();
+    const QString name = o.value("name").toString();
+    if (name.isEmpty())
+        return;
+    if (o.value("what").toString() == QLatin1String("arrived")) {
+        toast(QStringLiteral("%1 subtitles are here").arg(name));
+        return;
+    }
+    // Picked by hand: always said. Subtitles that come on by themselves
+    // would say it at every video while YouTube refuses.
+    const bool picked = m_subtitlePicked.isValid() && m_subtitlePicked.elapsed() < 20000;
+    if (!picked && m_captionsTold.isValid() && m_captionsTold.elapsed() < 30 * 60 * 1000)
+        return;
+    m_captionsTold.start();
+    const QString instead = o.value("instead").toString();
+    toast(instead.isEmpty() ? QStringLiteral("YouTube isn't giving the %1 translation right now. Trying again shortly.").arg(name)
+                            : QStringLiteral("YouTube isn't giving the %1 translation right now. Showing %2, trying again shortly.").arg(name, instead),
+          6000);
 }
 
 void MainWindow::flashVideoBar()
@@ -12484,8 +12518,8 @@ void MainWindow::showNotifications()
     panel->onOpen = [this, &menu](const Notice &n) {
         menu.close();
         if (n.release) {
-            QTimer::singleShot(0, this, [this] {
-                WhatsNewDialog::showLatest(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); });
+            QTimer::singleShot(0, this, [this, version = n.version] {
+                WhatsNewDialog::showVersion(version, this, [](QAbstractScrollArea *area) { new SmoothScroll(area); });
             });
             return;
         }

@@ -1972,16 +1972,28 @@ QWidget *VideoPage::buildControls()
         QMenu menu(this);
         bool any = false;
         bool on = false;
-        for (const QVariant &v : m_tracks) {
+        // The video's own first, YouTube's machine translations apart
+        // (captions.lua names them): those may be refused.
+        const QString byMachine = QStringLiteral(" (auto-translated)");
+        QVariantList tracks = m_tracks;
+        std::stable_partition(tracks.begin(), tracks.end(), [&](const QVariant &v) {
+            return !v.toMap().value("title").toString().endsWith(byMachine);
+        });
+        bool apart = false;
+        for (const QVariant &v : std::as_const(tracks)) {
             const QVariantMap t = v.toMap();
             if (t.value("type").toString() != "sub")
                 continue;
+            const bool machine = t.value("title").toString().endsWith(byMachine);
+            if (machine && any && !apart)
+                menu.addSeparator();
+            apart |= machine;
             any = true;
             QString name = t.value("title").toString();
             const QString lang = t.value("lang").toString();
             if (name.isEmpty())
                 name = lang.isEmpty() ? QStringLiteral("Track %1").arg(t.value("id").toInt()) : lang;
-            else if (!lang.isEmpty())
+            else if (!lang.isEmpty() && !machine)
                 name += QStringLiteral(" (%1)").arg(lang);
             QAction *a = menu.addAction(name);
             a->setCheckable(true);

@@ -44,6 +44,7 @@ qt_add_executable(GhostEngine WIN32
     src/channelheader.h src/channelheader.cpp
     src/authorcard.h src/authorcard.cpp
     src/notifications.h src/notifications.cpp
+    src/subtitlelook.h src/subtitlelook.cpp
     src/searchpopup.cpp
     src/elidedlabel.h
     src/episodes.h
