@@ -321,8 +321,16 @@ end
 -- video id of its own until this script finds one.
 local MATCHES = mp.command_native({"expand-path", "~~/ghost-matches.tsv"})
 
--- The videos picked for songs in earlier sessions. Only those: a song's own
--- match is looked up afresh each session, as it always was.
+-- The videos picked for songs in earlier sessions.
+-- The songs themselves, once they have played ("song:<seconds>:<1 when it
+-- runs as long>@<when>:<query>"): each was searched again every session, some
+-- 2 s before the first one started. For a month when the length agrees, for a
+-- week when none is known; then YouTube is asked again, as a better upload
+-- may have come. "-" for an id: found gone, looked for again.
+local KEEP_SURE, KEEP_UNSURE = 30 * 24 * 3600, 7 * 24 * 3600
+local kept = {}       -- key -> id, as the file has it
+local from_file = {}  -- key -> true: known from before, not searched for now
+local fits = {}       -- key -> true: the pick runs as long as the song
 -- And the upload that stood in for a song whose own video is gone
 -- ("gone:<dead id>", see stand_ins): the dead link is not asked for again.
 local stand_ins = {}  -- "<dead id>", or "video:<dead id>" -> the upload played for it
@@ -332,7 +340,14 @@ do
     if file then
         for line in file:lines() do
             local key, id = line:match("^(video:.-)\t([%w_-]+)%s*$")
-            if key then resolved[key] = id end
+            if key then resolved[key], from_file[key] = id, true end
+            local seconds, sure, when, song, pick = line:match("^song:(%d+):([01])@(%d+):(.-)\t([%w_-]+)%s*$")
+            if seconds then
+                local of = tonumber(seconds) > 0 and "length:" .. tonumber(seconds) .. ":" .. song or song
+                local age = os.time() - tonumber(when)
+                local good = #pick == 11 and age < (sure == "1" and KEEP_SURE or KEEP_UNSURE)
+                kept[of], resolved[of], from_file[of] = good and pick or nil, good and pick or nil, good or nil
+            end
             -- For a month: then the link itself is tried again, as a video
             -- can come back.
             local dead, day, instead = line:match("^gone:([%w_:-]+)@(%d+)\t([%w_-]+)%s*$")
@@ -365,7 +380,7 @@ end
 -- back in the next session (see below), so it stays the same video.
 local function finish(key, id, query)
     if type(id) == "string" and resolved[key] == nil then
-        remember_match(key:find("^length:") and query or key, id)
+        remember_match((key:find("^length:") or key:find("^plain:")) and query or key, id)
     end
     resolved[key] = id or false
     local waiting = pending[key] or {}
@@ -419,12 +434,14 @@ local function resolve_by_length(key, query, title, want, fallback)
                 return
             end
             if p and not p_fits then near[p] = true end
+            fits[key] = p and p_fits or nil
             finish(key, p or fallback(plain), query)
         end
         if not m or (p_fits and not m_fits) then from_youtube() return end
         credited(m, artist, function(yes)
             if not yes then from_youtube() return end
             if m_length and not m_fits then near[m] = true end
+            fits[key] = m_fits or nil
             finish(key, m, query)
         end, everyone, function() candidate[key] = nil end)
     end
@@ -470,17 +487,22 @@ local function resolve_by_length(key, query, title, want, fallback)
     search("ytsearch5:" .. query, function(entries) plain = entries both() end)
 end
 
--- `want`: the length of the song, for one whose own video is gone. Answers
--- the key its candidate is kept under.
+-- What an answer is kept under. A song list switched to videos ("Switch to
+-- video", "Mini video") keeps its own, and so does a list of videos: neither
+-- is to get the song YouTube Music had for the same words.
+local function answer_key(query, sound, want)
+    if sound then return want and "length:" .. want .. ":" .. query or query end
+    return (mp.get_property_native("user-data/ghost/audio") == true and "video:" or "plain:") .. query
+end
+
+-- `want`: the length of the song, when it is known. Answers the key its
+-- candidate is kept under.
 local function resolve(query, title, audio, done, want)
-    -- A song list switched to videos keeps its answers apart.
-    local key = query
     -- A song of a song list looked up as its video ("Switch to video",
     -- "Mini video"): the music video is preferred.
     local video = not audio and mp.get_property_native("user-data/ghost/audio") == true
-    if video then key = "video:" .. query end
     if not audio then want = nil end
-    if want then key = "length:" .. want .. ":" .. query end
+    local key = answer_key(query, audio, want)
     if resolved[key] ~= nil then
         done(resolved[key] or nil)
         return key
@@ -622,6 +644,7 @@ local function said_gone(said, id)
 end
 
 local opened = nil        -- {dead =, id =}: the stand-in being opened
+local searched = nil      -- {key =, query =, want =, id =, sound =}: the search entry being opened
 local told_gone = {}      -- playlist entry id -> how often yt-dlp said "gone" since it last played
 
 -- What cookies.lua asks its second time with: the sign-in, if there is one,
@@ -679,7 +702,7 @@ mp.add_hook("on_load", 8, function(hook)
     -- actually playing is published for rpc_exporter.lua (Rich Presence needs
     -- its id for the thumbnail and the YouTube button).
     mp.set_property_native("user-data/ghost/source", "")
-    opened = nil
+    opened, searched = nil, nil
 
     local opening = mp.get_property("stream-open-filename")
     local query = search_query(opening)
@@ -719,6 +742,9 @@ mp.add_hook("on_load", 8, function(hook)
     -- is loading, and that entry's title then met another entry's query.
     local title = pos >= 0 and entry_title(pos) or nil
     local answered = false
+    local sound = wants_sound(mp.get_property("path", ""))
+    if not sound then want = nil end
+    local answered_key = answer_key(query, sound, want)   -- resolve() may answer before it returns
 
     local function use(id)
         if answered then return end
@@ -751,6 +777,7 @@ mp.add_hook("on_load", 8, function(hook)
             mp.set_property("stream-open-filename", watch_url(id))
             mp.set_property_native("user-data/ghost/source", watch_url(id))
             if healing and dead then opened = {dead = dead, id = id} end
+            if not healing then searched = {key = answered_key, query = query, want = want, id = id, sound = sound} end
         end
         hook:cont()
     end
@@ -769,8 +796,23 @@ mp.add_hook("on_load", 8, function(hook)
         if id then use(id) end
     end)
     mp.add_timeout(LAST_RESORT_AFTER, function() use(nil) end)
-    key = resolve(query, title, wants_sound(mp.get_property("path", "")), use, want)
+    key = resolve(query, title, sound, use, want)
 end)
+
+local function write_song(song, id)
+    remember_match(string.format("song:%d:%d@%d:%s", song.want or 0, fits[song.key] and 1 or 0, os.time(), song.query), id)
+end
+
+-- A match from an earlier session whose video is not there any more: looked
+-- for again as if it had never been found.
+local function forget(song)
+    mp.msg.info("no longer there, looking again: '" .. song.query .. "'")
+    resolved[song.key], from_file[song.key] = nil, nil
+    if kept[song.key] then
+        kept[song.key] = nil
+        write_song(song, "-")
+    end
+end
 
 -- 11: right after ytdl_hook (10) has asked yt-dlp. A song of a song list
 -- whose video is gone is opened again here and now, before mpv gives the
@@ -782,9 +824,17 @@ mp.add_hook("on_load", 11, function()
     local asked = video_id(mp.get_property("stream-open-filename", ""))
     if not asked or mp.get_property_native("user-data/ghost/audio") ~= true then return end
     local result = mp.get_property_native("user-data/mpv/ytdl/json-subprocess-result")
-    if type(result) ~= "table" or result.status == 0 or not said_gone(result.stderr, asked) then return end
-
+    if type(result) ~= "table" or result.status == 0 then return end
     local pos = mp.get_property_number("playlist-playing-pos", -1)
+    if searched and searched.id == asked and from_file[searched.key]
+        and (said_gone(result.stderr, asked) or has(result.stderr or "", "Private video")) then
+        forget(searched)
+        searched = nil
+        mp.commandv("playlist-play-index", tostring(pos))
+        return
+    end
+    if not said_gone(result.stderr, asked) then return end
+
     local entry = pos >= 0 and mp.get_property_number("playlist/" .. pos .. "/id")
     local path = mp.get_property("path", "")
     local query = entry and video_id(path) and name_query(entry_title(pos))
@@ -820,6 +870,15 @@ mp.register_event("file-loaded", function()
     local pos = mp.get_property_number("playlist-playing-pos", -1)
     local entry = pos >= 0 and mp.get_property_number("playlist/" .. pos .. "/id")
     if entry then told_gone[entry] = nil end
+    -- A search entry's song: the pick that passed every check, not a near
+    -- version and not one taken because time ran out (resolved has another
+    -- answer then, or none yet).
+    local song = searched
+    searched = nil
+    if song and song.sound and resolved[song.key] == song.id and kept[song.key] ~= song.id and not near[song.id] then
+        kept[song.key] = song.id
+        write_song(song, song.id)
+    end
     if not opened then return end
     local dead, id = opened.dead, opened.id
     opened = nil
@@ -830,12 +889,26 @@ mp.register_event("file-loaded", function()
     end
 end)
 
+local resolve_next   -- below
+
 -- prefetch.lua, asking for the next song, was told that its video is gone:
 -- found by its name while this one still plays, it opens with no wait.
 mp.register_script_message("ghost-next-gone", function(at, id, said)
     local pos = tonumber(at)
     local path = pos and mp.get_property("playlist/" .. pos .. "/filename")
     local title = pos and entry_title(pos)
+    -- A search entry whose match from before is gone.
+    local wanted = search_query(path)
+    if wanted then
+        local sound, want = wants_sound(path), list_lengths[wanted]
+        if not sound then want = nil end
+        local key = answer_key(wanted, sound, want)
+        if from_file[key] and resolved[key] == id and said_gone(said, id) then
+            forget({key = key, query = wanted, want = want})
+            resolve_next(pos)
+        end
+        return
+    end
     local query = name_query(title)
     if not query or video_id(path) ~= id or not said_gone(said, id) then return end
     local dead, sound = stand_in_key(id, path), wants_sound(path)
@@ -858,7 +931,7 @@ end)
 -- Resolve the next entry while this one plays; prefetch.lua names it too
 -- (ghost-resolve-next) when the queue has put another song next, or the
 -- list goes round to its first.
-local function resolve_next(next_pos)
+function resolve_next(next_pos)
     local count = mp.get_property_number("playlist-count", 0)
     if not next_pos or next_pos < 0 or next_pos >= count then return end
 

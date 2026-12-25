@@ -156,7 +156,10 @@ function ask(id, format, again)
             -- Gone from YouTube? songmatch.lua reads the answer, looks for the
             -- song by its name and says so with ghost-upcoming.
             local next_pos, filename = next_entry()
-            if not after and next_pos and video_id(filename) == id and result and (result.stderr or "") ~= "" then
+            -- A search entry has no id of its own: songmatch.lua knows if this
+            -- is the one it named.
+            local its = next_pos and (video_id(filename) == id or filename:find("^ytdl://ytsearch"))
+            if not after and its and result and (result.stderr or "") ~= "" then
                 mp.commandv("script-message", "ghost-next-gone", tostring(next_pos), id, result.stderr)
             end
             if after then after() end
