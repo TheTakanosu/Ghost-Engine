@@ -7,6 +7,7 @@
 #include <QPixmap>
 #include <QSet>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QWidget>
 
 #include <functional>
@@ -124,6 +125,7 @@ public:
     // What the home (All) is made from, by how much was really watched.
     struct HomeTaste {
         std::function<double(const ytmusic::Item &)> score;   // how well a video fits
+        std::function<int(const QString &)> timesShown;   // on Home, without being opened
         bool early = false;                 // little is known yet: subjects help out
         QStringList topics;                 // subjects picked, or the usual ones while early
         QStringList seeds;                  // videos to ask beside, the most telling first
@@ -229,6 +231,17 @@ private:
     void homeRound();                       // the next screenful, from several places at once
     QSet<QString> m_homeTitles;             // shown already, as plainTitle or series and episode
     int m_homeLive = 0;
+    // Cards come up together, their pictures with them, not one by one.
+    void veilHome();
+    void liftVeil();
+    bool coversMissing();
+    QWidget *m_veil = nullptr;
+    QTimer m_veilTick;
+    QElapsedTimer m_veilClock;
+    QSet<QString> m_veilWait;               // cards in view whose picture is still to come
+    qint64 m_veilFrom = -1;                 // when its cards were there
+    qint64 m_veilIdle = -1;                 // since when nothing is asked for
+    qint64 m_homeMade = 0;                  // when Home was filled, in seconds
     int m_homeVersion = 0;                  // what homeVersion said when the page was made
     // A new listener's first page (Batin, 2026-12-23): the week's most
     // watched where they live, by subject, and these to pick from. It gives

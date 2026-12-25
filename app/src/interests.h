@@ -37,6 +37,7 @@ public:
     void watched(const Video &video, double seconds);
     // On Home, in sight for a moment; and one of them opened.
     void shown(const QStringList &ids);
+    int timesShown(const QString &id) const { return m_seen.value(id).times; }   // on Home, and passed over
     void opened(const QString &id);
     void notInterested(const ytmusic::Item &item);
     bool putAway(const QString &id) const { return m_seen.value(id).times >= 90; }

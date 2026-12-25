@@ -744,7 +744,8 @@ MainWindow::MainWindow()
                 out.seriesAt[episode.series] = qMax(out.seriesAt.value(episode.series), episode.number);
             // Left in the middle in the last ten days: on from there.
             if (out.goOn.size() < 2 && part > 0.05 && part < 0.9 && v.minutes >= 3 && now - v.at < 10 * 86400 && v.length > 0 &&
-                !disliked.contains(v.id) && m_watched.contains(v.id)) {
+                !disliked.contains(v.id) && m_watched.contains(v.id) &&
+                m_interests.timesShown(v.id) < 3) {   // passed over three times: History has it
                 ytmusic::Item it;
                 it.kind = ytmusic::Kind::Video;
                 it.id = v.id;
@@ -757,11 +758,18 @@ MainWindow::MainWindow()
         }
         out.seeds = m_interests.seeds(24);
         out.score = [this](const ytmusic::Item &it) { return m_interests.score(it); };
+        out.timesShown = [this](const QString &id) { return m_interests.timesShown(id); };
         const QStringList liked = QSettings().value("youtube/liked").toStringList();
         for (const QString &id : liked.mid(0, 6))
             if (!out.seeds.contains(id))
                 out.seeds << id;
         out.early = m_interests.seeds(6).size() < 6;
+        // Drawn anew within each eight, the most telling still first: always
+        // the same three led, and beside a video YouTube offers the same.
+        if (!out.early)
+            for (int i = 0; i < out.seeds.size(); i += 8)
+                std::shuffle(out.seeds.begin() + i, out.seeds.begin() + qMin<int>(i + 8, out.seeds.size()),
+                             *QRandomGenerator::global());
         out.topics = Interests::picked();
         if (out.early) {
             // Those picked twice as often as the usual ones.

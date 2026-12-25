@@ -539,6 +539,7 @@ void Client::watching(const QString &videoId, std::function<void(Watching)> done
         const qlonglong count = views.value("originalViewCount").toString().toLongLong(&ok);
         if (ok)
             out.count = count;
+        out.shortCount = views.value("extraShortViewCount").toObject().value("simpleText").toString();
         out.started = first(answer, "updateDateTextAction").value("dateText").toObject().value("simpleText").toString();
         done(out);
     }, true);

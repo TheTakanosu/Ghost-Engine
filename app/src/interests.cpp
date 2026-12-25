@@ -417,9 +417,11 @@ double Interests::score(const ytmusic::Item &item) const
         s += days <= 2 ? 0.35 : days <= 14 ? 0.2 : days <= 90 ? 0.05 : days > 5 * 365 ? -0.1 : 0;
     if (const double views = viewsIn(item.extra); views > 0)
         s += qBound(-0.2, (std::log10(views) - 4.5) * 0.12, 0.3);
-    // Shown before and passed over: a little less each time, then not.
+    // Shown before and passed over: less each time, and not a fourth. It took
+    // five sittings, and Home was the same page for two days (Batin,
+    // 2026-12-25).
     if (const auto seen = m_seen.constFind(item.id); seen != m_seen.cend())
-        s -= seen->times >= 5 ? 10 : 0.3 * seen->times;
+        s -= seen->times >= 3 ? 10 : seen->times == 2 ? 1.4 : 0.6;
     return s;
 }
 

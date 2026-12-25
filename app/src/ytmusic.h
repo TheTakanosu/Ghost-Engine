@@ -215,7 +215,8 @@ public:
         bool live = false;
         QString title;
         qlonglong count = -1;
-        QString started;
+        QString shortCount;   // "951K"
+        QString started;      // for a video, the day it was put up: "Dec 23, 2026"
     };
     void watching(const QString &videoId, std::function<void(Watching)> done);
     // The stream a channel has on air now (id and title), or an empty item.

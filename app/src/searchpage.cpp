@@ -4,6 +4,9 @@
 
 #include <algorithm>
 
+#include <QDateTime>
+#include <QLocale>
+#include <QVariantAnimation>
 #include <QGridLayout>
 #include <QRandomGenerator>
 #include <memory>
@@ -235,6 +238,71 @@ private:
     QLabel *m_source = nullptr;
     QPushButton *m_more = nullptr;
     bool m_open = false;
+};
+
+// Grey cards over the grid, where the videos will be, until they can all be
+// shown (veilHome).
+class HomeVeil : public QWidget {
+public:
+    HomeVeil(QListWidget *grid, tiles::VideoCardDelegate *cards) : QWidget(grid), m_grid(grid), m_cards(cards)
+    {
+        hide();
+        m_fade.setDuration(160);
+        m_fade.setStartValue(1.0);
+        m_fade.setEndValue(0.0);
+        connect(&m_fade, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+            m_there = v.toReal();
+            update();
+        });
+        connect(&m_fade, &QVariantAnimation::finished, this, &QWidget::hide);
+    }
+    void cover()
+    {
+        m_fade.stop();
+        m_there = 1;
+        setGeometry(m_grid->viewport()->geometry());
+        show();
+        raise();
+        update();
+    }
+    void lift()
+    {
+        if (isVisible() && m_fade.state() != QAbstractAnimation::Running)
+            m_fade.start();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        if (size() != m_grid->viewport()->size())
+            setGeometry(m_grid->viewport()->geometry());
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setOpacity(m_there);
+        p.fillRect(rect(), theme::panel());
+        const QSize card = m_cards->cardSize();
+        const int columns = qMax(1, width() / qMax(1, card.width()));
+        const QColor grey = theme::c().raised;
+        const qreal z = theme::zoom();
+        p.setPen(Qt::NoPen);
+        p.setBrush(grey);
+        for (int y = 0; y < height(); y += qMax(1, card.height()))
+            for (int i = 0; i < columns; ++i) {
+                const QRectF at = QRectF(i * card.width(), y, card.width(), card.height()).adjusted(8, 8, -8, -4);
+                const qreal foot = at.top() + at.width() * 9 / 16;
+                p.drawRoundedRect(QRectF(at.left(), at.top(), at.width(), foot - at.top()), 12, 12);
+                p.drawEllipse(QRectF(at.left() + 2, foot + 10, 34 * z, 34 * z));
+                p.drawRoundedRect(QRectF(at.left() + 46 * z, foot + 13, at.width() * 0.62, 11 * z), 5, 5);
+                p.drawRoundedRect(QRectF(at.left() + 46 * z, foot + 13 + 20 * z, at.width() * 0.38, 9 * z), 4, 4);
+            }
+    }
+    void mousePressEvent(QMouseEvent *event) override { event->accept(); }   // no card to open yet
+
+private:
+    QListWidget *m_grid;
+    tiles::VideoCardDelegate *m_cards;
+    QVariantAnimation m_fade;
+    qreal m_there = 1;
 };
 
 } // namespace
@@ -631,6 +699,33 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     connect(m_avatars, &RemotePictures::ready, this, [this] { m_homeGrid->viewport()->update(); });
     m_homeGrid->setItemDelegate(m_homeCards);
     m_homeCards->watch(m_homeGrid);
+    m_veil = new HomeVeil(m_homeGrid, m_homeCards);
+    m_veilTick.setInterval(40);
+    connect(&m_veilTick, &QTimer::timeout, this, [this] {
+        const qint64 at = m_veilClock.elapsed();
+        if (!m_homeGrid->isVisible()) {
+            m_veilTick.stop();
+            m_veil->hide();
+            return;
+        }
+        if (m_homeGrid->count() == 0) {
+            // Nothing came, and nothing is asked for any more.
+            if (m_homeLoading)
+                m_veilIdle = -1;
+            else if (m_veilIdle < 0)
+                m_veilIdle = at;
+            if (at > 8000 || (m_veilIdle >= 0 && at - m_veilIdle > 300))
+                liftVeil();
+            return;
+        }
+        if (m_veilFrom < 0) {
+            m_veilFrom = at;
+            coversMissing();   // asks for them
+        }
+        if (m_veilWait.isEmpty() || at - m_veilFrom > 1200)
+            liftVeil();
+    });
+    connect(&m_covers, &ThumbnailCache::ready, this, [this](const QString &id) { m_veilWait.remove(id); });
     // A channel's own page: its header over its videos (Batın, 2026-11-10).
     m_channelHeader = new ChannelHeader(m_avatars);
     m_channelHeader->hide();
@@ -1133,12 +1228,17 @@ void SearchPage::showYouTubeHome()
         fillHome(true);
     } else if (m_home.isEmpty() && !m_homeLoading) {
         fillHome(true);
-    } else if (m_homeChannel.isEmpty() && homeVersion && homeVersion() != m_homeVersion && !(goingBack && goingBack())) {
-        // Something was watched since: Home follows it, as it is opened, not
-        // only on F5 or the next start. Gone Back to, it is as it was left.
+    } else if (m_homeChannel.isEmpty() && !(goingBack && goingBack()) &&
+               ((homeVersion && homeVersion() != m_homeVersion) || QDateTime::currentSecsSinceEpoch() - m_homeMade > 2 * 3600)) {
+        // Something was watched since, or it is hours old: Home follows, as
+        // it is opened, not only on F5 or the next start. Gone Back to, it is
+        // as it was left.
         fillHome(true);
     }
-    QTimer::singleShot(0, this, &SearchPage::fitHomeGrid);
+    QTimer::singleShot(0, this, [this] {
+        fitHomeGrid();
+        veilHome();
+    });
     // Back on Home: the loading that stopped while it was out of sight
     // (a video's page) goes on until the window is full again (Batin,
     // 2026-11-20: ten cards and nothing to scroll for more).
@@ -1311,6 +1411,7 @@ void SearchPage::searchInGrid(const QString &query)
     m_homeSeeds.clear();
     m_homeNext.clear();
     m_homeGrid->clear();
+    veilHome();
     m_homeChannel = query;
     for (QPushButton *chip : m_homeChips->findChildren<QPushButton *>())
         chip->setChecked(false);
@@ -1365,6 +1466,7 @@ void SearchPage::showChannel(const QString &channelId, const QString &name)
     m_homeSeeds.clear();
     m_homeNext.clear();
     m_homeGrid->clear();
+    veilHome();
     m_homeChannel.clear();
     m_homeChannelId = channelId;
     m_homeChannelName = name;
@@ -1435,6 +1537,7 @@ void SearchPage::setChannelTab(int tab)
     m_homeSeen.clear();
     m_homeNext.clear();
     m_homeGrid->clear();
+    veilHome();
     pinLive();
     m_homeLoading = false;
     homeMore();
@@ -1493,6 +1596,7 @@ void SearchPage::fillHome(bool reset)
         m_homeSeeded.clear();
         m_homeNext.clear();
         m_homeGrid->clear();
+        veilHome();
         m_homeLoading = false;
         m_homeSeeds = watchedVideos ? watchedVideos() : QStringList();
         for (const QString &id : m_homeSeeds)
@@ -1501,6 +1605,7 @@ void SearchPage::fillHome(bool reset)
         m_homeTitles.clear();
         m_homeLive = 0;
         m_homeVersion = homeVersion ? homeVersion() : 0;
+        m_homeMade = QDateTime::currentSecsSinceEpoch();
         m_taste = homeTaste && m_homeChannel.isEmpty() ? homeTaste() : HomeTaste();
         if (!m_taste.seeds.isEmpty())
             m_homeSeeds = m_taste.seeds;
@@ -1640,6 +1745,26 @@ void SearchPage::homeMore()
 
 namespace {
 
+// "951K views • 2d ago", as YouTube's own lists have it.
+QString viewsAndDay(const ytmusic::Client::Watching &now)
+{
+    QStringList out;
+    if (!now.shortCount.isEmpty())
+        out << now.shortCount + QStringLiteral(" views");
+    static const QRegularExpression day(QStringLiteral(R"(([A-Z][a-z]{2}) (\d{1,2}), (\d{4}))"));
+    if (const auto m = day.match(now.started); m.hasMatch()) {
+        const QDate date = QLocale::c().toDate(m.captured(1) + QLatin1Char(' ') + m.captured(2) + QLatin1Char(' ') + m.captured(3),
+                                               QStringLiteral("MMM d yyyy"));
+        const qint64 days = date.isValid() ? date.daysTo(QDate::currentDate()) : -1;
+        if (days == 0)
+            out << QStringLiteral("today");
+        else if (days > 0)
+            out << (days < 7 ? QStringLiteral("%1d ago").arg(days) : days < 30 ? QStringLiteral("%1w ago").arg(days / 7)
+                    : days < 365 ? QStringLiteral("%1mo ago").arg(days / 30) : QStringLiteral("%1y ago").arg(days / 365));
+    }
+    return out.join(QStringLiteral("  \u2022  "));
+}
+
 bool onAir(const ytmusic::Item &it)
 {
     return it.duration.isEmpty() || it.duration.compare(QLatin1String("LIVE"), Qt::CaseInsensitive) == 0;
@@ -1732,7 +1857,10 @@ void SearchPage::homeRound()
                 alike += Interests::alike(it, other);
             if (alike >= 2)
                 return false;   // a page of "I Survived 1000 Days in ..."
-            if (m_taste.score && m_taste.score(it) < -5)
+            // The episode that comes next stays, passed over or not.
+            const bool next = e.number > 0 && e.number == m_taste.seriesAt.value(e.series, 0) + 1 && e.number > 1 &&
+                              m_taste.timesShown && m_taste.timesShown(it.id) < 90;
+            if (m_taste.score && !next && m_taste.score(it) < -5)
                 return false;   // shown often and never opened, or "Not interested"
             if (apart)
                 for (const QString &key : keys(it))
@@ -1756,7 +1884,8 @@ void SearchPage::homeRound()
             for (const auto &items : std::as_const(round->from))
                 for (const ytmusic::Item &it : items)
                     if (const Episode e = episodeIn(it.title); e.number > 0 && m_taste.seriesAt.value(e.series, 0) > 0 &&
-                        e.number == m_taste.seriesAt.value(e.series) + 1 && !ofSeries.contains(e.series) && fits(it, false))
+                        e.number == m_taste.seriesAt.value(e.series) + 1 && !ofSeries.contains(e.series) &&
+                        !(m_taste.timesShown && m_taste.timesShown(it.id) >= 3) && fits(it, false))
                         take(it);
         QHash<const void *, int> count;   // four of a place at most
         for (bool any = true; any;) {
@@ -1833,6 +1962,18 @@ void SearchPage::homeRound()
     }
     // Counted first: an answer may come before the last is asked.
     ++round->waiting;
+    // What was left in the middle is known from here, without its views and
+    // day: asked for, so its card says what the others do.
+    if (firstRound)
+        for (int i = 0; i < m_taste.goOn.size(); ++i) {
+            ++round->waiting;
+            m_client.watching(m_taste.goOn[i].id, [this, round, finish, serial, i](const ytmusic::Client::Watching &now) {
+                if (serial == m_homeSerial && i < m_taste.goOn.size())
+                    m_taste.goOn[i].extra = viewsAndDay(now);
+                if (--round->waiting <= 0)
+                    finish();
+            });
+        }
     for (int i = 0; i < qMax(seeds.size(), follow.size()); ++i) {
         if (i < seeds.size()) {
             const int at = place();
@@ -1912,6 +2053,44 @@ void SearchPage::markHidden(const QString &channelId, bool hidden)
         }
     }
     m_homeGrid->viewport()->update();
+}
+
+bool SearchPage::coversMissing()
+{
+    m_veilWait.clear();
+    const QRect view = m_homeGrid->viewport()->rect();
+    for (int i = 0; i < m_homeGrid->count(); ++i) {
+        const QListWidgetItem *card = m_homeGrid->item(i);
+        const QRect at = m_homeGrid->visualItemRect(card);
+        if (at.top() > view.bottom())
+            break;
+        const QString id = card->data(Qt::UserRole).toString();
+        if (at.intersects(view) && !id.isEmpty() && m_covers.get(id, ThumbnailCache::Size::Card).isNull())
+            m_veilWait.insert(id);
+    }
+    return !m_veilWait.isEmpty();
+}
+
+void SearchPage::veilHome()
+{
+    // Cards came up as they were, then their pictures one after another
+    // (Batin, 2026-12-25). Now grey cards stand in until those in view have
+    // theirs, 1.2 s at most, and give way all at once. Pictures that are at
+    // hand need no waiting.
+    if (!m_veil || !m_homeGrid->isVisible() || (m_homeGrid->count() > 0 && !coversMissing()))
+        return;
+    if (!m_veilTick.isActive())
+        m_veilClock.start();
+    m_veilFrom = m_veilIdle = -1;
+    static_cast<HomeVeil *>(m_veil)->cover();
+    m_veilTick.start();
+}
+
+void SearchPage::liftVeil()
+{
+    m_veilTick.stop();
+    m_veilWait.clear();
+    static_cast<HomeVeil *>(m_veil)->lift();
 }
 
 void SearchPage::fitHomeGrid()
