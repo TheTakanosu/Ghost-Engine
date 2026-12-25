@@ -2265,15 +2265,9 @@ QWidget *VideoPage::buildMini()
     });
     m_miniSubs = miniButton(QString(QChar(0xE7F0)), "Subtitles");
     m_miniSubs->setParent(face);
-    connect(m_miniSubs, &QPushButton::clicked, this, [this] {
-        bool on = false;
-        for (const QVariant &v : std::as_const(m_tracks))
-            if (v.toMap().value("type").toString() == "sub" && v.toMap().value("selected").toBool())
-                on = true;
-        // Off, or the one mpv picks by the language order in Settings.
-        if (onSubtitle)
-            onSubtitle(on ? QVariant(QStringLiteral("no")) : QVariant(QStringLiteral("auto")));
-    });
+    // As the C key: "auto" picked nothing while subtitles do not come on by
+    // themselves, and the button did nothing (Batin, 2026-12-25).
+    connect(m_miniSubs, &QPushButton::clicked, this, [this] { if (onToggleSubtitles) onToggleSubtitles(); });
     auto *full = miniButton(QString(QChar(0xE1D9)), "Full screen");
     full->setParent(face);
     connect(full, &QPushButton::clicked, this, [this] { if (onFullScreen) onFullScreen(); });

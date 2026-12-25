@@ -1068,6 +1068,7 @@ MainWindow::MainWindow()
     m_videoPage->onSeek = [this](double s) { m_mpv.seekTo(s); };
     m_videoPage->onSkip = [this](double s) { m_mpv.skip(s); };
     m_videoPage->onScrub = [this](double s) { m_mpv.command({"seek", s, "absolute+keyframes"}); };
+    m_videoPage->onToggleSubtitles = [this] { toggleSubtitles(); };
     m_videoPage->onSubtitle = [this](const QVariant &sid) {
         m_subtitlePicked.start();
         m_mpv.setProperty("sid", sid);
@@ -1790,6 +1791,10 @@ MainWindow::MainWindow()
             return;
         m_mpv.command({"change-list", "script-opts", "append", "ghost-sub-langs=" + languages.join(',')});
         m_mpv.setProperty("slang", on ? languages.join(',') : QString());
+    };
+    m_settings->onLocalTranslate = [this](bool on) {
+        if (m_mpv.connected())
+            m_mpv.command({"change-list", "script-opts", "append", QStringLiteral("ghost-local-translate=") + (on ? "yes" : "no")});
     };
     m_settings->onSubtitleLook = [this](const QList<QPair<QString, QString>> &options) {
         if (m_mpv.connected())
@@ -6160,6 +6165,9 @@ void MainWindow::toggleSubtitles()
 {
     // On and off, as YouTube's C: mpv's own cycle went through every language
     // before it came to off.
+    // On: the one last on, or the first language of Settings it has.
+    const QStringList langs = QSettings().value("subs/langs", QStringList{"en"}).toStringList();
+    qsizetype best = langs.size();
     QVariant first, last;
     for (const QVariant &v : m_mpv.property("track-list").toList()) {
         const QVariantMap t = v.toMap();
@@ -6171,8 +6179,14 @@ void MainWindow::toggleSubtitles()
             m_mpv.setProperty("sid", "no");
             return;
         }
-        if (!first.isValid())
+        const QString lang = t.value("lang").toString().remove(QStringLiteral("-orig"));
+        qsizetype place = langs.indexOf(lang);
+        if (place < 0)
+            place = langs.size();
+        if (!first.isValid() || place < best) {
             first = t.value("id");
+            best = place;
+        }
         if (name == m_lastSubtitle)
             last = t.value("id");
     }
@@ -6192,6 +6206,10 @@ void MainWindow::captionsSaid(const QString &json)
         toast(QStringLiteral("%1 subtitles are here").arg(name));
         return;
     }
+    if (o.value("what").toString() == QLatin1String("download")) {
+        toast(QStringLiteral("Downloading the %1 translator, %2 MB, only this once").arg(name).arg(o.value("size").toInt()), 6000);
+        return;
+    }
     // Picked by hand: always said. Subtitles that come on by themselves
     // would say it at every video while YouTube refuses.
     const bool picked = m_subtitlePicked.isValid() && m_subtitlePicked.elapsed() < 20000;
@@ -6199,8 +6217,8 @@ void MainWindow::captionsSaid(const QString &json)
         return;
     m_captionsTold.start();
     const QString instead = o.value("instead").toString();
-    toast(instead.isEmpty() ? QStringLiteral("YouTube isn't giving the %1 translation right now. Trying again shortly.").arg(name)
-                            : QStringLiteral("YouTube isn't giving the %1 translation right now. Showing %2, trying again shortly.").arg(name, instead),
+    toast(instead.isEmpty() ? QStringLiteral("%1 subtitles can't be had right now. Trying again shortly.").arg(name)
+                            : QStringLiteral("%1 subtitles can't be had right now. Showing %2, trying again shortly.").arg(name, instead),
           6000);
 }
 

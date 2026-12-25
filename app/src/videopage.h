@@ -252,6 +252,7 @@ public:
     std::function<void(double seconds)> onSeek;      // to this second
     std::function<void(double seconds)> onSkip;      // by this many
     std::function<void(double seconds)> onScrub;     // to here, quickly, while the handle is dragged
+    std::function<void()> onToggleSubtitles;               // the small video's button: on or off
     std::function<void(const QVariant &sid)> onSubtitle;   // a track id, or "no"
     std::function<void(int height)> onQuality;       // 0: best
     std::function<void()> onRepeat;                  // repeat this video on or off

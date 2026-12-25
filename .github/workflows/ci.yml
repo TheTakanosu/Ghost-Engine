@@ -72,6 +72,8 @@ jobs:
             "mpv\scripts\ghost.lua",
             "mpv\scripts\cookies.lua",
             "mpv\scripts\captions.lua",
+            "mpv\captions\captions.cjs",
+            "mpv\captions\bergamot-translator.js",
             "mpv\scripts\songmatch.lua",
             "mpv\scripts\rpc_exporter.lua",
             "mpv\scripts\updatecheck.lua"

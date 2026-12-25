@@ -1,69 +1,78 @@
--- YouTube's machine-translated captions. YouTube often refuses them (HTTP
--- 429) while it gives the video's own captions: mpv then kept the track
--- selected with nothing on screen and nobody was told (Batin, 2026-12-24).
+-- YouTube's captions, ours to lay out and, if need be, to translate.
 --
--- Each translated track is put in as a small waiting file of our own. Once
--- it is picked its text is fetched here: it is kept on disk and shown, or,
--- refused, the video's own language is shown instead and the translation is
--- asked for a few more times, further and further apart. The app is told by
---   user-data/ghost/captions = {"n": <count>, "what": "refused" | "arrived",
---                               "name": "Turkish", "instead": "English"}
+-- mpv drew YouTube's automatic captions as they come, two overlapping ones
+-- at a time that jump about, and its machine translations as nothing at all:
+-- YouTube answers those with HTTP 429 (Batin, 2026-12-24). A dubbed video
+-- has some twenty "original" languages, and its English was offered as a
+-- translation from Ukrainian, beside the English that is spoken in it
+-- (2026-12-25).
+--
+-- So each automatic track is put in as a small waiting file of our own. Once
+-- it is picked, captions/captions.cjs (node) fetches its text, lays it out,
+-- translates it on this computer when YouTube won't, and it is shown. The
+-- first language of Settings > Subtitles is made ready as a video opens.
+-- The app is told by
+--   user-data/ghost/captions = {"n": <count>, "name": "Turkish", "instead": "English",
+--                               "what": "download" | "refused" | "arrived", "size": <MB>}
 
 local utils = require "mp.utils"
 local msg = require "mp.msg"
 
-local CURL = {"curl"}
 local WAITING = "NOTE ghost waiting"
+local PART = "NOTE ghost part"
 local AGAIN = {20, 60, 180}      -- seconds after each refusal
 local KEEP_DAYS = 30
+local AHEAD = 300                -- seconds made ready before anyone asks
 
 -- Beside the app's other caches. Backslashes, as mpv names an added file:
 -- the track is found again by this name.
 local dir = (os.getenv("LOCALAPPDATA") or os.getenv("TEMP") or ".") .. "\\TheTakanosu\\Ghost Engine\\cache\\captions"
-local wanted = {}                -- file -> {url, name, lang}
+local home = (debug.getinfo(1, "S").source:match("^@(.*)[/\\]scripts[/\\]") or "."):gsub("/", "\\")
+local NODE = utils.file_info(home .. "\\node.exe") and home .. "\\node.exe" or "node"
+local TOOL = home .. "\\captions\\captions.cjs"
+
+local wanted = {}                -- file -> {source, from, to, name}
+local shown = {}                 -- file -> which writing of it mpv has read
+local first = nil                -- the file of the first language wanted
+local spoken = nil
 local file_no = 0                -- counts videos: an answer for the last one is not used
 local count = 0
 local instead_id = nil           -- the track shown in a refused one's place
-local retry = nil
-local fetching = {}              -- file -> true while asked for
+local retry, running = nil, nil
 
-local function tell(what, name, instead)
+local function tell(what, name, instead, size)
     count = count + 1
     mp.set_property("user-data/ghost/captions", utils.format_json({
-        n = count, what = what, name = name, instead = instead or "",
+        n = count, what = what, name = name, instead = instead or "", size = size or 0,
     }))
 end
 
-local function head(path)
+local function read(path, bytes)
     local f = io.open(path, "rb")
     if not f then return nil end
-    local text = f:read(64) or ""
+    local text = f:read(bytes) or ""
     f:close()
     return text
 end
 
-local function ready(path)
-    local text = head(path)
-    return text ~= nil and text:find("WEBVTT", 1, true) ~= nil and not text:find(WAITING, 1, true)
+-- "ready", "part" or "waiting"
+local function state(path)
+    local text = read(path, 64)
+    if not text or not text:find("WEBVTT", 1, true) or text:find(WAITING, 1, true) then return "waiting" end
+    return text:find(PART, 1, true) and "part" or "ready"
+end
+
+local function writing(path)
+    local info = utils.file_info(path) or {}
+    return (info.size or 0) .. "/" .. (info.mtime or 0)
 end
 
 local function tidy()
     local old = os.time() - KEEP_DAYS * 86400
     for _, name in ipairs(utils.readdir(dir, "files") or {}) do
-        local path = dir .. "\\" .. name
-        local info = name:find("%.vtt$") and utils.file_info(path)
-        if info and info.mtime < old then os.remove(path) end
+        local info = utils.file_info(dir .. "\\" .. name)
+        if info and info.mtime < old then os.remove(dir .. "\\" .. name) end
     end
-end
-
--- The address inside mpv's edl:// wrapping: %<length>%<address>.
-local function address(external)
-    local n, rest = external:match("%%(%d+)%%(https?://.*)")
-    return n and rest:sub(1, tonumber(n)) or external:match("^https?://.*")
-end
-
-local function plain(name)
-    return (name:gsub(" %(auto%-translated%)$", ""):gsub(" %(Original%)$", ""))
 end
 
 local function make_dir()
@@ -73,129 +82,251 @@ local function make_dir()
     return utils.file_info(dir) ~= nil
 end
 
-mp.add_hook("on_preloaded", 60, function()
-    local translated = {}
+-- The address inside mpv's edl:// wrapping: %<length>%<address>.
+local function address(external)
+    local n, rest = external:match("%%(%d+)%%(https?://.*)")
+    return n and rest:sub(1, tonumber(n)) or external:match("^https?://.*")
+end
+
+local function plain(name)
+    return (name:gsub(" %([^()]*%)$", ""))
+end
+
+-- "en" of "en-orig", "en-US" and "en"; Chinese keeps its script.
+local function base(lang)
+    lang = (lang or ""):gsub("%-orig$", "")
+    if lang:find("^zh") then return lang end
+    return (lang:match("^[^-]+") or ""):gsub("^iw$", "he")
+end
+
+local function languages()
+    local list = {}
+    local said = mp.get_opt("ghost-sub-langs")
+    if not said or said == "" then said = "tr,en" end
+    for lang in said:gmatch("[^,]+") do list[#list + 1] = lang end
+    return list
+end
+
+local function tracks(kind)
+    local out = {}
     for _, t in ipairs(mp.get_property_native("track-list") or {}) do
-        local url = t.type == "sub" and address(t["external-filename"] or "")
-        if url and url:find("/api/timedtext", 1, true) and url:find("[?&]tlang=") then
-            translated[#translated + 1] = {id = t.id, url = url, name = t.title or t.lang or "?", lang = t.lang or ""}
+        if t.type == kind then out[#out + 1] = t end
+    end
+    return out
+end
+
+local function spoken_language()
+    local any
+    for _, t in ipairs(tracks("audio")) do
+        if t.lang and (t.selected or not any) then any = t.lang end
+    end
+    return any and base(any)
+end
+
+mp.add_hook("on_preloaded", 60, function()
+    if not utils.file_info(TOOL) then return end
+    local by_hand, heard, offered = {}, {}, {}
+    local ours = {}
+    for _, t in ipairs(tracks("sub")) do
+        local url = address(t["external-filename"] or "")
+        if url and url:find("/api/timedtext", 1, true) then
+            local lang = base(t.lang)
+            local one = {id = t.id, url = url, lang = lang, name = plain(t.title or t.lang or "?")}
+            if url:find("[?&]tlang=") then
+                offered[lang] = one
+                ours[#ours + 1] = one
+            elseif url:find("[?&]kind=asr") then
+                heard[lang] = heard[lang] or one
+                heard[#heard + 1] = one
+                ours[#ours + 1] = one
+            else
+                by_hand[lang] = by_hand[lang] or one
+                by_hand[#by_hand + 1] = one
+            end
         end
     end
-    if #translated == 0 or not make_dir() then return end
-    for _, t in ipairs(translated) do
-        local video = t.url:match("[?&]v=([%w_-]+)") or "video"
-        local path = dir .. "\\" .. video .. "." .. t.lang:gsub("[^%w-]", "") .. ".vtt"
-        if not ready(path) then
-            local f = io.open(path, "wb")
-            if not f then return end
-            f:write("WEBVTT\n\n" .. WAITING .. "\n\n99:00:00.000 --> 99:00:01.000\n \n")
-            f:close()
+    if #ours == 0 or not make_dir() then return end
+    -- Without a word on what is spoken: the only one heard, or English.
+    spoken = spoken_language()
+    if not spoken or not (heard[spoken] or by_hand[spoken]) then
+        spoken = #heard == 1 and heard[1].lang or heard.en and "en" or (heard[1] or by_hand[1] or {}).lang
+    end
+    local source = by_hand[spoken] or heard[spoken] or by_hand[1] or heard[1]
+
+    local add, seen = {}, {}
+    local function own(lang)
+        if heard[lang] and not seen[lang] then
+            seen[lang] = true
+            add[#add + 1] = {source = heard[lang].url, from = lang, name = heard[lang].name, lang = lang, how = "auto-generated"}
         end
-        wanted[path] = t
-        mp.commandv("sub-remove", t.id)
-        mp.commandv("sub-add", path, "auto", plain(t.name) .. " (auto-translated)", t.lang)
+    end
+    local langs = languages()
+    for _, lang in ipairs(langs) do
+        local b = base(lang)
+        if heard[b] then
+            own(b)
+        elseif offered[b] and not by_hand[b] and not seen[b] and source then
+            seen[b] = true
+            add[#add + 1] = {source = source.url, from = source.lang, to = lang, name = offered[b].name, lang = lang, how = "auto-translated"}
+        end
+    end
+    own(spoken)
+    for _, t in ipairs(ours) do mp.commandv("sub-remove", t.id) end
+    for _, t in ipairs(add) do
+        local video = t.source:match("[?&]v=([%w_-]+)") or "video"
+        local path = (dir .. "\\" .. video .. "." .. t.from .. (t.to and "." .. t.to or "") .. ".vtt"):gsub("[^%w%-_.\\: ]", "")
+        if not utils.file_info(path) then
+            local f = io.open(path, "wb")
+            if f then
+                f:write("WEBVTT\n\n" .. WAITING .. "\n\n99:00:00.000 --> 99:00:01.000\n \n")
+                f:close()
+            end
+        end
+        wanted[path], shown[path] = t, writing(path)
+        if t.lang == langs[1] or base(langs[1] or "") == t.lang then first = path end
+        mp.commandv("sub-add", path, "auto", t.name .. " (" .. t.how .. ")", t.lang)
     end
 end)
 
 -- The track with this file, or nil.
 local function track_of(path)
-    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
-        if t.type == "sub" and t["external-filename"] == path then return t end
+    for _, t in ipairs(tracks("sub")) do
+        if t["external-filename"] == path then return t end
     end
 end
 
--- The video's own captions: the spoken language's first.
-local function own()
-    local other
-    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
-        if t.type == "sub" and not wanted[t["external-filename"] or ""] then
-            if (t.lang or ""):find("%-orig$") then return t end
-            other = other or t
+-- Read again from its file, if it is the one shown or its stand-in is. One
+-- nobody picked is left alone: added again it has another number, and a menu
+-- open at that moment picked the old one, which is nothing.
+local function reload(path)
+    local track = track_of(path)
+    local late = instead_id ~= nil and mp.get_property_native("sid") == instead_id
+    if not track or not (track.selected or late) or shown[path] == writing(path) then return false end
+    shown[path] = writing(path)
+    mp.commandv("sub-remove", track.id)
+    mp.commandv("sub-add", path, "select", track.title, track.lang)
+    if late then instead_id = nil end
+    return late
+end
+
+-- What to show meanwhile: the spoken language, if it is one the user reads.
+-- Arabic in place of English helped nobody (Batin, 2026-12-25).
+local function stand_in(path)
+    for _, lang in ipairs(languages()) do
+        for _, t in ipairs(tracks("sub")) do
+            local file = t["external-filename"] or ""
+            if file ~= path and base(t.lang) == base(lang) and not (wanted[file] and wanted[file].to) then return t end
         end
     end
-    return other
 end
 
-local ask
+local make
 
 local function refused(path, try)
     local t, now = wanted[path], track_of(path)
     if now and now.selected then
-        local shown = own()
-        instead_id = shown and shown.id or false
-        mp.set_property_native("sid", shown and shown.id or "no")
-        tell("refused", plain(t.name), shown and plain(shown.title or shown.lang or ""))
+        local shown = t.to and stand_in(path)
+        instead_id = shown and shown.id or nil
+        if shown then mp.set_property_native("sid", shown.id) end
+        tell("refused", t.name, shown and plain(shown.title or shown.lang or ""))
     end
     if AGAIN[try] then
         if retry then retry:kill() end
         retry = mp.add_timeout(AGAIN[try], function()
             retry = nil
-            -- Only while what was put in its place is still what is shown:
-            -- another pick, or Off, is an answer of its own.
-            local sid = mp.get_property_native("sid")
-            if instead_id == nil or sid ~= instead_id then return end
-            ask(path, try + 1)
+            -- Another pick, or Off, is an answer of its own.
+            local again = track_of(path)
+            local late = instead_id ~= nil and mp.get_property_native("sid") == instead_id
+            if again and (again.selected or late) and not running then make(path, try + 1) end
         end)
     end
 end
 
-ask = function(path, try)
+local function stop()
+    if running then
+        running.timer:kill()
+        mp.abort_async_command(running.command)
+        running = nil
+    end
+end
+
+-- try: 0 as a video opens, before anyone asked; then 1, 2...
+make = function(path, try)
     local t, video = wanted[path], file_no
-    if not t or fetching[path] then return end
-    fetching[path] = true
-    local part = path .. ".part"
-    local args = {}
-    for _, a in ipairs(CURL) do args[#args + 1] = a end
-    for _, a in ipairs({"-s", "-L", "--compressed", "--max-time", "15", "-o", part, "-w", "%{http_code}"}) do
-        args[#args + 1] = a
-    end
-    local proxy = mp.get_property("http-proxy", "")
-    if proxy ~= "" then
-        args[#args + 1] = "--proxy"
-        args[#args + 1] = proxy
-    end
-    args[#args + 1] = t.url
-    mp.command_native_async({name = "subprocess", args = args, playback_only = false,
-                             capture_stdout = true, capture_stderr = true}, function(ok, result)
-        fetching[path] = nil
-        local code = ok and result and result.stdout or ""
-        local good = code == "200" and ready(part)
-        if good then
-            os.remove(path)
-            good = os.rename(part, path)
-        else
-            os.remove(part)
+    if not t then return end
+    stop()
+    local ahead = try == 0
+    local job = path .. ".job"
+    local f = io.open(job, "wb")
+    if not f then return end
+    f:write(utils.format_json({
+        source = t.source, from = t.from, to = t.to or "", out = path, at = mp.get_property_number("time-pos") or 0,
+        ["until"] = ahead and AHEAD or 0, ["local"] = mp.get_opt("ghost-local-translate") ~= "no", fetch = not ahead,
+    }))
+    f:close()
+    local this = {path = path}
+    local saying
+    this.timer = mp.add_periodic_timer(0.3, function()
+        local now = track_of(path)
+        if not now then return end
+        local said = read(path .. ".state", 64)
+        if said and said ~= saying then
+            saying = said
+            local mb = said:match("^download (%d+)")
+            if mb and now.selected then tell("download", t.name, nil, tonumber(mb)) end
         end
-        msg.info(string.format("%s: %s (%d)", t.name, good and "here" or "refused, HTTP " .. code, try))
-        if video ~= file_no then return end
-        if not good then return refused(path, try) end
-        local track = track_of(path)
-        if not track then return end
-        -- Still wanted: it is the one picked, or its stand-in is on.
-        local sid = mp.get_property_native("sid")
-        local late = instead_id ~= nil and sid == instead_id
-        local show = track.selected or late
-        mp.commandv("sub-remove", track.id)
-        mp.commandv("sub-add", path, show and "select" or "auto", track.title, track.lang)
-        instead_id = nil
-        if late then tell("arrived", plain(t.name)) end
+        -- The first lines are there before the last.
+        if state(path) == "part" then reload(path) end
     end)
+    this.command = mp.command_native_async({name = "subprocess", args = {NODE, TOOL, job}, playback_only = false,
+                                            capture_stdout = true, capture_stderr = true}, function(ok, result)
+        os.remove(job)
+        if running ~= this then return end
+        this.timer:kill()
+        running = nil
+        local code = ok and result and result.status or -1
+        msg.info(string.format("%s: %s", t.name, ok and result and (result.stdout or ""):gsub("%s+$", "") or "node did not start"))
+        if code ~= 0 and result and (result.stderr or "") ~= "" then msg.warn(result.stderr:sub(1, 400)) end
+        if video ~= file_no then return end
+        if code == 0 then
+            if reload(path) then tell("arrived", t.name) end
+            local now = track_of(path)
+            if now and now.selected and state(path) ~= "ready" then make(path, 1) end   -- picked meanwhile: the rest
+        elseif ahead then
+            local now = track_of(path)
+            if now and now.selected then make(path, 1) end
+        else
+            refused(path, try)
+        end
+    end)
+    running = this
 end
 
 mp.observe_property("current-tracks/sub/external-filename", "string", function(_, path)
-    if path and wanted[path] and not ready(path) then
-        instead_id = nil
-        if retry then
-            retry:kill()
-            retry = nil
-        end
-        ask(path, 1)
+    if not path or not wanted[path] then return end
+    if state(path) ~= "waiting" then reload(path) end   -- made ready since it was added
+    if state(path) == "ready" then return end
+    if running and running.path == path then return end
+    instead_id = nil
+    if retry then
+        retry:kill()
+        retry = nil
     end
+    make(path, 1)
+end)
+
+mp.register_event("file-loaded", function()
+    local video, path = file_no, first
+    if not path then return end
+    mp.add_timeout(2, function()
+        if video == file_no and not running and state(path) == "waiting" then make(path, 0) end
+    end)
 end)
 
 mp.register_event("start-file", function()
     file_no = file_no + 1
-    wanted, instead_id = {}, nil
+    wanted, shown, first, spoken, instead_id = {}, {}, nil, nil, nil
+    stop()
     if retry then
         retry:kill()
         retry = nil

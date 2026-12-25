@@ -14,7 +14,7 @@ Discord bot is a separate project.
 |---|---|
 | Your playlists | `Music\Ghost Engine` (and any folder you add) |
 | Songs you download | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine\offline` |
-| Covers, lyrics and song details, kept so they load fast | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine\cache` |
+| Covers, lyrics, song details and subtitles, kept so they load fast | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine\cache` |
 | What you have listened to (play counts, a count for each year of songs, videos, artists, days, hours and time listened, and your history: the last 1,000 plays of the last 90 days) | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine\listening.json` |
 | What your YouTube home is made from: the videos you watched and how long, how much you watch each channel and subject (words from the titles), and the home's cards you passed over | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine\interests.json` |
 | Your profile's banner, and the song or lyric lines you put on it | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine` and the registry |
@@ -36,6 +36,10 @@ until you delete it, so your playlists and downloads survive a reinstall.
 
 Only these, and only for what is listed:
 
+- **Mozilla** (`firefox.settings.services.mozilla.com`,
+  `firefox-settings-attachments.cdn.mozilla.net`): only when subtitles are
+  first translated to a language, to download that translator. The translating
+  is done on your PC; no text is sent. Settings > Subtitles turns it off.
 - **YouTube** (`youtube.com`, `music.youtube.com`, `i.ytimg.com`): to play
   songs and videos, find a song's best match, show covers and an artist's
   details. While YouTube is out of reach (the PC just started, no network),

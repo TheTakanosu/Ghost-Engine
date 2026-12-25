@@ -108,6 +108,7 @@ public:
     std::function<void()> onQuit;   // the whole app, as the tray's Quit (a restore opens it again)
     // Subtitles on or off in videos, and the languages in the order wanted.
     std::function<void(bool on, const QStringList &languages)> onSubtitlesChanged;
+    std::function<void(bool on)> onLocalTranslate;   // subtitles translated on this PC
     // Their look: mpv options with a value each, for the video that is open.
     std::function<void(const QList<QPair<QString, QString>> &options)> onSubtitleLook;
     // Each downloaded list, shown with its cover and what it takes.

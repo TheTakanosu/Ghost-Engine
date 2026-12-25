@@ -687,6 +687,18 @@ QWidget *SettingsPage::buildSubtitles()
            "Off: a video opens without them, and the subtitle button under it still has them.", on);
     on->setChecked(QSettings().value("subs/on", false).toBool());
 
+    // YouTube mostly refuses its own (429): made by Firefox's translator.
+    auto *here = new ToggleSwitch;
+    addRow(subs, "Translate on this PC",
+           "When YouTube won't translate a video's subtitles, they are translated here. A language is downloaded once, "
+           "about 20 MB, from Mozilla.", here);
+    here->setChecked(mpvconf::option("ghost-local-translate") != QLatin1String("no"));
+    connect(here, &QAbstractButton::toggled, this, [this](bool on) {
+        mpvconf::setOption("ghost-local-translate", on ? QString() : QStringLiteral("no"));
+        if (onLocalTranslate)
+            onLocalTranslate(on);
+    });
+
     auto *name = new QLabel("Languages, in order");
     name->setObjectName("settingName");
     auto *about = new QLabel("The first one a video has is shown. Drag a language up or down to change the order; "
@@ -828,8 +840,12 @@ QWidget *SettingsPage::buildSubtitles()
         back->addItem(QStringLiteral("%1%").arg(percent), percent);
     auto *place = new QComboBox;
     for (const auto &[label, at] : std::initializer_list<std::pair<const char *, int>>{
-             {"Bottom", 100}, {"A little higher", 90}, {"Middle", 55}, {"Top", 0}})
+             {"Bottom", 100}, {"A little higher", 90}, {"Middle", 55}, {"Top", 0}, {"Custom", -1}})
         place->addItem(QString::fromLatin1(label), at);
+    auto *outline = new QComboBox;
+    outline->addItem("None", 0);
+    outline->addItem("Thin", 1);
+    outline->addItem("Normal", 2);
     // The box says what is set, a value written into mpv.conf by hand too.
     const auto pick = [](QComboBox *box, const QVariant &value, const QString &label) {
         int at = box->findData(value);
@@ -840,13 +856,16 @@ QWidget *SettingsPage::buildSubtitles()
         box->setCurrentIndex(at);
     };
     const auto showLook = [=] {
-        const QSignalBlocker b1(font), b2(size), b3(color), b4(opacity), b5(back), b6(place);
+        const QSignalBlocker b1(font), b2(size), b3(color), b4(opacity), b5(back), b6(place), b7(outline);
         pick(font, look->font, look->font);
         pick(size, qRound(look->size * 100), QStringLiteral("%1%").arg(qRound(look->size * 100)));
         pick(color, look->color.name(), look->color.name());
         pick(opacity, look->opacity, QStringLiteral("%1%").arg(look->opacity));
         pick(back, look->box, QStringLiteral("%1%").arg(look->box));
-        pick(place, look->position, QStringLiteral("%1%").arg(look->position));
+        const int known = look->side ? -1 : place->findData(look->position);
+        place->setCurrentIndex(known >= 0 ? known : place->findData(-1));
+        pick(outline, look->outline, QString());
+        outline->setEnabled(look->box == 0);
         preview->show(*look);
     };
     showLook();
@@ -856,13 +875,27 @@ QWidget *SettingsPage::buildSubtitles()
         if (onSubtitleLook)
             onSubtitleLook(sublook::options(*look));
     };
-    for (QComboBox *box : {font, size, color, opacity, back, place})
+    for (QComboBox *box : {font, size, color, opacity, outline, back, place})
         box->setMinimumWidth(190);
     connect(font, &QComboBox::activated, this, [=] { look->font = font->currentData().toString(); apply(); });
     connect(size, &QComboBox::activated, this, [=] { look->size = size->currentData().toInt() / 100.0; apply(); });
     connect(opacity, &QComboBox::activated, this, [=] { look->opacity = opacity->currentData().toInt(); apply(); });
     connect(back, &QComboBox::activated, this, [=] { look->box = back->currentData().toInt(); apply(); });
-    connect(place, &QComboBox::activated, this, [=] { look->position = place->currentData().toInt(); apply(); });
+    connect(place, &QComboBox::activated, this, [=] {
+        // Custom: from where they are, or a little up from an edge; then
+        // dragged in the picture.
+        const int at = place->currentData().toInt();
+        if (at >= 0)
+            look->side = 0;
+        look->position = at >= 0 ? at : 80;
+        apply();
+    });
+    connect(outline, &QComboBox::activated, this, [=] { look->outline = outline->currentData().toInt(); apply(); });
+    preview->onMoved = [=](int side, int position) {
+        look->side = side;
+        look->position = position;
+        apply();
+    };
     connect(color, &QComboBox::activated, this, [=] {
         QColor chosen(color->currentData().toString());
         if (color->currentData().toString() == QLatin1String("custom"))
@@ -896,7 +929,8 @@ QWidget *SettingsPage::buildSubtitles()
     addRow(subs, "Subtitle colour", "Custom takes any RGB or hex.", color);
     addRow(subs, "Subtitle opacity", "How solid the words are.", opacity);
     addRow(subs, "Subtitle background", "A black box behind the words, and how dark it is.", back);
-    addRow(subs, "Subtitle position", "Where on the video they stand.", place);
+    addRow(subs, "Subtitle outline", "The dark edge around the letters, without a background.", outline);
+    addRow(subs, "Subtitle position", "Or drag the words in the picture to where you want them.", place);
     return subsCard;
 }
 
