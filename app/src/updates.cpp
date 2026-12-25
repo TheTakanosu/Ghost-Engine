@@ -810,6 +810,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
         {QStringLiteral("1.8.7"), {
             "Music starts at the volume you left it at, as videos do. Want the same level every time? Settings > Playback > Starting volume. If you had set a level of your own, it stays.",
             "A channel's picture opens the channel in History too, as it does on Home.",
+            "The bell's menu shows each new video with its picture and its channel's. Ghost Engine's own updates have a section of their own under them; click a heading to fold it.",
             "On Discord, a video left at its end says End of the video, not Paused.",
             "Live chat: a stream's chat beside it, to read, with Super Chats and new members in their colours. Hide puts it away and the chat button in the video's bar brings it back; nothing is asked for meanwhile.",
             "Live streams play closer to what is on air, and one sped up goes back to normal speed when it has caught up.",

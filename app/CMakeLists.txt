@@ -43,6 +43,7 @@ qt_add_executable(GhostEngine WIN32
     src/spotifyimport.h src/spotifyimport.cpp
     src/channelheader.h src/channelheader.cpp
     src/authorcard.h src/authorcard.cpp
+    src/notifications.h src/notifications.cpp
     src/searchpopup.cpp
     src/elidedlabel.h
     src/episodes.h

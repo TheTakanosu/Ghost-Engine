@@ -18,6 +18,7 @@
 #include "listheader.h"
 #include "tour.h"
 #include "searchpopup.h"
+#include "notifications.h"
 #include "episodes.h"
 
 #include "covercrop.h"
@@ -93,6 +94,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QPointer>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QScrollArea>
@@ -12416,122 +12418,122 @@ void MainWindow::refreshBell()
     m_bellButton->setToolTip(unread ? QStringLiteral("Notifications: %1 new").arg(unread) : QStringLiteral("Notifications"));
 }
 
+// The wheel over a menu stays there: what the menu leaves over, Windows
+// offers to the window that owns it, and the page behind moved.
+class WheelStays : public QObject {
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() != QEvent::Wheel)
+            return false;
+        event->accept();
+        return true;
+    }
+};
+
 void MainWindow::showNotifications()
 {
     QSettings settings;
     QJsonArray news = QJsonDocument::fromJson(settings.value("youtube/notifications").toByteArray()).array();
-    QMenu menu(this);
-    menu.setToolTipsVisible(true);
-    if (news.isEmpty()) {
-        QAction *none = menu.addAction(notifyChannels().isEmpty()
-                                           ? QStringLiteral("No notifications. Turn on a channel's bell, next to Follow under its video.")
-                                           : QStringLiteral("No new videos yet from the channels with their bell on."));
-        none->setEnabled(false);
-    }
-    const qint64 now = QDateTime::currentSecsSinceEpoch();
-    // Each one a row with its own X (Batin, 2026-12-18): one can go without
-    // clearing them all, and the menu stays open meanwhile.
-    for (const QJsonValue &v : std::as_const(news)) {
-        const QJsonObject o = v.toObject();
-        const qint64 ago = now - qint64(o.value("published").toDouble());
-        const QString when = ago < 3600 ? QStringLiteral("%1 min ago").arg(qMax<qint64>(1, ago / 60))
-                           : ago < 86400 ? QStringLiteral("%1 h ago").arg(ago / 3600)
-                           : QStringLiteral("%1 d ago").arg(ago / 86400);
-        QString title = o.value("title").toString();
-        if (title.size() > 70)
-            title = title.left(68) + QStringLiteral("...");
-        const bool release = o.value("kind").toString() == QLatin1String("release");
-        auto *row = new QWidget;
-        auto *rowBox = new QHBoxLayout(row);
-        rowBox->setContentsMargins(6, 0, 4, 0);
-        rowBox->setSpacing(2);
-        auto *open = new QPushButton(QStringLiteral("%1%2  ·  %3  ·  %4").arg(o.value("unread").toBool() ? QStringLiteral("● ") : QString(),
-                                                                               title, o.value("channel").toString(), when));
-        open->setFlat(true);
-        open->setCursor(Qt::PointingHandCursor);
-        open->setToolTip(o.value("title").toString());
-        theme::style(open, QStringLiteral("QPushButton { text-align: left; padding: 6px 8px; border: none; border-radius: 6px;"
-                                          " background: transparent; color: @text; }"
-                                          "QPushButton:hover { background: @raisedHover; color: @textBright; }"));
-        // A plain cross: an icon font set on the button lost to the sheet's
-        // own font, and the X drew as nothing.
-        auto *remove = new QPushButton(QString(QChar(0x2715)));
-        remove->setFlat(true);
-        remove->setCursor(Qt::PointingHandCursor);
-        remove->setToolTip(QStringLiteral("Remove this notification"));
-        // Its size in the sheet: "min-width: 0" there undid a fixed one, and
-        // the light under the mouse was a narrow box (Batin, 2026-12-24).
-        theme::style(remove, QStringLiteral("QPushButton { border: none; border-radius: 13px; background: transparent; color: @muted; font-size: 9pt;"
-                                            " padding: 0; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; }"
-                                            "QPushButton:hover { background: @raisedHover; color: @textBright; }"));
-        rowBox->addWidget(open, 1);
-        rowBox->addWidget(remove);
-        // Measured with its style on: the menu took the row's width before
-        // the padding was applied, and the X fell past the menu's edge.
-        open->ensurePolished();
-        remove->ensurePolished();
-        row->setMinimumWidth(open->sizeHint().width() + remove->sizeHint().width() + 16);
-        menu.setMinimumWidth(qMax(menu.minimumWidth(), row->minimumWidth() + 16));
-        auto *action = new QWidgetAction(&menu);
-        action->setDefaultWidget(row);
-        menu.addAction(action);
-        const double published = o.value("published").toDouble();
-        const QString key = o.value("id").toString() + QLatin1Char('|') + o.value("version").toString();
-        connect(remove, &QPushButton::clicked, &menu, [this, &menu, row, published, key] {
-            QSettings s;
-            QJsonArray all = QJsonDocument::fromJson(s.value("youtube/notifications").toByteArray()).array();
-            for (int i = 0; i < all.size(); ++i) {
-                const QJsonObject n = all[i].toObject();
-                if (n.value("id").toString() + QLatin1Char('|') + n.value("version").toString() == key &&
-                    qFuzzyCompare(n.value("published").toDouble() + 1, published + 1)) {
-                    all.removeAt(i);
-                    break;
-                }
-            }
-            s.setValue("youtube/notifications", QJsonDocument(all).toJson(QJsonDocument::Compact));
-            refreshBell();
-            row->hide();
-            menu.adjustSize();
-            if (all.isEmpty())
-                menu.close();
-        });
-        if (release) {
-            connect(open, &QPushButton::clicked, &menu, [this, &menu] {
-                menu.close();
-                QTimer::singleShot(0, this, [this] {
-                    WhatsNewDialog::showLatest(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); });
-                });
-            });
-        } else {
-            ytmusic::Item it;
-            it.kind = ytmusic::Kind::Video;
-            it.id = o.value("id").toString();
-            it.title = o.value("title").toString();
-            it.artist = o.value("channel").toString();
-            it.channelId = o.value("channelId").toString();
-            connect(open, &QPushButton::clicked, &menu, [this, &menu, it] {
-                menu.close();
-                m_startSeconds = keptSecond(it.id);
-                playFound({it}, it.title, 0, false, false);
-            });
-        }
-    }
-    if (!news.isEmpty()) {
-        menu.addSeparator();
-        menu.addAction("Clear notifications", this, [this] {
-            QSettings().remove("youtube/notifications");
-            refreshBell();
-        });
-    }
-    // Seen now: the dot goes.
+    QList<Notice> notices;
     for (int i = 0; i < news.size(); ++i) {
         QJsonObject o = news[i].toObject();
-        o["unread"] = false;
+        Notice n;
+        n.title = o.value("title").toString();
+        n.channel = o.value("channel").toString();
+        n.channelId = o.value("channelId").toString();
+        n.videoId = o.value("id").toString();
+        n.version = o.value("version").toString();
+        n.published = qint64(o.value("published").toDouble());
+        n.unread = o.value("unread").toBool();
+        n.release = o.value("kind").toString() == QLatin1String("release");
+        notices << n;
+        o["unread"] = false;   // seen now: the dot goes
         news[i] = o;
     }
     settings.setValue("youtube/notifications", QJsonDocument(news).toJson(QJsonDocument::Compact));
     refreshBell();
-    menu.exec(m_bellButton->mapToGlobal(QPoint(m_bellButton->width() - menu.sizeHint().width(), m_bellButton->height() + 4)));
+
+    // Still a menu, so it opens and closes as every other one does.
+    QMenu menu(this);
+    menu.installEventFilter(new WheelStays(&menu));
+    auto *panel = new NotificationsPanel;
+    new SmoothScroll(panel->scroll());
+    panel->face = [this](const QString &id, int side) { return channelFace(id, false, side); };
+    panel->cover = [this](const QString &id) { return m_covers.get(id, ThumbnailCache::Size::Card); };
+    connect(&m_pictures, &RemotePictures::ready, panel, [panel] { panel->refresh(); });
+    connect(&m_covers, &ThumbnailCache::ready, panel, [panel] { panel->refresh(); });
+    // A channel not followed has no picture kept: asked for once.
+    for (const Notice &n : std::as_const(notices)) {
+        const QString id = n.channelId;
+        if (id.isEmpty() || m_channelAvatars.contains(id) || m_avatarAsked.contains(id))
+            continue;
+        m_avatarAsked.insert(id);
+        m_ytClient.liveNow(id, [this, id, panel = QPointer<NotificationsPanel>(panel)](const ytmusic::Item &live) {
+            const QString avatar = live.avatar.startsWith(QLatin1String("//")) ? QStringLiteral("https:") + live.avatar : live.avatar;
+            if (avatar.isEmpty())
+                return;
+            m_channelAvatars.insert(id, avatar);
+            if (panel)
+                panel->refresh();
+        });
+    }
+    panel->onOpen = [this, &menu](const Notice &n) {
+        menu.close();
+        if (n.release) {
+            QTimer::singleShot(0, this, [this] {
+                WhatsNewDialog::showLatest(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); });
+            });
+            return;
+        }
+        ytmusic::Item it;
+        it.kind = ytmusic::Kind::Video;
+        it.id = n.videoId;
+        it.title = n.title;
+        it.artist = n.channel;
+        it.channelId = n.channelId;
+        m_startSeconds = keptSecond(it.id);
+        playFound({it}, it.title, 0, false, false);
+    };
+    // One can go without clearing them all, and the menu stays open
+    // meanwhile (Batin, 2026-12-18).
+    panel->onRemove = [this, &menu](const Notice &n) {
+        QSettings s;
+        QJsonArray all = QJsonDocument::fromJson(s.value("youtube/notifications").toByteArray()).array();
+        for (int i = 0; i < all.size(); ++i) {
+            const QJsonObject o = all[i].toObject();
+            if (o.value("id").toString() == n.videoId && o.value("version").toString() == n.version &&
+                qint64(o.value("published").toDouble()) == n.published) {
+                all.removeAt(i);
+                break;
+            }
+        }
+        s.setValue("youtube/notifications", QJsonDocument(all).toJson(QJsonDocument::Compact));
+        refreshBell();
+        if (all.isEmpty())
+            menu.close();
+    };
+    panel->onClear = [this, &menu] {
+        QSettings().remove("youtube/notifications");
+        refreshBell();
+        menu.close();
+    };
+    panel->setNotices(notices, notifyChannels().isEmpty()
+                                   ? QStringLiteral("No notifications. Turn on a channel's bell, next to Follow under its video.")
+                                   : QStringLiteral("No new videos yet from the channels with their bell on."));
+    // Down to the screen's edge at most, and no taller than YouTube's.
+    const QPoint under = m_bellButton->mapToGlobal(QPoint(m_bellButton->width(), m_bellButton->height() + 4));
+    const int room = screen()->availableGeometry().bottom() - under.y() - 24;
+    panel->setMostHeight(qMin(qRound(600 * theme::zoom()), room));
+    auto *action = new QWidgetAction(&menu);
+    action->setDefaultWidget(panel);
+    menu.addAction(action);
+    // The menu measures an action again only when told it changed.
+    panel->onResized = [panel, action] { action->setData(panel->height()); };
+    menu.exec(under - QPoint(menu.sizeHint().width(), 0));
 }
 
 QString MainWindow::videoFormat(int height) const
