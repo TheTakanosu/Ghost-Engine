@@ -203,6 +203,19 @@ mp.add_hook("on_load", 90, function()
     answered[id] = open:find("^edl://") ~= nil or open:find("googlevideo.com", 1, true) ~= nil
 end)
 
+-- YouTube asks for a sign-in and none is set: the app says so, and shows how.
+mp.add_hook("on_load", 12, function()
+    if browser() or cookies then return end
+    local result = mp.get_property_native("user-data/mpv/ytdl/json-subprocess-result")
+    if type(result) ~= "table" or result.status == 0 or type(result.stderr) ~= "string" then return end
+    if not result.stderr:find("ERROR", 1, true) then return end
+    local why = result.stderr:find("confirm your age", 1, true) and "age"
+        or result.stderr:find("not a bot", 1, true) and "bot" or nil
+    if why then mp.set_property("user-data/ghost/wants-login", why) end
+end)
+-- Each entry anew: the same answer twice would not be told a second time.
+mp.add_hook("on_load", 4, function() mp.set_property("user-data/ghost/wants-login", "") end)
+
 local function failed(id)
     if answered[id] and not needs_login[id] and (refused[id] or 0) < 2 then
         refused[id] = (refused[id] or 0) + 1

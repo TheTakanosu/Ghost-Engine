@@ -1904,6 +1904,13 @@ MainWindow::MainWindow()
                 toast(QStringLiteral("No longer on YouTube, skipped: %1").arg(gone), 6000);
                 m_mpv.setProperty("user-data/ghost/gone", QString());
             }
+        } else if (name == "user-data/ghost/wants-login") {
+            const QString why = m_mpv.property("user-data/ghost/wants-login").toString();
+            if (!why.isEmpty())
+                toastWithAction(why == QLatin1String("age")
+                                    ? QStringLiteral("YouTube shows this one only signed in: it is age-restricted.")
+                                    : QStringLiteral("YouTube takes you for a bot and wants a sign-in for this one."),
+                                QStringLiteral("Show me how"), [this] { m_settings->showSignInGuide(); }, 15000);
         } else if (name == "user-data/ghost/on-discord") {
             tellPresence();
         } else if (name == "user-data/ghost/skipped") {
@@ -9142,6 +9149,9 @@ void MainWindow::songFailed(int entryId)
     // failing; the first song that opens takes it away.
     if (entryId < 0 || m_failedSongs.contains(entryId))
         return;
+    // Why is known, and said with the way out of it: not covered by a guess.
+    if (!m_mpv.property("user-data/ghost/wants-login").toString().isEmpty())
+        return;
     m_failedSongs.insert(entryId);
     if (m_failedSongs.size() < 2)
         return;
@@ -9152,17 +9162,10 @@ void MainWindow::songFailed(int entryId)
                              "Check that you're signed in to YouTube in that browser."), 20000);
         return;
     }
-    if (haveCookies && cookiesSignedOut()) {
-        toast(QStringLiteral("Songs aren't opening, and your cookies.txt is signed out of YouTube.\n"
-                             "Settings > YouTube sign-in can use your browser's sign-in instead."), 20000);
-        return;
-    }
-    toast(haveCookies
-        ? QStringLiteral("Songs aren't opening, even with your cookies.txt.\n"
-                         "It has probably expired: export a fresh one and put it next to mpv.exe.")
-        : QStringLiteral("Songs aren't opening. If your internet works, YouTube is probably checking for bots.\n"
-                         "A cookies.txt next to mpv.exe gets past it: Settings > YouTube sign-in."),
-        20000);
+    toastWithAction(haveCookies && cookiesSignedOut() ? QStringLiteral("Songs aren't opening, and your cookies.txt is signed out of YouTube.")
+                    : haveCookies ? QStringLiteral("Songs aren't opening. Your cookies.txt has probably expired.")
+                                  : QStringLiteral("Songs aren't opening. If your internet works, YouTube is probably checking for bots."),
+                    QStringLiteral("What to do"), [this] { m_settings->showSignInGuide(); }, 20000);
 }
 
 void MainWindow::checkForUpdates(bool asked)

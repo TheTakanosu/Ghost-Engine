@@ -15,6 +15,7 @@
 #include "theme.h"
 #include "ytmusic.h"
 #include "volumescale.h"
+#include "signinguide.h"
 
 #include <algorithm>
 
@@ -1644,13 +1645,10 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
            "stale, and Following imports your subscriptions from it. Firefox, Zen, the other Firefox builds and "
            "Opera GX work; Chrome and Edge lock theirs away. Other browser... takes any profile folder.",
            browserBox);
-    auto *guide = new QPushButton("How to get cookies.txt, step by step");
+    auto *guide = new QPushButton("When do I need this, and how? In three pictures");
     guide->setObjectName("link");
     guide->setCursor(Qt::PointingHandCursor);
-    connect(guide, &QPushButton::clicked, this, [] {
-        QDesktopServices::openUrl(QUrl(QStringLiteral(
-            "https://github.com/TheTakanosu/Ghost-Engine/blob/main/docs/cookies.md")));
-    });
+    connect(guide, &QPushButton::clicked, this, &SettingsPage::showSignInGuide);
     auto *guideRow = new QHBoxLayout;
     guideRow->addWidget(guide);
     guideRow->addStretch();
@@ -1978,6 +1976,28 @@ bool SettingsPage::pickOtherBrowser()
     }
     m_browser->setCurrentIndex(at);
     return true;
+}
+
+void SettingsPage::showSignInGuide()
+{
+    load();   // the browsers as they are now, also when opened from a note
+    QList<QPair<QString, QString>> browsers;
+    for (int i = 0; i < m_browser->count(); ++i)
+        if (const QString value = m_browser->itemData(i).toString(); !value.isEmpty() && value != QLatin1String("?other"))
+            browsers << qMakePair(m_browser->itemText(i), value);
+    SignInGuide guide(browsers, mpvconf::option("ghost-cookies-browser"), [this](const QString &value) {
+        // The guide has said what this does: not asked a second time.
+        const bool was = m_loading;
+        m_loading = true;
+        if (const int at = m_browser->findData(value); at >= 0 && !value.isEmpty())
+            m_browser->setCurrentIndex(at);
+        m_lastBrowser = m_browser->currentIndex();
+        m_cookiesBrowser->setEnabled(true);
+        m_cookiesBrowser->setChecked(!value.isEmpty());
+        m_loading = was;
+        saveCookiesBrowser();
+    }, window());
+    guide.exec();
 }
 
 void SettingsPage::saveCookiesBrowser()

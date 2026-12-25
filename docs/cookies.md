@@ -14,7 +14,8 @@ the one with your mail on it.
 1. Sign in to YouTube in your browser (the separate account, ideally).
 2. In Ghost Engine, open **Settings → YouTube sign-in**.
 3. Pick your browser and turn on **Use my browser's cookies instead**, then
-   confirm.
+   confirm. The same page has these steps in three pictures, with the browser
+   to pick in them.
 
 Nothing is copied anywhere. When a song fails, yt-dlp reads the sign-in from
 the browser's own files for that one retry, the same way the browser sends it

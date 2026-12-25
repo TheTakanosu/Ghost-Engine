@@ -972,6 +972,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "A dubbed video no longer shows its subtitles in a language you don't know, and the small video's subtitle button works.",
             "YouTube's Home is a different page each time: what you passed over makes room sooner, and it draws from more of what you watch. Its videos come up together with their pictures, and one left half watched says its views and day too.",
             "A song brought over from Spotify starts in about half the time once you have played it: the video found for it is remembered, and looked for again only when it is gone or some time has passed.",
+            "Signing in to YouTube is explained in three pictures, for the few songs and videos that need it: Settings > YouTube sign-in, and from the note when one won't open. Your browser is picked right there.",
             "The Discord card comes by itself when you open Discord, also after Ghost Engine, and nothing runs for it while Discord is closed. The first time it shows, Ghost Engine tells you; Settings > Discord turns it off.",
             "On Discord, a video left at its end says End of the video, not Paused.",
             "Live chat: a stream's chat beside it, to read, with Super Chats and new members in their colours. Hide puts it away and the chat button in the video's bar brings it back; nothing is asked for meanwhile.",

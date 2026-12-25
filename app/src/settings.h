@@ -130,6 +130,7 @@ public:
     std::function<QString()> memoryUsage;
     // YouTube sign-in: the browser yt-dlp reads cookies from (empty: none).
     std::function<void(const QString &browser)> onCookiesBrowserChanged;
+    void showSignInGuide();   // three pictures, and the browser picked there
 
     // The zoom changed elsewhere (Ctrl + wheel): the bar follows.
     void showZoom(qreal zoom);

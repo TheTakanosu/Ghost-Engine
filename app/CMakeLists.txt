@@ -50,6 +50,7 @@ qt_add_executable(GhostEngine WIN32
     src/authorcard.h src/authorcard.cpp
     src/notifications.h src/notifications.cpp
     src/subtitlelook.h src/subtitlelook.cpp
+    src/signinguide.h src/signinguide.cpp
     src/searchpopup.cpp
     src/elidedlabel.h
     src/episodes.h
