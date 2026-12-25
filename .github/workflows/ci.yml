@@ -48,6 +48,10 @@ jobs:
           }
           if ($failed) { exit 1 }
 
+      - name: Setup's screen takes wrong answers too
+        shell: powershell
+        run: .\.github\scripts\try-setup-screen.ps1
+
       - name: No binaries in the tree
         # The whole point of this repo is that it ships no executables and
         # fetches them from the projects that publish them, verified. A stray

@@ -28,10 +28,14 @@ param(
     [switch]$SkipNode,
     [switch]$SkipRichPresence,
     [switch]$SkipApp,
+    [switch]$NoDesktopShortcut,
     # A GhostEngine-win64.zip on disk instead of the release's: for trying a
     # build before its release is published (a draft's files need a login).
     [string]$AppZip,
-    [switch]$Unattended
+    [switch]$Unattended,
+    # Says what would be installed where, and stops there: for trying the
+    # screen (.github/scripts/try-setup-screen.ps1).
+    [switch]$PlanOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -47,7 +51,12 @@ $NODE_INDEX    = "https://nodejs.org/dist/index.json"
 $DISCORD       = "https://discord.gg/w6cR8JU3qP"
 
 function Say([string]$Text, [string]$Colour = "Gray") { Write-Host "  $Text" -ForegroundColor $Colour }
-function Step([string]$Text) { Write-Host ""; Write-Host "  $Text" -ForegroundColor Cyan }
+function Rule([string]$Mark = "-", [string]$Colour = "DarkGray") { Write-Host ("  " + $Mark * 68) -ForegroundColor $Colour }
+function Title([string]$Text, [string]$Colour) { Write-Host ""; Rule "=" $Colour; Write-Host "   $Text" -ForegroundColor $Colour; Rule "=" $Colour }
+function Step([string]$Text) { Write-Host ""; Rule; Write-Host "   $Text" -ForegroundColor Cyan; Rule }
+function Read-Answer { Write-Host "   > " -ForegroundColor Cyan -NoNewline; Read-Host }
+# A screen of its own for each answer, where there is a screen.
+function Clear-Screen { if (-not [Console]::IsOutputRedirected) { Clear-Host } }
 function Ask([string]$Question, [bool]$Default = $true) {
     if ($Unattended) { return $Default }
     $hint = if ($Default) { "[Y/n]" } else { "[y/N]" }
@@ -273,18 +282,6 @@ function Install-App([string]$Dir, [string]$Temp, [string]$Version) {
         Say "checksum verified against GitHub's SHA-256" "Green"
     }
 
-    # An open copy locks its exe and DLLs. Closing it ends what it plays,
-    # so it is asked rather than done.
-    $open = @(Get-Process GhostEngine -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $Dir })
-    if ($open.Count) {
-        if (-not (Ask "Ghost Engine is open. Close it to install the new one?" $true)) {
-            Say "the app was left as it is" "Yellow"
-            return
-        }
-        $open | Stop-Process -Force
-        Start-Sleep -Seconds 1
-    }
     $unpacked = Join-Path $Temp "app"
     Expand-Archive $zip $unpacked -Force
     if (-not (Test-Path (Join-Path $unpacked "GhostEngine.exe"))) { throw "the zip has no GhostEngine.exe" }
@@ -295,7 +292,7 @@ function Install-App([string]$Dir, [string]$Temp, [string]$Version) {
     $exe = Join-Path $Dir "GhostEngine.exe"
     $shell = New-Object -ComObject WScript.Shell
     $places = @([Environment]::GetFolderPath("Programs"))
-    if (Ask "Put a Ghost Engine shortcut on the desktop too?" $true) { $places += [Environment]::GetFolderPath("Desktop") }
+    if ($plan.Desktop) { $places += [Environment]::GetFolderPath("Desktop") }
     foreach ($place in $places) {
         $link = $shell.CreateShortcut((Join-Path $place "Ghost Engine.lnk"))
         $link.TargetPath = $exe
@@ -305,10 +302,200 @@ function Install-App([string]$Dir, [string]$Temp, [string]$Version) {
     Say "shortcut in the Start menu$(if ($places.Count -gt 1) { ' and on the desktop' })" "DarkGray"
 }
 
-Write-Host ""
-Write-Host "  ==============================================" -ForegroundColor Magenta
-Write-Host "   Ghost Engine MPV Setup" -ForegroundColor Magenta
-Write-Host "  ==============================================" -ForegroundColor Magenta
+# -- where ---------------------------------------------------------------------
+# What is needed there, with room to work in: mpv, node, yt-dlp and the app
+# came to 355 MB (1.8.7).
+$NEEDED_MB = 600
+
+# A folder is Ghost Engine's when setup has worked in it, also one that was
+# stopped half way. Uninstalling deletes the whole folder, so setup never
+# goes into one that holds somebody's own files.
+$MARKER = ".ghost-engine"
+function Test-OurFolder([string]$Dir) {
+    foreach ($name in $MARKER, "GhostEngine.exe", "scripts\ghost.lua", "ghost_rpc.py") {
+        if (Test-Path -LiteralPath (Join-Path $Dir $name)) { return $true }
+    }
+    return $false
+}
+
+# Where it is installed already, by the Start menu shortcut setup made: run
+# again, setup must not put a second copy in C:\mpv.
+function Find-Installed {
+    try {
+        $link = Join-Path ([Environment]::GetFolderPath("Programs")) "Ghost Engine.lnk"
+        if (-not (Test-Path -LiteralPath $link)) { return $null }
+        $exe = (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
+        if ($exe -and (Split-Path $exe -Leaf) -eq "GhostEngine.exe" -and (Test-Path -LiteralPath $exe)) {
+            return Split-Path $exe -Parent
+        }
+    } catch { }
+    return $null
+}
+
+function Get-Drives {
+    @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -in "Fixed", "Removable" })
+}
+
+function Format-Room([long]$Bytes) {
+    if ($Bytes -ge 1GB) { return "{0:N0} GB free" -f [math]::Floor($Bytes / 1GB) }
+    return "{0:N0} MB free" -f [math]::Floor($Bytes / 1MB)
+}
+
+# What was typed, as a full path, or why it can't be used. Nothing is left
+# behind by looking. Before this a wrong drive, a bad letter or Program Files
+# ended setup, and "games" or "C:mpvx" went into whatever folder was current.
+function Resolve-Place([string]$Typed) {
+    $no = { param($why) [pscustomobject]@{ Path = $null; Problem = $why; Instead = $null } }
+    $text = [Environment]::ExpandEnvironmentVariables($Typed.Trim().Trim('"').Trim()) -replace '/', '\'
+    if ($text -match '^([A-Za-z]):?\\*$') { $text = "$($Matches[1].ToUpper()):\mpv" }   # a drive on its own
+    if ($text -match '^\\\\') { return & $no "A network folder won't do: pick one on a drive of this PC." }
+    if ($text -notmatch '^[A-Za-z]:\\') { return & $no "Type the whole path with its drive, such as D:\mpv, or just the drive's letter." }
+    if ($text.Substring(2) -match '[<>:"|?*\x00-\x1f]') { return & $no "A folder's name can't have any of  < > : `" | ? *  in it." }
+    foreach ($part in $text.Substring(3).Split('\')) {
+        if ($part -match '^(con|prn|aux|nul|com\d|lpt\d)(\.|$)') { return & $no "Windows keeps the name `"$part`" for itself." }
+    }
+    try { $path = [System.IO.Path]::GetFullPath($text).TrimEnd('\') } catch { return & $no "Windows does not take that as a path." }
+    if ($path.Length -gt 150) { return & $no "That path is too long: Windows has trouble with what goes under it." }
+
+    $letter = $path.Substring(0, 1).ToUpper()
+    $drive = Get-Drives | Where-Object { $_.Name[0] -eq $letter } | Select-Object -First 1
+    if (-not $drive) {
+        return & $no "There is no drive $($letter): to install to. This PC has $((Get-Drives | ForEach-Object { $_.Name.Substring(0, 2) }) -join ', ')."
+    }
+    # Setup and every later update work without an administrator.
+    foreach ($closed in $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, $env:SystemRoot) {
+        if ($closed -and "$path\" -like "$($closed.TrimEnd('\'))\*") {
+            return & $no "Windows guards $closed and would ask for an administrator at every update. Pick a folder outside it."
+        }
+    }
+    if (Test-Path -LiteralPath $path -PathType Leaf) { return & $no "$path is a file, not a folder." }
+
+    $there = Test-Path -LiteralPath $path
+    if ($there -and -not (Test-OurFolder $path) -and @(Get-ChildItem -LiteralPath $path -Force -ErrorAction SilentlyContinue).Count) {
+        $other = if (Test-Path -LiteralPath (Join-Path $path "mpv.exe")) { "$path-ghost" } else { "$path\mpv" }
+        return [pscustomobject]@{ Path = $null; Instead = $other
+            Problem = "$path has files in it that are not Ghost Engine's. It gets a folder of its own, as uninstalling removes the whole folder." }
+    }
+    if (-not ($there -and (Test-OurFolder $path)) -and $drive.AvailableFreeSpace -lt $NEEDED_MB * 1MB) {
+        return & $no "Drive $($letter): has $(Format-Room $drive.AvailableFreeSpace); about $NEEDED_MB MB is needed."
+    }
+
+    # Can a file be made there? Tried, and what was made for it taken away.
+    $made = New-Object System.Collections.Generic.List[string]
+    try {
+        $step = $path
+        while (-not (Test-Path -LiteralPath $step)) { $made.Add($step); $step = Split-Path $step -Parent }
+        [System.IO.Directory]::CreateDirectory($path) | Out-Null
+        $probe = Join-Path $path ("ghost-" + [guid]::NewGuid().ToString("N") + ".tmp")
+        [System.IO.File]::WriteAllText($probe, "")
+        [System.IO.File]::Delete($probe)
+    } catch {
+        return & $no "Windows does not let you write to $path. Pick another folder."
+    } finally {
+        foreach ($dir in $made) { try { [System.IO.Directory]::Delete($dir) } catch { } }   # only empty ones go
+    }
+    return [pscustomobject]@{ Path = $path; Problem = $null; Instead = $null }
+}
+
+# Asks until there is a folder that will do; Enter keeps the one shown.
+function Read-Place([string]$Now) {
+    Write-Host ""
+    Say "Drives on this PC:" "Cyan"
+    foreach ($d in Get-Drives) {
+        $name = if ($d.VolumeLabel) { "  $($d.VolumeLabel)" } else { "" }
+        Say ("  {0}  {1}{2}" -f $d.Name.Substring(0, 2), (Format-Room $d.AvailableFreeSpace), $name)
+    }
+    Say "A letter is enough (D is D:\mpv), or type a whole path." "DarkGray"
+    $offer = $Now
+    while ($true) {
+        $typed = Read-Host "  Install where? [$offer]"
+        if ([string]::IsNullOrWhiteSpace($typed)) { $typed = $offer }
+        $place = Resolve-Place $typed
+        if ($place.Path) { return $place.Path }
+        Say $place.Problem "Yellow"
+        if ($place.Instead) { $offer = $place.Instead }
+    }
+}
+
+# -- the one screen --------------------------------------------------------------
+function Show-Plan($Plan) {
+    $item = { param($name, $what) Write-Host ("   {0}. " -f $script:n) -ForegroundColor Magenta -NoNewline
+              Write-Host ("{0,-14}" -f $name) -ForegroundColor White -NoNewline; Write-Host $what -ForegroundColor Gray }
+    $more = { param($what) Write-Host ((" " * 20) + $what) -ForegroundColor DarkGray }
+    $side = { param($name, $what, $colour) Write-Host ("   {0,-17}" -f $name) -ForegroundColor White -NoNewline
+              Write-Host $what -ForegroundColor $colour -NoNewline }
+    Title "Ghost Engine $VERSION" "Magenta"
+    Write-Host ""
+    $script:n = 1; & $item "Ghost Engine" "the app: your library, lyrics and videos"
+    $script:n++;   & $item "mpv" "the player under it"
+    $script:n++;   & $item "yt-dlp" "opens what is on YouTube"
+    if (-not $SkipNode) {
+        $script:n++; & $item "node" "yt-dlp needs it"
+        & $more $(if ($Plan.Node) { "you have $($Plan.Node), so that one is used" } else { "kept in Ghost Engine's own folder" })
+    }
+    if ($Plan.Discord) {
+        $script:n++; & $item "Discord card" "shows what you play on your Discord profile"
+        & $more $(if ($Plan.Python) { "uses the Python $($Plan.Python) you have" } else { "comes with Python $PYTHON_VERSION from python.org" })
+        & $more "turn it off any time in Settings > Discord"
+    }
+    Write-Host ""
+    $drive = Get-Drives | Where-Object { $_.Name[0] -eq $Plan.Dir[0] } | Select-Object -First 1
+    & $side "Folder" $Plan.Dir "Green"
+    Write-Host "   $(if ($Plan.Again) { 'over the one that is there' } elseif ($drive) { Format-Room $drive.AvailableFreeSpace })" -ForegroundColor DarkGray
+    & $side "Shortcuts" $(if ($Plan.Desktop) { "Start menu and desktop" } else { "Start menu" }) "Gray"
+    Write-Host ""
+    if (-not $Plan.Discord) { & $side "Discord card" "no" "Gray"; Write-Host "" }
+    Write-Host ""
+    Write-Host "   These are about to be downloaded and installed. Are you sure?" -ForegroundColor Yellow
+    Write-Host ""
+    Rule
+    $key = { param($name, $what) Write-Host ("   {0,-8}" -f $name) -ForegroundColor Cyan -NoNewline; Write-Host $what -ForegroundColor Gray }
+    & $key "Enter" "yes, install"
+    & $key "C" "customise: folder or drive, Discord card, desktop shortcut"
+    & $key "Q" "quit, nothing is installed"
+    Rule
+    Write-Host "   No administrator rights needed. uninstall.bat undoes it." -ForegroundColor DarkGray
+}
+
+function Edit-Plan($Plan) {
+    $row = { param($n, $name, $what) Write-Host "   $n. " -ForegroundColor Magenta -NoNewline
+             Write-Host ("{0,-20}" -f $name) -ForegroundColor White -NoNewline; Write-Host $what -ForegroundColor Green }
+    $wrong = $false
+    while ($true) {
+        Clear-Screen
+        Title "Customise" "Magenta"
+        Write-Host ""
+        & $row 1 "Folder" $Plan.Dir
+        & $row 2 "Discord card" $(if ($Plan.Discord) { "yes" } else { "no" })
+        & $row 3 "Desktop shortcut" $(if ($Plan.Desktop) { "yes" } else { "no" })
+        Write-Host ""
+        Rule
+        Write-Host "   A number changes that line. Enter when it is right." -ForegroundColor Gray
+        Rule
+        if ($wrong) { Say " 1, 2, 3 or Enter." "Yellow" }
+        $wrong = $false
+        $pick = "$(Read-Answer)".Trim()
+        switch ($pick) {
+            ""  { return }
+            "1" { $Plan.Dir = Read-Place $Plan.Dir; $Plan.Again = Test-OurFolder $Plan.Dir }
+            "2" { $Plan.Discord = -not $Plan.Discord }
+            "3" { $Plan.Desktop = -not $Plan.Desktop }
+            default { $wrong = $true }
+        }
+    }
+}
+
+# What is open from that folder locks its files. Asked before anything is
+# downloaded, not half way through it.
+function Close-Open([string]$Dir) {
+    $open = @(Get-Process GhostEngine, mpv, yt-dlp -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $Dir })
+    if (-not $open.Count) { return $true }
+    if (-not (Ask "Ghost Engine is open. Close it to install?" $true)) { return $false }
+    $open | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 1
+    return $true
+}
 
 # -- what we need from Windows ------------------------------------------------
 $tar = Join-Path $env:SystemRoot "System32\tar.exe"
@@ -329,6 +516,8 @@ if (-not (Test-Path (Join-Path $payload "mpv.conf"))) {
     exit 1
 }
 
+$VERSION = (Get-Content (Join-Path $payload "VERSION") -Raw).Trim()
+
 # Windows 11's Smart App Control lets only signed programs run; the app, mpv
 # and yt-dlp are not, so with it on the install works but the app may not even
 # open (a friend's PC, 2026-12-19) and nothing plays, and Windows has no
@@ -345,12 +534,76 @@ if ($sacState -eq 1) {
     if (-not (Ask "Install anyway?" $true)) { exit 0 }
 }
 
-Step "Installing to: $InstallDir"
-if (-not $Unattended) {
-    $typed = Read-Host "  Press Enter to accept, or type another path"
-    if (-not [string]::IsNullOrWhiteSpace($typed)) { $InstallDir = $typed.Trim('"') }
+if (-not $PSBoundParameters.ContainsKey("InstallDir")) {
+    $found = Find-Installed
+    if ($found) { $InstallDir = $found }
 }
+$haveNode = Find-Node $InstallDir
+$havePython = Find-Python
+# The app's own switches (Settings > Discord). "no" on this screen turns them
+# off: without that, a Python that was already there would show the card.
+$CARD_KEY = "HKCU:\Software\TheTakanosu\Ghost Engine\presence"
+$cardWas = $true
+try {
+    $kept = Get-ItemProperty $CARD_KEY -ErrorAction Stop
+    $cardWas = -not ("$($kept.songs)" -eq "false" -and "$($kept.videos)" -eq "false")
+} catch { }
+$plan = [pscustomobject]@{
+    Dir     = $InstallDir
+    Again   = Test-OurFolder $InstallDir
+    Discord = (-not $SkipRichPresence) -and $cardWas
+    Desktop = -not $NoDesktopShortcut
+    Node    = $(if ($haveNode -and $haveNode.Major -ge $MIN_NODE) { $haveNode.Version })
+    Python  = $(if ($havePython -and $havePython.Version -ge $MIN_PYTHON) { $havePython.Version })
+}
+
+$place = Resolve-Place $plan.Dir
+if ($Unattended) {
+    if (-not $place.Path) { Say $place.Problem "Red"; exit 1 }
+    $plan.Dir = $place.Path
+} else {
+    # C:\mpv itself may not do: somebody's own mpv, a full drive. The next
+    # best is shown, and said; only without one is it asked.
+    if (-not $place.Path) {
+        Write-Host ""
+        Say $place.Problem "Yellow"
+        $next = if ($place.Instead) { Resolve-Place $place.Instead }
+        $plan.Dir = if ($next -and $next.Path) { $next.Path } else { Read-Place $(if ($place.Instead) { $place.Instead } else { $plan.Dir }) }
+    } else {
+        $plan.Dir = $place.Path
+    }
+    $plan.Again = Test-OurFolder $plan.Dir
+    while ($true) {
+        Show-Plan $plan
+        $go = "$(Read-Answer)".Trim()
+        if ($go -eq "") {
+            # Looked at again: a drive can be pulled out while this waits.
+            $place = Resolve-Place $plan.Dir
+            if ($place.Path) { break }
+            Say $place.Problem "Yellow"
+            $plan.Dir = Read-Place $plan.Dir
+        }
+        elseif ($go -match '^(c|customi[sz]e)$') { Edit-Plan $plan; Clear-Screen }
+        elseif ($go -match '^(q|quit|exit|n|no)$') { Say "Nothing was installed." "Yellow"; exit 0 }
+        else { Say "Enter, C or Q." "Yellow" }
+    }
+}
+$InstallDir = $plan.Dir
+$setCard = -not $Unattended -and $plan.Discord -ne $cardWas
+if ($PlanOnly) {
+    Write-Host "PLAN dir=$InstallDir discord=$($plan.Discord) desktop=$($plan.Desktop) again=$($plan.Again) setcard=$setCard"
+    exit 0
+}
+if (-not (Close-Open $InstallDir)) { Say "Nothing was changed. Close it and run install.bat again." "Yellow"; exit 0 }
+
+Clear-Screen
+Title "Ghost Engine $VERSION   installing to $InstallDir" "Magenta"
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
+$mark = Join-Path $InstallDir $MARKER
+if (-not (Test-Path -LiteralPath $mark)) {
+    [System.IO.File]::WriteAllText($mark, "Ghost Engine's folder: uninstall.bat removes all of it.`r`n")
+    (Get-Item -LiteralPath $mark -Force).Attributes = "Hidden"
+}
 
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) ("ghost-mpv-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Force $temp | Out-Null
@@ -362,7 +615,7 @@ try {
     if (Test-Path $existingMpv) {
         # An old build is worth replacing: a December 2025 one lost its
         # playlist menu whenever the window was minimised during a song
-        # change. So the default flips to yes once it is over a month old.
+        # change. So one over a month old is replaced, and a newer one kept.
         $stale = $false
         # try: a refused mpv (Smart App Control) stopped the install here.
         # mpv.com: a window-program mpv.exe (builds since 2026-12-10) prints nothing here.
@@ -375,7 +628,7 @@ try {
             $stale = ((Get-Date) - $built).TotalDays -gt 30
             Say "the mpv there was built $($built.ToString('yyyy-MM-dd'))$(if ($stale) { ' - over a month old' })" "DarkGray"
         }
-        if (-not (Ask "mpv.exe is already there. Download it again?" $stale)) {
+        if (-not $stale) {
             Say "keeping the mpv you have" "DarkGray"
             $skipMpv = $true
         }
@@ -442,28 +695,17 @@ try {
     Say "yt-dlp installed" "Green"
 
     # -- node -----------------------------------------------------------------
-    Step "3/6  node  (optional)"
-    Say "YouTube increasingly asks the player to run JavaScript. Without node," "DarkGray"
-    Say "some videos fail to resolve." "DarkGray"
+    Step "3/6  node  (YouTube asks the player to run JavaScript)"
     # yt-dlp finds node beside it or on PATH, so either one already there
     # saves a 100 MB download, as long as yt-dlp accepts it.
     $node = Find-Node $InstallDir
     if ($SkipNode) {
         Say "skipped" "DarkGray"
     } elseif ($node -and $node.Major -ge $MIN_NODE) {
-        Say "node $($node.Version) at $($node.Path)" "DarkGray"
-        if (Ask "node is already there. Download it again?" $false) {
-            Install-Node (Join-Path $InstallDir "node.exe") $temp
-        } else {
-            Say "keeping the node you have" "DarkGray"
-        }
+        Say "node $($node.Version) at $($node.Path) is used" "DarkGray"
     } else {
-        if ($node) { Say "node $($node.Version) is too old for yt-dlp (needs $MIN_NODE or newer)." "Yellow" }
-        if (Ask "Install node?" $true) {
-            Install-Node (Join-Path $InstallDir "node.exe") $temp
-        } else {
-            Say "skipped" "DarkGray"
-        }
+        if ($node) { Say "node $($node.Version) is too old for yt-dlp (needs $MIN_NODE or newer): yours stays, Ghost Engine gets its own." "DarkGray" }
+        Install-Node (Join-Path $InstallDir "node.exe") $temp
     }
 
     # -- the Ghost Engine layer ----------------------------------------------
@@ -482,9 +724,8 @@ try {
     if ($SkipApp) {
         Say "skipped" "DarkGray"
     } else {
-        $version = (Get-Content (Join-Path $payload "VERSION") -Raw).Trim()
         try {
-            Install-App $InstallDir $temp $version
+            Install-App $InstallDir $temp $VERSION
         } catch {
             # The player and the scripts work without it; say why and go on.
             Say "The app was not installed: $($_.Exception.Message)" "Yellow"
@@ -493,22 +734,20 @@ try {
     }
 
     # -- Rich Presence --------------------------------------------------------
-    Step "6/6  Discord Rich Presence  (optional)"
-    Say "mpv starts the presence agent itself; it needs one Python package." "DarkGray"
-    if (-not $SkipRichPresence -and (Ask "Set up Rich Presence?" $true)) {
+    Step "6/6  Discord card"
+    if ($setCard) {
+        if (-not (Test-Path $CARD_KEY)) { New-Item $CARD_KEY -Force | Out-Null }
+        foreach ($kind in "songs", "videos") { Set-ItemProperty $CARD_KEY $kind "$($plan.Discord)".ToLower() }
+    }
+    # Also without a Discord on the PC: one installed later needs no setup.
+    if ($plan.Discord) {
         $py = Find-Python
         if ($py -and $py.Version -ge $MIN_PYTHON) {
             Say "Python $($py.Version)" "DarkGray"
         } else {
-            # Saying yes to the presence and getting no presence is what
-            # happened to people without Python: the agent needs it, and the
-            # old message scrolled past. So it is offered here, defaulting to
-            # yes, since the presence cannot work without it.
-            if ($py) { Say "Python $($py.Version) is too old for the presence agent (needs $MIN_PYTHON or newer)." "Yellow" }
-            else     { Say "The presence agent runs on Python, and there is none on this PC." "Yellow" }
-            if (Ask "Install Python $PYTHON_VERSION from python.org?" $true) {
-                $py = Install-Python $temp
-            }
+            # The card's agent runs on Python; the screen said it comes along.
+            if ($py) { Say "Python $($py.Version) is too old for the card (needs $MIN_PYTHON or newer): it gets a newer one beside it." "DarkGray" }
+            $py = Install-Python $temp
         }
         if ($py -and $py.Version -ge $MIN_PYTHON) {
             & $py.Path -m pip install --quiet --disable-pip-version-check pypresence
@@ -531,18 +770,7 @@ try {
             Say "Python to PATH' ticked, then run ghost_rpc.bat once." "Yellow"
         }
     } else {
-        Say "skipped - playback still works, only the Discord card is missing" "DarkGray"
-    }
-
-    # -- file associations ----------------------------------------------------
-    Write-Host ""
-    if (Ask "Open .m3u and video files with mpv from now on?" $false) {
-        try {
-            & (Join-Path $InstallDir "mpv.exe") --register
-            Say "registered" "Green"
-        } catch {
-            Say "mpv couldn't run to register them: $($_.Exception.Message)" "Yellow"
-        }
+        Say "off. To have it later, run install.bat again and turn it on." "DarkGray"
     }
 
 } finally {
@@ -551,18 +779,14 @@ try {
 
 $size = [math]::Round((Get-ChildItem $InstallDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB, 0)
 
-Write-Host ""
-Write-Host "  ==============================================" -ForegroundColor Green
-Write-Host "   Done - $InstallDir  ($size MB)" -ForegroundColor Green
-Write-Host "  ==============================================" -ForegroundColor Green
+Title "Ghost Engine $VERSION is ready   $InstallDir  ($size MB)" "Green"
 Write-Host ""
 if (Test-Path (Join-Path $InstallDir "GhostEngine.exe")) {
     Say "Open Ghost Engine from the Start menu: import your playlists from"
     Say "Spotify, or search for a song and start a list of your own."
 } else {
-    Say "Drag a .m3u onto mpv.exe, or double-click one if you registered the"
-    Say "file types. An audio export switches itself to audio-only and opens a"
-    Say "window you can seek and change the volume in."
+    Say "Drag a .m3u onto mpv.exe. An audio export switches itself to"
+    Say "audio-only and opens a window you can seek and change the volume in."
 }
 Write-Host ""
 Say "Questions, or something broke:" "Cyan"

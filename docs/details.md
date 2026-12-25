@@ -48,8 +48,8 @@ from the project that publishes it, at install time:
 | `GhostEngine.exe` and the Qt libraries beside it | Built by GitHub from this repository's source when a version is tagged ([the workflow](../.github/workflows/release.yml); each run's log is public), attached to the [release](https://github.com/TheTakanosu/Ghost-Engine/releases/latest) | ✅ SHA-256, against the one GitHub records for the file |
 | `mpv.exe` | [shinchiro's Windows builds](https://github.com/shinchiro/mpv-winbuild-cmake/releases) — the ones mpv.io points at | — |
 | `yt-dlp.exe` + `_internal` (`yt-dlp_win.zip`) | [yt-dlp releases](https://github.com/yt-dlp/yt-dlp/releases/latest) | ✅ SHA-256, against the sum yt-dlp publishes with the release |
-| `node.exe` *(optional, skipped if a node 22+ is already there)* | [nodejs.org](https://nodejs.org/dist/), the current LTS | ✅ SHA-256, against the sums node publishes |
-| Python *(only for Rich Presence, only if missing)* | [python.org](https://www.python.org/downloads/windows/) | ✅ Authenticode signature of the Python Software Foundation |
+| `node.exe` *(skipped if a node 22+ is already there; an older one is left alone)* | [nodejs.org](https://nodejs.org/dist/), the current LTS | ✅ SHA-256, against the sums node publishes |
+| Python *(only for the Discord card, only if missing)* | [python.org](https://www.python.org/downloads/windows/) | ✅ Authenticode signature of the Python Software Foundation |
 
 The rest is ours and small: `mpv.conf`, a handful of Lua scripts and a Python
 agent, all of which you can read in this repo in about five minutes. The app
@@ -136,8 +136,8 @@ once more. Turn the checks off with `GHOST_NO_UPDATE_CHECK=1`, or by deleting
 ## mpv on its own
 
 The app is optional: mpv plays the lists by itself too. Drag a `.m3u` onto
-`mpv.exe`, or just double-click one if you let the installer register the file
-types.
+`mpv.exe`. To open them with a double-click, run `mpv-register.bat` in the
+install folder once and pick mpv in Windows; setup changes no file types.
 
 An audio export announces itself in the console with `Ghost-Audio is online!`
 and plays with no video track but a normal window. A video export plays
@@ -184,7 +184,7 @@ Rich Presence still gets the picked video's id, thumbnail and button.
 
 ## Discord Rich Presence
 
-If you said yes to Rich Presence, there is nothing else to do: while Discord is
+Unless you turned the Discord card off in setup, there is nothing else to do: while Discord is
 open, mpv starts the agent, and the agent exits a few seconds after mpv or
 Discord closes. Open Discord later and the card comes then. Nothing is added to
 Windows' startup, and there is nothing running while you are not playing

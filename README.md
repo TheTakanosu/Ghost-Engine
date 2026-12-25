@@ -77,9 +77,9 @@ the look you want.
 2. Unpack it anywhere (it makes a folder of its own)
 3. Double-click **`install.bat`**
 
-It installs the player, the app and a Start menu shortcut, and asks a few
-questions on the way (where to install, a desktop shortcut, Discord Rich
-Presence). A couple of minutes on a normal connection, **no administrator
+One screen says what gets installed and where. **Enter** installs it; **C**
+changes the folder or drive, the Discord card or the desktop shortcut first.
+A couple of minutes on a normal connection, **no administrator
 rights**, Windows 10 (1803 or newer) or 11. The first time the app opens, a
 short tour shows you around.
 

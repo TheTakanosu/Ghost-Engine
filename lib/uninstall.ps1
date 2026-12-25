@@ -14,6 +14,14 @@ Write-Host ""
 Say "Ghost Engine MPV - uninstall" "Magenta"
 Write-Host ""
 
+# Setup can put it anywhere: the Start menu shortcut it made says where.
+if (-not $PSBoundParameters.ContainsKey("InstallDir")) {
+    try {
+        $exe = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath("Programs")) "Ghost Engine.lnk")).TargetPath
+        if ($exe -and (Split-Path $exe -Leaf) -eq "GhostEngine.exe" -and (Test-Path -LiteralPath $exe)) { $InstallDir = Split-Path $exe -Parent }
+    } catch { }
+}
+
 if (-not (Test-Path $InstallDir)) { Say "Nothing installed at $InstallDir" "Yellow"; exit 0 }
 
 Say "This will delete: $InstallDir"
