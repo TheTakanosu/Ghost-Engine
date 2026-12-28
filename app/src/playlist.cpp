@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QTextStream>
 
 namespace {
@@ -191,6 +192,34 @@ bool Playlist::append(const QString &path, const QVector<PlaylistEntry> &entries
     if (!file.open(QIODevice::Append))
         return false;
     return file.write(out) == out.size();
+}
+
+int Playlist::fillLengths(const QString &path, const QHash<QString, int> &seconds)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return -1;
+    const QByteArray raw = file.readAll();
+    file.close();
+    const QByteArray eol = raw.contains("\r\n") ? "\r\n" : "\n";
+    QStringList lines = QString::fromUtf8(raw).split(QRegularExpression(QStringLiteral("\r?\n")));
+    static const QRegularExpression unknown(QStringLiteral("^#EXTINF:\\s*(?:-1|0)\\s*,\\s*(.+)$"));
+    int filled = 0;
+    for (QString &line : lines) {
+        const QRegularExpressionMatch m = unknown.match(line);
+        const int length = m.hasMatch() ? seconds.value(m.captured(1).simplified().toLower()) : 0;
+        if (length <= 0)
+            continue;
+        line = QStringLiteral("#EXTINF:%1, %2").arg(length).arg(m.captured(1).trimmed());
+        ++filled;
+    }
+    if (!filled)
+        return 0;
+    QSaveFile out(path);   // whole or not at all: it is the user's list
+    const QByteArray text = lines.join(QString::fromLatin1(eol)).toUtf8();
+    if (!out.open(QIODevice::WriteOnly) || out.write(text) != text.size() || !out.commit())
+        return -1;
+    return filled;
 }
 
 bool Playlist::writeOrder(const QString &path, const QVector<int> &order)

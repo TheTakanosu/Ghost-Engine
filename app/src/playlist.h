@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -55,4 +56,7 @@ public:
     // A song list (#GHOST_AUDIO) unless `audio` is false: a video list.
     static bool create(const QString &path, const QString &name, bool radio = false, bool audio = true);
     static bool append(const QString &path, const QVector<PlaylistEntry> &entries);
+    // Lengths put in where the file has none ("#EXTINF:-1, Artist - Title"),
+    // by the lower-case title. How many were; -1: the file couldn't be written.
+    static int fillLengths(const QString &path, const QHash<QString, int> &seconds);
 };

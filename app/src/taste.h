@@ -4,6 +4,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 // What the listener wants to hear: the order a shuffle plays in, and the
@@ -28,5 +29,16 @@ QList<Hidden> hiddenSongs();   // the last one first
 bool hidden(const QString &id, const QString &target, const QString &name);
 void hide(const Hidden &song);
 void unhide(const QString &id, const QString &target, const QString &name);
+
+// "Don't play this artist": every song that names them before its " - ",
+// alone or with others. hidden() says so of their songs too.
+QStringList hiddenArtists();   // the last one first
+void hideArtist(const QString &artist);
+void unhideArtist(const QString &artist);
+// Which hidden artist a song ("Artist - Title") is by; empty: none.
+QString hiddenArtistOf(const QString &name);
+// The artist a song's menu means: the first one named.
+QString mainArtist(const QString &name);
+bool anyHidden();   // songs or artists
 
 } // namespace taste

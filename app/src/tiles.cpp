@@ -793,6 +793,19 @@ void VideoCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
         painter->drawText(badge, Qt::AlignCenter, badgeText);
     }
 
+    // A playlist's videos: which one it is, at the picture's top left.
+    if (const int number = index.data(kNumberRole).toInt(); number > 0) {
+        const QString text = QString::number(number);
+        const QFontMetricsF fm(small);
+        const QRectF badge(thumb.left() + 8, thumb.top() + 8, qMax(fm.horizontalAdvance(text) + 12, fm.height() + 6), fm.height() + 4);
+        QPainterPath b;
+        b.addRoundedRect(badge, 5, 5);
+        painter->fillPath(b, QColor(0, 0, 0, 170));
+        painter->setFont(small);
+        painter->setPen(Qt::white);
+        painter->drawText(badge, Qt::AlignCenter, text);
+    }
+
     QFont title = option.font;
     title.setPointSizeF(title.pointSizeF() * 1.05);
     title.setWeight(QFont::DemiBold);

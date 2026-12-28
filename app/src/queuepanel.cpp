@@ -373,8 +373,12 @@ bool QueuePanel::eventFilter(QObject *watched, QEvent *event)
         const Row &row = rows[i];
         if (row.kind == Row::Header) {
             // Its button is at the right end of the heading.
-            if (!row.artist.isEmpty() && mouse->position().x() > m_list->viewport()->width() * 0.6 && onClearQueue)
-                onClearQueue();
+            if (!row.artist.isEmpty() && mouse->position().x() > m_list->viewport()->width() * 0.6) {
+                if (row.queued && onClearQueue)
+                    onClearQueue();
+                else if (!row.queued && onSaveQueue)
+                    onSaveQueue();
+            }
             return true;
         }
         return false;
@@ -607,6 +611,8 @@ void QueuePanel::menuFor(QListWidgetItem *item, const QPoint &global)
         menu.addAction("Go to artist", this, [this, row, recent] { if (onArtist) onArtist(row.index, recent); });
     if (count <= 1)
         menu.addAction("Don't play this song", this, [this, row, recent] { if (onNever) onNever(row.index, recent); });
+    if (!row.artist.isEmpty() && count <= 1)
+        menu.addAction("Don't play this artist", this, [this, row, recent] { if (onNeverArtist) onNeverArtist(row.index, recent); });
     if (!menu.isEmpty())
         menu.exec(global);
 }

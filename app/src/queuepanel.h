@@ -43,6 +43,7 @@ public:
     std::function<void()> onClose;
     std::function<void()> onTab;   // the other tab chosen: fill it
     std::function<void()> onClearQueue;
+    std::function<void()> onSaveQueue;     // "Save as playlist", on Now playing's heading
     std::function<void(int index)> onPlay;          // a Queue row: play that place
     // Picked Queue rows (mpv places, top to bottom) put before the place
     // `before` (the list's length: at the end); `queued`: dropped into Next
@@ -53,6 +54,7 @@ public:
     std::function<void(const QList<int> &indices)> onQueueRecent;
     std::function<void(int index, bool recent)> onArtist;
     std::function<void(int index, bool recent)> onNever;   // "Don't play this song"
+    std::function<void(int index, bool recent)> onNeverArtist;   // "Don't play this artist"
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

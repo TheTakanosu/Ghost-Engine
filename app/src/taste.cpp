@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSettings>
 #include <algorithm>
 #include <cmath>
@@ -49,6 +50,28 @@ void save()
     for (const Hidden &h : std::as_const(kept()))
         all.append(QJsonObject{{"id", h.id}, {"target", h.target}, {"name", h.name}});
     QSettings().setValue(kKey, QJsonDocument(all).toJson(QJsonDocument::Compact));
+}
+
+const char *const kArtistsKey = "music/hiddenArtists";
+
+QStringList &keptArtists()
+{
+    static QStringList all = QSettings().value(kArtistsKey).toStringList();
+    return all;
+}
+
+// The names before a song's " - ": "A, B & C feat. D" is four.
+QStringList artistsIn(const QString &name)
+{
+    const qsizetype dash = name.indexOf(QStringLiteral(" - "));
+    if (dash <= 0)
+        return {};
+    static const QRegularExpression between(QStringLiteral(R"(\s*(?:,|&|;)\s*|\s+(?:feat\.?|ft\.?|featuring|x)\s+)"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    const QString whole = name.left(dash).simplified();
+    QStringList out = whole.split(between, Qt::SkipEmptyParts);
+    out << whole;   // "Tyler, The Creator" is one
+    return out;
 }
 
 } // namespace
@@ -97,13 +120,57 @@ bool hidden(const QString &id, const QString &target, const QString &name)
     for (const Hidden &h : std::as_const(kept()))
         if (same(h, id, target, name))
             return true;
-    return false;
+    return !hiddenArtistOf(name).isEmpty();
+}
+
+QStringList hiddenArtists()
+{
+    return keptArtists();
+}
+
+bool anyHidden()
+{
+    return !kept().isEmpty() || !keptArtists().isEmpty();
+}
+
+QString hiddenArtistOf(const QString &name)
+{
+    if (keptArtists().isEmpty())
+        return {};
+    for (const QString &artist : artistsIn(name))
+        for (const QString &h : std::as_const(keptArtists()))
+            if (plain(h) == plain(artist))
+                return h;
+    return {};
+}
+
+QString mainArtist(const QString &name)
+{
+    const QStringList all = artistsIn(name);
+    return all.isEmpty() ? QString() : all.first().simplified();
+}
+
+void hideArtist(const QString &artist)
+{
+    const QString name = artist.simplified();
+    if (name.isEmpty())
+        return;
+    unhideArtist(name);
+    keptArtists().prepend(name);
+    QSettings().setValue(kArtistsKey, keptArtists());
+}
+
+void unhideArtist(const QString &artist)
+{
+    keptArtists().removeIf([&](const QString &h) { return plain(h) == plain(artist); });
+    QSettings().setValue(kArtistsKey, keptArtists());
 }
 
 void hide(const Hidden &song)
 {
-    if (hidden(song.id, song.target, song.name))
-        return;
+    for (const Hidden &h : std::as_const(kept()))
+        if (same(h, song.id, song.target, song.name))
+            return;
     kept().prepend(song);
     save();
 }
