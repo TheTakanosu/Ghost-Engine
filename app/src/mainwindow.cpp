@@ -1943,10 +1943,27 @@ MainWindow::MainWindow()
             // Nothing opens it any more: it leaves the bell's menu too.
             if (why == QLatin1String("private") || why == QLatin1String("removed"))
                 forgetNotice(youtube::videoId(m_mpv.property("user-data/ghost/closed").toString()));
+            // With Autoplay off nothing starts by itself: mpv went on to a
+            // video only suggested beside the one that was asked for.
+            const QString shut = m_mpv.property("user-data/ghost/closed").toString();
+            if (!why.isEmpty() && why != QLatin1String("age") && why != QLatin1String("bot") && !shut.isEmpty() &&
+                !m_mpv.property("user-data/ghost/audio").toBool() && !QSettings().value("video/autoplay", false).toBool()) {
+                const QVariantList entries = m_mpv.property("playlist").toList();
+                qsizetype at = 0;
+                while (at < entries.size() && entries[at].toMap().value("filename").toString() != shut)
+                    ++at;
+                const QString next = entries.value(at + 1).toMap().value("filename").toString();
+                if (at < entries.size() && (next.isEmpty() || m_suggestedTitles.contains(next)))
+                    m_mpv.command({"stop", "keep-playlist"});
+            }
             if (why == QLatin1String("private"))
                 toast(QStringLiteral("This video is private: its owner has hidden it."), 8000);
             else if (why == QLatin1String("removed"))
                 toast(QStringLiteral("This video is no longer on YouTube."), 8000);
+            else if (why == QLatin1String("country"))
+                toast(QStringLiteral("This video isn't shown in your country."), 8000);
+            else if (why == QLatin1String("unavailable"))
+                toast(QStringLiteral("YouTube says this video is unavailable. It may have been taken down."), 8000);
             else if (!why.isEmpty())
                 toastWithAction(why == QLatin1String("age")
                                     ? QStringLiteral("YouTube shows this one only signed in: it is age-restricted.")

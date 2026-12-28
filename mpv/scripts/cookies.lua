@@ -219,6 +219,7 @@ end)
 -- then the app says what it is, and nothing asks again (ghost.lua). A song of
 -- a song list is looked for by its name instead (songmatch.lua).
 local closed = {}
+local unavailable = {}
 mp.add_hook("on_load", 13, function()
     if mp.get_property_native("user-data/ghost/audio") == true then return end
     local id = current_entry_id()
@@ -227,7 +228,15 @@ mp.add_hook("on_load", 13, function()
     local function said(text) return result.stderr:find(text, 1, true) ~= nil end
     local why = (said("Private video") or said("This video is private")) and "private"
         or (said("This video has been removed") or said("This video is no longer available")
-            or said("has been terminated")) and "removed" or nil
+            or said("has been terminated")) and "removed"
+        or said("available in your country") and "country" or nil
+    -- Only "unavailable": mostly gone for good, now and then a slip of
+    -- YouTube's, so it is asked once more before it is said. Not the "try
+    -- again later" it tells someone who asked too much.
+    if not why and (said("Video unavailable") or said("This video is unavailable")) and not said("try again later") then
+        unavailable[id] = (unavailable[id] or 0) + 1
+        if unavailable[id] > 1 then why = "unavailable" end
+    end
     if not why or ((browser() or cookies) and not needs_login[id]) then return end
     closed[id] = true
     mp.msg.info("this video is " .. why .. ", not asking again")

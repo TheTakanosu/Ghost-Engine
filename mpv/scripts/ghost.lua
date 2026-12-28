@@ -198,7 +198,7 @@ local function again_in_place()
     if not id then return end
     -- Private or taken down (cookies.lua): the answer stays the same.
     local why = mp.get_property("user-data/ghost/wants-login", "")
-    if why == "private" or why == "removed" then return end
+    if why == "private" or why == "removed" or why == "country" or why == "unavailable" then return end
     local most = answered[id] and MAX_REFUSALS or MAX_RETRIES
     local tried = retries[id] or 0
     if tried >= most then return end
@@ -250,7 +250,7 @@ end)
 mp.register_event("end-file", function(event)
     if event.reason ~= "error" or not event.playlist_entry_id then return end
     local why = mp.get_property("user-data/ghost/wants-login", "")
-    if why == "private" or why == "removed" then return end
+    if why == "private" or why == "removed" or why == "country" or why == "unavailable" then return end
     local id = event.playlist_entry_id
     local tried = retries[id] or 0
 
