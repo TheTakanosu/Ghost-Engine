@@ -708,12 +708,13 @@ private:
     }
 };
 
-// The mini player's face: clicked, it goes back to the video; dragged, it
+// The mini player's face: double-clicked, it goes back to the video (one
+// click did, and it was mostly by mistake: Batin, 2026-12-28); dragged, it
 // takes the mini player along; with the mouse on it, it darkens and shows
 // its buttons. Never quite clear, or clicks would fall through to mpv.
 class MiniFace : public Floating {
 public:
-    std::function<void()> clicked;
+    std::function<void()> twice;
     std::function<void(const QPoint &, bool sized)> moved;
     QWidget *carry = nullptr;   // the mini player's window
     QList<QWidget *> buttons;
@@ -772,10 +773,18 @@ protected:
             return;
         m_press = event->globalPosition().toPoint();
         m_pressed = true;
+        m_second = false;
         if (const int edge = edgeAt(event->position().toPoint())) {
             m_pressed = false;
             runLoop(SC_SIZE | WPARAM(edge));
         }
+    }
+    // Its release opens the video: opened on the press, the release would
+    // fall on what is under the mini player by then.
+    void mouseDoubleClickEvent(QMouseEvent *event) override
+    {
+        mousePressEvent(event);
+        m_second = m_pressed && event->button() == Qt::LeftButton;
     }
     void mouseMoveEvent(QMouseEvent *event) override
     {
@@ -806,10 +815,11 @@ protected:
                         button->click();
                     return;   // a bar or the time: shown, not the video opened
                 }
-            if (clicked)
-                clicked();
+            m_pressed = false;
+            if (m_second && twice)
+                twice();
         }
-        m_pressed = false;
+        m_pressed = m_second = false;
     }
     void resizeEvent(QResizeEvent *) override { placeButtons(); }
     void wheelEvent(QWheelEvent *event) override
@@ -837,6 +847,7 @@ public:
 private:
     QPoint m_press;
     bool m_pressed = false;
+    bool m_second = false;   // the press down now is a double-click's
     // As YouTube's mini player (Batın, 2026-11-11): back, play and forward in
     // the middle; back to the video and pin at the top left, close at the
     // top right; along the bottom the seek bar, and under it the sound and
@@ -2208,7 +2219,7 @@ QWidget *VideoPage::buildMini()
     face->corner = 8;
     face->carry = window;
     window->face = face;
-    face->clicked = [this] { if (onRestore) onRestore(); };
+    face->twice = [this] { if (onRestore) onRestore(); };
     face->moved = [this](const QPoint &at, bool sized) { if (onMiniMoved) onMiniMoved(at, sized); };
     m_miniPlay = new icons::IconButton(icons::Icon::Pause, 40, "Play / pause", face);
     m_miniPlay->setRound(QColor(255, 255, 255, 230), Qt::white, QColor(16, 15, 20));

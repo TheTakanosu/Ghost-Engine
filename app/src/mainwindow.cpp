@@ -4662,6 +4662,11 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         const QPoint at = static_cast<QMouseEvent *>(event)->globalPosition().toPoint();
         if (popup && !popup->rect().contains(popup->mapFromGlobal(at)))
             m_videoPage->popupClosedByClick();
+        // On the button that opened it, that same click opened it again: it
+        // only closes it (Batin, 2026-12-28).
+        const auto *opener = popup ? popup->property("opener").value<QWidget *>() : nullptr;
+        if (opener && opener->rect().contains(opener->mapFromGlobal(at)))
+            popup->setAttribute(Qt::WA_NoMouseReplay);
     }
     // Ctrl + click on a video (the wheel's click is asked in AutoScroll,
     // which has it first). Its release, or a quick second press, does nothing.
@@ -12577,6 +12582,7 @@ void MainWindow::showNotifications()
 
     // Still a menu, so it opens and closes as every other one does.
     QMenu menu(this);
+    menu.setProperty("opener", QVariant::fromValue<QWidget *>(m_bellButton));   // which closes it too
     menu.installEventFilter(new WheelStays(&menu));
     auto *panel = new NotificationsPanel;
     new SmoothScroll(panel->scroll());
