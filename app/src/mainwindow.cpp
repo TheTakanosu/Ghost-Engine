@@ -1439,28 +1439,18 @@ MainWindow::MainWindow()
                 songs << *e;
         queueSongs(songs, false);
     };
-    m_queuePanel->onNever = [this](int index, bool recent) {
+    m_queuePanel->onNeverMenu = [this](QMenu *menu, int index, bool recent) {
         if (recent) {
             const QList<ListeningStats::Entry> history = m_stats.history();
             if (index < 0 || index >= history.size())
                 return;
             const ListeningStats::Entry &e = history[index];
-            setNever(e.id.isEmpty() ? QString() : QStringLiteral("https://www.youtube.com/watch?v=") + e.id,
-                     e.artist.isEmpty() ? e.title : e.artist + QStringLiteral(" - ") + e.title, true);
+            neverAction(menu, e.id.isEmpty() ? QString() : QStringLiteral("https://www.youtube.com/watch?v=") + e.id,
+                        e.artist.isEmpty() ? e.title : e.artist + QStringLiteral(" - ") + e.title);
             return;
         }
         const QVariantMap e = m_mpv.property("playlist").toList().value(index).toMap();
-        setNever(e.value("filename").toString(), entryName(e), true);
-    };
-    m_queuePanel->onNeverArtist = [this](int index, bool recent) {
-        QString name;
-        if (recent) {
-            const ListeningStats::Entry e = m_stats.history().value(index);
-            name = e.artist + QStringLiteral(" - ") + e.title;
-        } else {
-            name = entryName(m_mpv.property("playlist").toList().value(index).toMap());
-        }
-        setNeverArtist(taste::mainArtist(name), true);
+        neverAction(menu, e.value("filename").toString(), entryName(e));
     };
     m_queuePanel->onSaveQueue = [this] { saveQueue(); };
     m_queuePanel->onArtist = [this](int index, bool recent) {

@@ -6,6 +6,7 @@
 #include <functional>
 
 class QListWidget;
+class QMenu;
 class QTimer;
 class QListWidgetItem;
 class QPushButton;
@@ -53,8 +54,8 @@ public:
     std::function<void(int index)> onPlayRecent;    // a Recently played row
     std::function<void(const QList<int> &indices)> onQueueRecent;
     std::function<void(int index, bool recent)> onArtist;
-    std::function<void(int index, bool recent)> onNever;   // "Don't play this song"
-    std::function<void(int index, bool recent)> onNeverArtist;   // "Don't play this artist"
+    // "Don't play this song" and "... artist", or the way back, for its menu.
+    std::function<void(QMenu *menu, int index, bool recent)> onNeverMenu;
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
