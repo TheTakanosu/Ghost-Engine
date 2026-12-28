@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QEvent>
+#include <QHash>
 #include <QMouseEvent>
 #include <QTimer>
 #include <QVariantAnimation>
@@ -18,6 +19,9 @@ struct Leaving {
     QPointer<QWidget> opener;
 };
 QList<Leaving> g_leaving;
+
+QLabel *pictureOf(QWidget *menu);
+void fade(QLabel *left, QWidget *opener);
 
 QVariantAnimation *fadeOf(const Leaving &l) { return l.picture ? l.picture->findChild<QVariantAnimation *>() : nullptr; }
 
@@ -37,6 +41,8 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
         const auto type = event->type();
+        if (auto *menu = qobject_cast<QMenu *>(watched); menu && !dynamic_cast<FadingMenu *>(menu))
+            qtsOwn(menu, type);
         if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonRelease || type == QEvent::KeyPress ||
             type == QEvent::MouseButtonDblClick)
             m_used.start();
@@ -55,6 +61,26 @@ protected:
     }
 
 private:
+    // Qt's own menu over words that can be copied (a comment, a text box) was
+    // the one that still went at once. Nothing is told before it hides, so its
+    // picture lies under it all along, the same to the eye, and is what fades.
+    void qtsOwn(QMenu *menu, QEvent::Type type)
+    {
+        if (type == QEvent::Show && menu->isWindow() && menu->parentWidget() && !m_under.contains(menu)) {
+            QLabel *left = pictureOf(menu);
+            left->setPixmap(menu->grab());
+            left->setWindowOpacity(1.0);
+            m_under.insert(menu, left);
+        } else if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonRelease || type == QEvent::KeyPress) {
+            if (QLabel *left = m_under.value(menu))
+                left->setPixmap(menu->grab());   // with the row it goes by
+        } else if (type == QEvent::Hide) {
+            if (QLabel *left = m_under.take(menu))
+                fade(left, nullptr);
+        }
+    }
+
+    QHash<QObject *, QPointer<QLabel>> m_under;
     QPointer<QWidget> m_button;
     QElapsedTimer m_since, m_used;
 };
@@ -83,6 +109,11 @@ void fadeAway(QWidget *menu, QLabel *left, QWidget *opener)
     left->repaint();
     left->setWindowOpacity(1.0);
     DwmFlush();   // on the screen before the menu leaves it
+    fade(left, opener);
+}
+
+void fade(QLabel *left, QWidget *opener)
+{
     auto *fade = new QVariantAnimation(left);
     fade->setDuration(160);
     fade->setStartValue(1.0);

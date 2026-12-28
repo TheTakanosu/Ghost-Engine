@@ -364,7 +364,7 @@ QLabel *text(const QString &html, qreal points, const QColor &colour, int weight
     f.setPointSizeF(points);
     f.setWeight(QFont::Weight(weight));
     label->setFont(f);
-    label->setStyleSheet(QStringLiteral("color: %1; background: transparent;").arg(colour.name()));
+    label->setStyleSheet(QStringLiteral("QLabel { color: %1; background: transparent; }").arg(colour.name()));
     label->setWordWrap(true);
     return label;
 }

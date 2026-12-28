@@ -42,7 +42,8 @@ QLabel *words(const QString &text, const QString &style)
     auto *l = new QLabel(text);
     l->setTextFormat(Qt::PlainText);
     l->setWordWrap(true);
-    theme::style(l, style);
+    // The label only: its own menu (Copy) took the see-through ground too.
+    theme::style(l, QStringLiteral("QLabel { ") + style + QStringLiteral(" }"));
     return l;
 }
 
@@ -172,7 +173,7 @@ QWidget *CommentsView::row(const ytmusic::Comment &c, bool reply)
     const int side = qRound((reply ? 26 : 36) * z);
     auto *face = new QLabel;
     face->setFixedSize(side, side);
-    face->setStyleSheet(QStringLiteral("background: transparent;"));
+    face->setStyleSheet(QStringLiteral("QLabel { background: transparent; }"));
     avatarInto(face, c.avatar, side);
     line->addWidget(face, 0, Qt::AlignTop);
 
