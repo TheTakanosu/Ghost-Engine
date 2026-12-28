@@ -1553,6 +1553,7 @@ MainWindow::MainWindow()
     m_split->setSizes({300, 940});
     m_split->handle(1)->installEventFilter(this);
     connect(m_split, &QSplitter::splitterMoved, this, [this] {
+        m_unfoldTo = 0;
         setLibraryCompact(m_split->sizes().value(0) < compactBelow());
         syncSearchWidth();
         updatePanelVisibility();
@@ -3141,6 +3142,7 @@ QWidget *MainWindow::buildLibrary()
     m_collapse = glyphButton(kIconCollapse, "Collapse library");
     connect(m_collapse, &QPushButton::clicked, this, [this] {
         const bool compact = !m_compact;
+        m_unfoldTo = 0;
         const int left = compact ? compactWidth() : qRound(300 * theme::zoom());
         const QList<int> before = m_split->sizes();
         // Nothing is drawn until it is settled: in a small window the library
@@ -5983,6 +5985,8 @@ void MainWindow::applyZoom(qreal zoom)
     // laid out whole (buttons stood shifted for a moment, and the window
     // looked broken while it restyled).
     setUpdatesEnabled(false);
+    if (!m_compact)
+        m_unfoldTo = m_split->sizes().value(0);
     theme::setZoom(*static_cast<QApplication *>(QCoreApplication::instance()), zoom);
     QSettings().setValue("window/zoom", theme::zoom());
     for (QListWidget *v : {m_libraryList, m_recentAdded, m_recentPlayed, m_topLists, m_songs})
@@ -6008,6 +6012,17 @@ void MainWindow::applyZoom(qreal zoom)
     setUpdatesEnabled(true);
     update();
     schedulePlace();   // mpv's picture follows the page's new sizes
+    // Zoomed in, the library folded to its covers for want of room; zoomed
+    // back out, it stayed so (2026-12-28).
+    QTimer::singleShot(0, this, [this] {
+        fitLibraryHead();
+        if (!m_compact || m_unfoldTo < compactBelow() || m_videoFull)
+            return;
+        const int total = m_split->sizes().value(0) + m_split->sizes().value(1);
+        m_split->setSizes({m_unfoldTo, total - m_unfoldTo});
+        setLibraryCompact(m_split->sizes().value(0) < compactBelow());
+        syncSearchWidth();
+    });
 }
 
 void MainWindow::tieToApp(qint64 pid)

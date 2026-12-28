@@ -1120,6 +1120,36 @@ private:
     int m_view = 0;
 };
 
+// The chapter's name, as much of it as there is room for. In a narrow window
+// it kept its whole width and ran over the time beside it (2026-12-28).
+class ChapterButton : public QPushButton {
+public:
+    using QPushButton::QPushButton;
+    QSize sizeHint() const override
+    {
+        const QFontMetrics m(font());
+        return {qMin(m.horizontalAdvance(text()), 240) + sides() + 1, QPushButton::sizeHint().height()};
+    }
+    QSize minimumSizeHint() const override { return {0, sizeHint().height()}; }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        const QFontMetrics m(font());
+        const int room = width() - sides();
+        if (room < m.horizontalAdvance(QStringLiteral("Mmm")))
+            return;   // a letter or two says nothing
+        QPainter p(this);
+        p.setPen(underMouse() ? QColor(255, 255, 255) : QColor(232, 232, 232));
+        p.drawText(rect().adjusted(6, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft,
+                   kBefore + m.elidedText(text(), Qt::ElideRight, room) + kAfter);
+    }
+
+private:
+    int sides() const { return QFontMetrics(font()).horizontalAdvance(kBefore + kAfter) + 12; }
+    const QString kBefore = QStringLiteral("\u00B7  "), kAfter = QStringLiteral("  \u203A");
+};
+
 QPushButton *glyphButton(const QString &glyph, const QString &tip, qreal pointSize = 10.5)
 {
     auto *b = new FlatButton(glyph, true, 30, pointSize);
@@ -1966,7 +1996,8 @@ QWidget *VideoPage::buildControls()
     m_showLeft = QSettings().value("video/timeLeft", false).toBool();
     // The chapter playing, as YouTube's "· Title ›": a click opens the
     // description at its chapter list.
-    m_chapter = new QPushButton;
+    m_chapter = new ChapterButton;
+    m_chapter->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     m_chapter->setObjectName("videoChapter");
     m_chapter->setCursor(Qt::PointingHandCursor);
     m_chapter->setFlat(true);
@@ -2708,8 +2739,7 @@ void VideoPage::setTimes(double position, double duration)
         const int c = m_isLive ? -1 : chapterAt(position);
         const QString title = c >= 0 ? m_chapters[c].second : QString();
         if (!title.isEmpty())
-            m_chapter->setText(QStringLiteral("\u00B7  ") + QFontMetrics(m_chapter->font()).elidedText(title, Qt::ElideRight, 240) +
-                               QStringLiteral("  \u203A"));
+            m_chapter->setText(title);
         m_chapter->setVisible(!title.isEmpty());
     }
     if (m_isLive)
