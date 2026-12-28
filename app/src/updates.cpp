@@ -967,7 +967,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Subtitles stay as you left them: turned on at one video, they are on at the next, in the same language, and off stays off.",
             "Every menu fades out instead of vanishing, and the button that opened it closes it too.",
             "The Discord card is shown by Ghost Engine itself: it needs no Python any more, and setup no longer downloads one. A Python you have is left as it is.",
-            "Fixes: the colour, opacity and background you gave subtitles stay when a video is opened again, instead of going back to mpv's own; what Settings > Discord hides stays hidden also when the app is opened over an mpv that was already playing.",
+            "Fixes: the colour, opacity and background you gave subtitles stay when a video is opened again, instead of going back to mpv's own; what Settings > Discord hides stays hidden also when the app is opened over an mpv that was already playing; a private session also keeps no searches, and what it played no longer comes up on Home or in the player bar afterwards; the menu for copying a comment is no longer see-through.",
         }},
         {QStringLiteral("1.8.7"), {
             "Music starts at the volume you left it at, as videos do. Want the same level every time? Settings > Playback > Starting volume. If you had set a level of your own, it stays.",

@@ -6641,6 +6641,9 @@ double MainWindow::keptSecond(const QString &id) const
 
 void MainWindow::saveResume()
 {
+    // Private: the bar would show it at the next start (2026-12-28).
+    if (m_private)
+        return;
     if (!m_mpv.connected())
         return;
     const QString list = playingListPath();
@@ -12193,6 +12196,8 @@ void MainWindow::closeExtraPlayers(bool all)
 
 void MainWindow::rememberPlayed(const QString &path)
 {
+    if (m_private)
+        return;   // it put the list first on Home and in the library
     // What was played from a search is not a list of the library.
     if (QDir::cleanPath(QFileInfo(path).absolutePath()).compare(foundFolder(), Qt::CaseInsensitive) == 0)
         return;
@@ -14304,6 +14309,7 @@ void MainWindow::setPrivateSession(bool on)
     m_private = on;
     m_settings->setPrivate(on);
     m_nowPlaying->setPrivate(on);
+    SearchPopup::setPrivate(on);
     m_profileButton->setToolTip(on ? QStringLiteral("Profile (private session)") : QStringLiteral("Profile"));
     if (m_applyPresence)
         m_applyPresence();

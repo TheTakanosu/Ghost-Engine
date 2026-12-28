@@ -29,6 +29,8 @@ public:
     static void forget(const QString &query);   // one of them; empty: all
     // Which side's earlier searches: the music side's or YouTube's.
     static void setYouTube(bool youtube);
+    // In a private session none are kept.
+    static void setPrivate(bool on);
 
 protected:
     void paintEvent(QPaintEvent *) override;

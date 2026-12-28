@@ -27,6 +27,7 @@ constexpr int kRowKind = Qt::UserRole + 1;   // "recent" or "suggested"
 // Music and YouTube keep their own earlier searches (2026-11-12): the box
 // searches one or the other, and the two lists never mix.
 bool g_youtube = false;
+bool g_private = false;
 
 QString recentKey()
 {
@@ -137,10 +138,15 @@ SearchPopup::SearchPopup(QWidget *owner)
     m_list->viewport()->installEventFilter(this);
 }
 
+void SearchPopup::setPrivate(bool on)
+{
+    g_private = on;
+}
+
 void SearchPopup::remember(const QString &query)
 {
     const QString q = query.simplified();
-    if (q.isEmpty())
+    if (q.isEmpty() || g_private)
         return;
     QStringList list = recent();
     // "Lytra" and "lytra" are one search: the newest spelling stays.
