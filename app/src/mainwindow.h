@@ -626,6 +626,7 @@ private:
     // A click bound to "Open a video in a new tab", on a video: opened.
     bool tabClick(QWidget *on, class QMouseEvent *mouse);
     void openRowInTab(const QString &target, const QString &title);
+    bool m_openerDown = false;      // pressed on the button whose menu is open
     bool m_tabClicked = false;      // that click's release is not a click of its own
     QObject *m_pressOn = nullptr;   // the last left press on a list, for a double-click Qt missed
     quint64 m_pressTime = 0;

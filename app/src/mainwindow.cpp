@@ -4663,11 +4663,27 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         const QPoint at = static_cast<QMouseEvent *>(event)->globalPosition().toPoint();
         if (popup && !popup->rect().contains(popup->mapFromGlobal(at)))
             m_videoPage->popupClosedByClick();
-        // On the button that opened it, that same click opened it again: it
-        // only closes it (Batin, 2026-12-28).
+    }
+    // On the button that opened it, a click closes the menu as a button is
+    // clicked: when let go, not on the press, which felt wrong beside its
+    // opening (Batin, 2026-12-28). The menu would close on the press, and the
+    // button open it again; so neither sees this click.
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick ||
+        event->type() == QEvent::MouseButtonRelease) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        QWidget *popup = QApplication::activePopupWidget();
         const auto *opener = popup ? popup->property("opener").value<QWidget *>() : nullptr;
-        if (opener && opener->rect().contains(opener->mapFromGlobal(at)))
-            popup->setAttribute(Qt::WA_NoMouseReplay);
+        const bool on = opener && opener->rect().contains(opener->mapFromGlobal(mouse->globalPosition().toPoint()));
+        if (event->type() != QEvent::MouseButtonRelease) {
+            m_openerDown = on && mouse->button() == Qt::LeftButton;
+            if (m_openerDown)
+                return true;
+        } else if (m_openerDown && mouse->button() == Qt::LeftButton) {
+            m_openerDown = false;
+            if (on)
+                popup->close();
+            return true;
+        }
     }
     // Ctrl + click on a video (the wheel's click is asked in AutoScroll,
     // which has it first). Its release, or a quick second press, does nothing.
@@ -12688,7 +12704,17 @@ void MainWindow::showNotifications()
     // The menu measures an action again only when told it changed.
     panel->onResized = [panel, action] { action->setData(panel->height()); };
     connect(&menu, &QMenu::aboutToHide, &menu, [&menu] { fadeAway(&menu); });
+    // The bell stays lit while its menu is open, and under the mouse after.
+    const auto lit = [this](bool open) {
+        m_bellButton->setAttribute(Qt::WA_UnderMouse, m_bellButton->rect().contains(m_bellButton->mapFromGlobal(QCursor::pos())));
+        m_bellButton->setProperty("lit", open);
+        m_bellButton->style()->unpolish(m_bellButton);
+        m_bellButton->style()->polish(m_bellButton);
+        m_bellButton->update();
+    };
+    lit(true);
     menu.exec(under - QPoint(menu.sizeHint().width(), 0));
+    lit(false);
 }
 
 QString MainWindow::videoFormat(int height) const
