@@ -31,6 +31,7 @@ const path = require("path");
 const zlib = require("zlib");
 const crypto = require("crypto");
 const names = require("./names.cjs");
+const spoken = require("./spoken.cjs");
 
 const BASE = path.join(process.env.LOCALAPPDATA || os.tmpdir(), "TheTakanosu", "Ghost Engine", "translate");
 const SETTINGS = "https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/";
@@ -404,7 +405,10 @@ async function run() {
       if (e instanceof Stop && e.code === 4 && job.asked) return youTubes();
       throw e;
     }
-    if (from === "en") translate = names.keeping(translate, names.find(list.map(s => s.text)), to);
+    if (from === "en") {
+      const texts = list.map(s => s.text), kept = names.find(texts);
+      translate = spoken.said(names.keeping(translate, kept, to), texts, kept, to);
+    }
     let wrote = Date.now();
     for (let i = 0; i < order.length;) {
       const some = order.slice(i, i + (i ? 32 : 12));

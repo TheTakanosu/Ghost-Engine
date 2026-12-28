@@ -963,6 +963,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
         }},
         {QStringLiteral("1.8.8"), {
             "Names stay names in subtitles translated on your PC: a player called Shadow is no longer turned into the word for a shadow, and the Game Awards stay the Game Awards. For English videos.",
+            "Those subtitles also understand people better: shouting, stammering, the slang of games and sounds like [laughter] no longer come out as nonsense.",
         }},
         {QStringLiteral("1.8.7"), {
             "Music starts at the volume you left it at, as videos do. Want the same level every time? Settings > Playback > Starting volume. If you had set a level of your own, it stays.",
