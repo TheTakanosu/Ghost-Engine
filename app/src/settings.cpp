@@ -1,3 +1,4 @@
+#include "fadingmenu.h"
 #include "settings.h"
 #include "subtitlelook.h"
 #include "updates.h"
@@ -709,14 +710,24 @@ QString languageName(const QString &code)
 // Subtitles: on or off in videos, and the languages in order. The first
 // a video has is shown (Batın: "Default", then "Preferred", then the rest),
 // dragged up and down to change the order; English to begin with.
+void SettingsPage::setSubtitlesOn(bool on)
+{
+    if (!m_subtitlesOn)
+        return;
+    const QSignalBlocker quiet(m_subtitlesOn);
+    m_subtitlesOn->setChecked(on);
+    m_subtitlesOn->update();
+}
+
 QWidget *SettingsPage::buildSubtitles()
 {
     QVBoxLayout *subs;
     auto *subsCard = card("Subtitles", subs);
     auto *on = new ToggleSwitch;
     addRow(subs, "Turn subtitles on in videos",
-           "Off: a video opens without them, and the subtitle button under it still has them.", on);
+           "As you left them at the last video: the subtitle button and C turn this on and off too.", on);
     on->setChecked(QSettings().value("subs/on", false).toBool());
+    m_subtitlesOn = on;
 
     // YouTube mostly refuses its own (429): made by Firefox's translator.
     auto *here = new ToggleSwitch;
@@ -784,6 +795,7 @@ QWidget *SettingsPage::buildSubtitles()
         const QStringList langs = codes();
         QSettings().setValue("subs/on", on->isChecked());
         QSettings().setValue("subs/langs", langs);
+        QSettings().remove("subs/first");   // the order here is the one meant
         // mpv shows the first of these a video has; yt-dlp fetches them.
         mpvconf::setOption("ghost-sub-langs", langs.join(','));
         mpvconf::setValue("slang", on->isChecked() ? langs.join(',') : QString());
@@ -797,7 +809,7 @@ QWidget *SettingsPage::buildSubtitles()
         QListWidgetItem *item = list->itemAt(at);
         if (!item)
             return;
-        QMenu menu(list);
+        FadingMenu menu(list);
         QAction *remove = menu.addAction(QStringLiteral("Remove %1").arg(languageName(item->data(Qt::UserRole).toString())));
         remove->setEnabled(list->count() > 1);   // one language is always there
         if (menu.exec(list->viewport()->mapToGlobal(at)) == remove) {
@@ -808,13 +820,13 @@ QWidget *SettingsPage::buildSubtitles()
     const std::function<void()> saveFn = save;
     connect(add, &QPushButton::clicked, this, [add, list, codes, saveFn] {
         const QStringList have = codes();
-        QMenu menu(add);
+        FadingMenu menu(add);
         QMenu *more = nullptr;
         for (int i = 0; i < int(std::size(kCommon) + std::size(kMore)); ++i) {
             const bool common = i < int(std::size(kCommon));
             const Language &l = common ? kCommon[i] : kMore[i - std::size(kCommon)];
             if (!common && !more)
-                more = menu.addMenu("More languages");
+                more = menu.addFading("More languages");
             const QString code = QString::fromLatin1(l.code);
             QAction *a = (common ? &menu : more)->addAction(QString::fromLatin1(l.name));
             a->setEnabled(!have.contains(code));
@@ -1099,7 +1111,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     // find again, so they are listed here.
     auto *never = new QPushButton("Show");
     connect(never, &QPushButton::clicked, this, [this, never] {
-        QMenu menu(never);
+        FadingMenu menu(never);
         const QList<taste::Hidden> songs = taste::hiddenSongs();
         // A line of its own: the menu's look leaves a section's title out.
         menu.addAction(songs.isEmpty() ? QStringLiteral("None yet") : QStringLiteral("Click one to play it again:"))->setEnabled(false);

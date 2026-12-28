@@ -1,3 +1,4 @@
+#include "fadingmenu.h"
 #include "mainwindow.h"
 
 #include "authorcard.h"
@@ -527,7 +528,7 @@ MainWindow::MainWindow()
     // Discord does not give apps the user's own.
     m_profilePage->setBanner(QPixmap(dataFile(QStringLiteral("profile-banner.jpg"))));
     m_profilePage->onBannerMenu = [this](const QPoint &global) {
-        QMenu menu(this);
+        FadingMenu menu(this);
         menu.addAction("Change banner...", this, [this] {
             const QString file = QFileDialog::getOpenFileName(this, "Choose a banner",
                 QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
@@ -601,7 +602,7 @@ MainWindow::MainWindow()
             m_searchPage->playRadio(it);
     };
     m_profilePage->onFeaturedMenu = [this](const QPoint &global) {
-        QMenu menu(this);
+        FadingMenu menu(this);
         if (!QSettings().value("profile/songLines").toString().isEmpty())
             menu.addAction("Remove the lines", this, [this] {
                 QSettings settings;
@@ -892,7 +893,7 @@ MainWindow::MainWindow()
     AutoScroll::taken = [this](QWidget *on, QMouseEvent *mouse) { return tabClick(on, mouse); };
     m_videoPage->onListMenu = [this](const QString &target, const QString &title, const QPoint &at) {
         const QString id = idForTarget(target);
-        QMenu menu(this);
+        FadingMenu menu(this);
         bool inList = false;
         for (const QVariant &e : m_mpv.property("playlist").toList())
             inList = inList || e.toMap().value("filename").toString() == target;
@@ -1085,6 +1086,7 @@ MainWindow::MainWindow()
     m_videoPage->onToggleSubtitles = [this] { toggleSubtitles(); };
     m_videoPage->onSubtitle = [this](const QVariant &sid) {
         m_subtitlePicked.start();
+        keepSubtitles(sid);
         m_mpv.setProperty("sid", sid);
     };
     m_videoPage->onSpeed = [this](double s) { m_mpv.setProperty("speed", s); };
@@ -1117,7 +1119,7 @@ MainWindow::MainWindow()
         const ytmusic::Item it = playingVideoItem();
         if (it.id.isEmpty())
             return;
-        QMenu menu(this);
+        FadingMenu menu(this);
         bool kept = false;
         for (const ytmusic::Item &w : watchLater())
             kept = kept || w.id == it.id;
@@ -1820,11 +1822,12 @@ MainWindow::MainWindow()
     m_searchPage->onImportSubscriptions = [this] { importSubscriptions(); };
     // To a player already open too: its next video asks yt-dlp for these
     // and shows the first it has.
+    m_lastSubtitle = QSettings().value("subs/last").toString();
     m_settings->onSubtitlesChanged = [this](bool on, const QStringList &languages) {
         if (!m_mpv.connected())
             return;
         m_mpv.command({"change-list", "script-opts", "append", "ghost-sub-langs=" + languages.join(',')});
-        m_mpv.setProperty("slang", on ? languages.join(',') : QString());
+        m_mpv.setProperty("slang", on ? subtitleOrder(languages) : QString());
     };
     m_settings->onLocalTranslate = [this](bool on) {
         if (m_mpv.connected())
@@ -2639,6 +2642,7 @@ MainWindow::MainWindow()
             importStray(false);
     });
 
+    FadingMenu::watch();
     qApp->installEventFilter(this);
     // Closing the app crashed it (GhostEngine-crash.txt, 1.6.0, twice on
     // 2026-12-02): the window's children go one by one, and a yt-dlp still
@@ -2957,7 +2961,7 @@ QWidget *MainWindow::buildTopBar()
     // Right-clicked: the profile's menu, with the private session.
     m_profileButton->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_profileButton, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
-        QMenu menu(this);
+        FadingMenu menu(this);
         menu.addAction("Profile", this, &MainWindow::showProfile);
         QAction *priv = menu.addAction("Private session", this, [this](bool on) { setPrivateSession(on); });
         priv->setCheckable(true);
@@ -3021,7 +3025,7 @@ QWidget *MainWindow::buildTopBar()
     connect(m_updateButton, &QPushButton::clicked, this, &MainWindow::showUpdates);
     m_updateButton->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_updateButton, &QWidget::customContextMenuRequested, this, [this](const QPoint &at) {
-        QMenu menu(this);
+        FadingMenu menu(this);
         menu.addAction(QStringLiteral("Hide this update"), this, [this] {
             QSettings().setValue("updates/hidden", updateSignature());
             m_updateButton->hide();
@@ -3114,15 +3118,6 @@ QWidget *MainWindow::buildTopBar()
     m_bellDot->hide();
     m_bellButton->hide();   // shown by the YouTube layout (it was on the music side too, seen in Sandbox)
     connect(m_bellButton, &QPushButton::clicked, this, &MainWindow::showNotifications);
-    // Pressed while its menu still fades: the fading waits for the click, or
-    // the menu was gone for a moment before it came back.
-    const auto fading = [this](bool wait) {
-        auto *leaving = findChild<QLabel *>(QStringLiteral("menuLeaving"), Qt::FindDirectChildrenOnly);
-        if (auto *fade = leaving ? leaving->findChild<QVariantAnimation *>() : nullptr)
-            fade->setPaused(wait);
-    };
-    connect(m_bellButton, &QPushButton::pressed, this, [fading] { fading(true); });
-    connect(m_bellButton, &QPushButton::released, this, [fading] { fading(false); });
     m_chromeButtons << m_bellButton;   // clicked, not a place to drag the window by
     row->addWidget(m_bellButton);
     row->addWidget(m_profileButton);
@@ -3296,7 +3291,7 @@ QWidget *MainWindow::buildLibrary()
             return;
         const QString folder = item->data(tiles::kFolderRole).toString();
         if (!folder.isEmpty()) {
-            QMenu menu(this);
+            FadingMenu menu(this);
             const QString folderKey = item->data(tiles::kKeyRole).toString();
             menu.addAction(item->data(tiles::kPinnedRole).toBool() ? "Unpin folder" : "Pin folder", this,
                            [this, folderKey] { togglePin(folderKey); });
@@ -3339,7 +3334,7 @@ void MainWindow::showPlaylistMenu(int index, const QPoint &at)
         return;
     const Playlist list = all[index];
     const QString path = list.path;
-    QMenu menu(this);
+    FadingMenu menu(this);
     menu.addAction("Play", this, [this, path] { play(path); });
     menu.addAction("Shuffle", this, [this, path] { play(path, true); });
     const QString listKey = QFileInfo(path).fileName();
@@ -3351,7 +3346,7 @@ void MainWindow::showPlaylistMenu(int index, const QPoint &at)
     const QString home = Library::homeFolder();
     const QString dir = QDir::cleanPath(QFileInfo(path).absolutePath());
     if (dir.compare(home, Qt::CaseInsensitive) == 0 || dir.startsWith(home + '/', Qt::CaseInsensitive)) {
-        QMenu *into = menu.addMenu("Move to folder");
+        QMenu *into = menu.addFading("Move to folder");
         for (const QString &f : m_library.subfolders())
             if (f != list.folder)
                 into->addAction(f, this, [this, path, f] { moveToFolder(path, f); });
@@ -3437,7 +3432,7 @@ void MainWindow::setLibraryCompact(bool compact)
 
 void MainWindow::showLibraryMenu(const QPoint &at)
 {
-    QMenu menu(this);
+    FadingMenu menu(this);
     menu.addAction("New playlist...", this, [this] { newPlaylist(); });
     menu.addAction("New folder...", this, [this] { newFolder(); });
     menu.addAction("Import from Spotify...", this, &MainWindow::importSpotify);
@@ -4115,7 +4110,7 @@ QWidget *MainWindow::buildPlaylistPage()
     m_videoSort->setCursor(Qt::PointingHandCursor);
     m_videoSort->hide();
     connect(m_videoSort, &QPushButton::clicked, this, [this] {
-        QMenu menu(this);
+        FadingMenu menu(this);
         const auto add = [&](const QString &text, SortKey key, bool down) {
             QAction *a = menu.addAction(text, this, [this, key, down] { sortVideos(key, down); });
             a->setCheckable(true);
@@ -4257,7 +4252,7 @@ QWidget *MainWindow::buildPlaylistPage()
             item->setSelected(true);
         }
         const int count = m_songs->selectedItems().size();
-        QMenu menu(this);
+        FadingMenu menu(this);
         menu.addAction("Play", this, [this, item] { playOpen(m_songs->row(item)); });
         if (count == 1) {
             const QString target = item->data(Qt::UserRole).toString();
@@ -4299,7 +4294,7 @@ QWidget *MainWindow::buildPlaylistPage()
             if (picked.size() == 1)
                 neverAction(&menu, picked.first().target, picked.first().title);
         }
-        QMenu *to = menu.addMenu(count > 1 ? QStringLiteral("Add %1 %2 to playlist").arg(count).arg(m_videoGrid ? "videos" : "songs") : QStringLiteral("Add to playlist"));
+        QMenu *to = menu.addFading(count > 1 ? QStringLiteral("Add %1 %2 to playlist").arg(count).arg(m_videoGrid ? "videos" : "songs") : QStringLiteral("Add to playlist"));
         to->addAction("New playlist...", this, [this] { newPlaylist(QString(), true, m_library.playlists().value(m_open).audio); });
         to->addSeparator();
         const QString here = m_library.playlists().value(m_open).path;
@@ -6256,7 +6251,7 @@ void MainWindow::toggleSubtitles()
             continue;
         const QString name = t.value("lang").toString() + QLatin1Char('|') + t.value("title").toString();
         if (t.value("selected").toBool()) {
-            m_lastSubtitle = name;
+            keepSubtitles(QStringLiteral("no"));
             m_mpv.setProperty("sid", "no");
             return;
         }
@@ -6274,7 +6269,50 @@ void MainWindow::toggleSubtitles()
     if (first.isValid()) {
         m_subtitlePicked.start();
         m_mpv.setProperty("sid", last.isValid() ? last : first);
+        keepSubtitles(last.isValid() ? last : first);
     }
+}
+
+void MainWindow::keepSubtitles(const QVariant &sid)
+{
+    // Turned on or off at one video, they are so at the next, as on YouTube;
+    // each video opened without them unless Settings said otherwise (Batin
+    // missed them, 2026-12-24). In the language picked, then those of Settings.
+    QSettings settings;
+    bool on = false;
+    QString lang;
+    for (const QVariant &v : m_mpv.property("track-list").toList()) {
+        const QVariantMap t = v.toMap();
+        if (t.value("type").toString() != QLatin1String("sub"))
+            continue;
+        const QString code = t.value("lang").toString();
+        if (t.value("id") == sid) {
+            on = true;
+            lang = QString(code).remove(QStringLiteral("-orig"));
+        }
+        if (t.value("id") == sid || (sid.toString() == QLatin1String("no") && t.value("selected").toBool()))
+            m_lastSubtitle = code + QLatin1Char('|') + t.value("title").toString();
+    }
+    if (sid.toString() != QLatin1String("no") && !on)
+        return;   // no such track
+    settings.setValue("subs/last", m_lastSubtitle);
+    settings.setValue("subs/on", on);
+    if (on)
+        settings.setValue("subs/first", lang);
+    const QString order = on ? subtitleOrder(settings.value("subs/langs", QStringList{"en"}).toStringList()) : QString();
+    mpvconf::setValue("slang", order);
+    m_mpv.setProperty("slang", order);
+    m_settings->setSubtitlesOn(on);
+}
+
+QString MainWindow::subtitleOrder(const QStringList &languages)
+{
+    // The one picked last comes first, while Settings still has it.
+    QString first = QSettings().value("subs/first").toString();
+    QStringList order = languages;
+    if (order.removeAll(first) > 0)
+        order.prepend(first);
+    return order.join(',');
 }
 
 void MainWindow::captionsSaid(const QString &json)
@@ -7141,7 +7179,7 @@ QWidget *MainWindow::buildYouTubeSidebar()
         if (!item || item->data(Qt::UserRole).toString().isEmpty())
             return;
         const QString id = item->data(Qt::UserRole).toString(), name = item->data(kChannelNameRole).toString();
-        QMenu menu(this);
+        FadingMenu menu(this);
         if (m_liveNow.contains(id) && m_searchPage->onPlay)
             menu.addAction(QStringLiteral("Watch live"), this, [this, id, name] {
                 const ytmusic::Item live = m_liveNow.value(id);
@@ -12415,7 +12453,7 @@ void MainWindow::foundMenu(const QVector<ytmusic::Item> &items, const QPoint &gl
     if (items.isEmpty())
         return;
     const bool videos = items.first().kind == ytmusic::Kind::Video;
-    QMenu menu(this);
+    FadingMenu menu(this);
     menu.addAction(items.size() > 1 ? QStringLiteral("Play these %1").arg(items.size()) : QStringLiteral("Play"), this,
                    [this, items, videos] {
                        m_startSeconds = videos ? keptSecond(items.first().id) : 0;
@@ -12484,7 +12522,7 @@ void MainWindow::foundMenu(const QVector<ytmusic::Item> &items, const QPoint &gl
             menu.addAction(QStringLiteral("Show less from %1").arg(it.artist), this,
                            [this, it] { m_searchPage->showLess(it.channelId); });
     }
-    QMenu *to = menu.addMenu(items.size() > 1 ? QStringLiteral("Add %1 songs to playlist").arg(items.size()) : QStringLiteral("Add to playlist"));
+    QMenu *to = menu.addFading(items.size() > 1 ? QStringLiteral("Add %1 songs to playlist").arg(items.size()) : QStringLiteral("Add to playlist"));
     QVector<PlaylistEntry> entries;
     for (const ytmusic::Item &it : items)
         entries << PlaylistEntry{it.lineTitle(), it.target(), {}};
@@ -12599,68 +12637,6 @@ protected:
     }
 };
 
-// The bell's menu goes softly: gone within a frame of the press, it felt
-// broken (Batin, 2026-12-28). The menu itself closes at once, so the next
-// click is never kept waiting; its picture fades in its place.
-static QLabel *pictureOf(QWidget *menu)
-{
-    auto *left = new QLabel(menu->parentWidget(), Qt::ToolTip | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint |
-                                                      Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus);
-    left->setAttribute(Qt::WA_TranslucentBackground);
-    left->setAttribute(Qt::WA_ShowWithoutActivating);
-    left->setStyleSheet(QStringLiteral("QLabel { background: transparent; border: none; padding: 0; }"));
-    left->setGeometry(menu->geometry());
-    left->setWindowOpacity(0.0);
-    left->show();
-    return left;
-}
-
-static void fadeAway(QWidget *menu, QLabel *left)
-{
-    left->setObjectName(QStringLiteral("menuLeaving"));
-    left->setPixmap(menu->grab());
-    left->setGeometry(menu->geometry());
-    left->repaint();
-    left->setWindowOpacity(1.0);
-    DwmFlush();   // on the screen before the menu leaves it
-    auto *fade = new QVariantAnimation(left);
-    fade->setDuration(160);
-    fade->setStartValue(1.0);
-    fade->setEndValue(0.0);
-    fade->setEasingCurve(QEasingCurve::OutQuad);   // seen to answer at once
-    const QPoint at = left->pos();
-    QObject::connect(fade, &QVariantAnimation::valueChanged, left, [left, at](const QVariant &v) {
-        left->setWindowOpacity(v.toDouble());
-        left->move(at - QPoint(0, qRound(6 * (1.0 - v.toDouble()))));   // back towards the bell
-    });
-    QObject::connect(fade, &QVariantAnimation::finished, left, &QObject::deleteLater);
-    fade->start();
-}
-
-// Its picture is there before it goes, in a window made ready, unseen, while
-// the menu is open: a new window's first picture comes a moment late, and the
-// menu was gone and back before it faded, a flash (Batin, 2026-12-28; seen
-// frame by frame).
-class FadingMenu : public QMenu {
-public:
-    using QMenu::QMenu;
-    ~FadingMenu() override { delete m_left; }
-    void setVisible(bool visible) override
-    {
-        if (!visible && isVisible()) {
-            fadeAway(this, m_left ? m_left.data() : pictureOf(this));
-            m_left = nullptr;   // goes by itself
-        }
-        // Before the menu: a window shown over an open menu closed it.
-        if (visible && !m_left)
-            m_left = pictureOf(this);
-        QMenu::setVisible(visible);
-    }
-
-private:
-    QPointer<QLabel> m_left;
-};
-
 // The hand stays over the bell while its menu is open: it turned to an arrow
 // under a mouse that had not moved.
 void MainWindow::bellHand(bool open)
@@ -12686,15 +12662,6 @@ void MainWindow::bellHand(bool open)
 
 void MainWindow::showNotifications()
 {
-    // Opened again while it was still fading: what is left of it stays until
-    // the menu is there, or there was a hole between the two.
-    const QPointer<QLabel> leaving = findChild<QLabel *>(QStringLiteral("menuLeaving"), Qt::FindDirectChildrenOnly);
-    if (leaving) {
-        leaving->setObjectName(QString());
-        if (auto *fade = leaving->findChild<QVariantAnimation *>())
-            fade->stop();
-        QTimer::singleShot(60, leaving, &QObject::deleteLater);
-    }
     QSettings settings;
     QJsonArray news = QJsonDocument::fromJson(settings.value("youtube/notifications").toByteArray()).array();
     QList<Notice> notices;
@@ -12897,7 +12864,7 @@ void MainWindow::playlistTileMenu(int index, const QPoint &global)
     if (index < 0 || index >= all.size())
         return;
     const Playlist p = all[index];
-    QMenu menu(this);
+    FadingMenu menu(this);
     menu.addAction("Play", this, [this, p] { play(p.path); });
     menu.addAction("Shuffle", this, [this, p] { play(p.path, true); });
     menu.addAction("Add to queue", this, [this, p] { queueSongs(p.readEntries(), false); });
@@ -13204,7 +13171,7 @@ void MainWindow::tabMenu(int index, const QPoint &global)
     if (index < 0 || index >= m_tabStrip->tabs.size())
         return;
     const VideoTab tab = m_tabStrip->tabs[index];
-    QMenu menu(this);
+    FadingMenu menu(this);
     menu.addAction(index == m_tabStrip->current ? QStringLiteral("Go to video") : QStringLiteral("Play"), this,
                    [this, index] { pickTab(index); });
     if (!tab.id.isEmpty())
@@ -13568,7 +13535,7 @@ void MainWindow::likeMenu(const QString &target, const QString &title, const QPo
 {
     if (target.isEmpty())
         return;
-    QMenu menu(this);
+    FadingMenu menu(this);
     if (likedHas(target)) {
         menu.addAction("Remove from Liked songs", this, [this, target, title] { toggleLiked(target, title); });
     }
@@ -14090,7 +14057,7 @@ QWidget *MainWindow::buildRecommended()
         if (!item)
             return;
         const int row = m_recList->row(item);
-        QMenu menu(this);
+        FadingMenu menu(this);
         menu.addAction("Add to this playlist", this, [this, row] { addRecommended(row); });
         menu.addAction("Play with its radio", this, [this, row] { m_searchPage->playRadio(m_recShown.value(row)); });
         menu.addAction("Go to artist", this, [this, row] { goToArtist(m_recShown.value(row).artist); });
@@ -14346,7 +14313,7 @@ void MainWindow::setPrivateSession(bool on)
 
 void MainWindow::sleepMenu(const QPoint &global)
 {
-    QMenu menu(this);
+    FadingMenu menu(this);
     const bool on = m_sleep.isActive() || m_sleepAtSongEnd;
     QString state = QStringLiteral("Sleep timer");
     if (m_sleep.isActive())
@@ -14573,7 +14540,7 @@ void MainWindow::historyMenu(bool forward, const QPoint &global)
     if (places.isEmpty())
         return;
     WideMenuIcons wide;   // before the menu: it outlives it
-    QMenu menu(this);
+    FadingMenu menu(this);
     menu.setStyle(&wide);
     const int shown = qMin<int>(places.size(), 15);
     for (int i = 0; i < shown; ++i) {

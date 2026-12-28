@@ -1,3 +1,4 @@
+#include "fadingmenu.h"
 #include "lyrics.h"
 
 #include "theme.h"
@@ -588,7 +589,7 @@ void LyricsView::contextMenuEvent(QContextMenuEvent *event)
 {
     if (!m_state.isEmpty())
         return;
-    QMenu menu(this);
+    FadingMenu menu(this);
     if (m_selFrom >= 0)
         menu.addAction("Copy selected lines\tCtrl+C", this, &LyricsView::copyLyrics);
     menu.addAction("Copy all lyrics", this, [this] {

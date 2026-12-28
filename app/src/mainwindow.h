@@ -333,6 +333,8 @@ private:
     void showShortcuts();
     void runShortcut(const QString &action);
     void toggleSubtitles();
+    void keepSubtitles(const QVariant &sid);   // on or off, and in which language, for the next videos
+    static QString subtitleOrder(const QStringList &languages);
     void captionsSaid(const QString &json);   // captions.lua: a translation refused, or here after all
     QElapsedTimer m_subtitlePicked;  // since one was picked by hand
     QElapsedTimer m_captionsTold;

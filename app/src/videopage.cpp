@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "fadingmenu.h"
 #include "elidedlabel.h"
 #include "videopage.h"
 
@@ -1475,7 +1476,7 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     m_moreActions->setText(QString(QChar(0xE712)));
     m_moreActions->setToolTip("More");
     connect(m_moreActions, &QPushButton::clicked, this, [this] {
-        QMenu menu(this);
+        FadingMenu menu(this);
         if (!m_songVideo)
             menu.addAction(QStringLiteral("Open in mpv's window"), this, [this] { if (onPopOut) onPopOut(); });
         if (!m_link.isEmpty()) {
@@ -1991,7 +1992,7 @@ QWidget *VideoPage::buildControls()
     // Subtitles, quality and speed open note menus, as YouTube's gear does.
     m_subs = glyphButton(QString(QChar(0xE7F0)), "Subtitles");
     connect(m_subs, &QPushButton::clicked, this, [this] {
-        QMenu menu(this);
+        FadingMenu menu(this);
         bool any = false;
         bool on = false;
         // The video's own first, YouTube's machine translations apart
@@ -2037,7 +2038,7 @@ QWidget *VideoPage::buildControls()
     });
     m_quality = textButton(QStringLiteral("Auto"), "Quality");
     connect(m_quality, &QPushButton::clicked, this, [this] {
-        QMenu menu(this);
+        FadingMenu menu(this);
         QList<int> heights;
         for (int h : kHeights)
             if (h == 0 || m_maxHeight <= 0 || h <= m_maxHeight)
@@ -2055,7 +2056,7 @@ QWidget *VideoPage::buildControls()
     });
     m_speed = textButton(QStringLiteral("1x"), "Speed");
     connect(m_speed, &QPushButton::clicked, this, [this] {
-        QMenu menu(this);
+        FadingMenu menu(this);
         // Any speed up to 5x on a slider, applied as it moves; the usual
         // ones below it (a friend of Batin's watches at 3.5x, 2026-12-05).
         auto *row = new QWidget;
@@ -2127,7 +2128,7 @@ QWidget *VideoPage::buildControls()
     }
     m_barMenu = glyphButton(QString(QChar(0xE700)), "Autoplay, repeat, listen only, audio language");
     connect(m_barMenu, &QPushButton::clicked, this, [this] {
-        QMenu menu(this);
+        FadingMenu menu(this);
         QAction *autoplay = menu.addAction(QStringLiteral("Autoplay"));
         autoplay->setCheckable(true);
         autoplay->setChecked(static_cast<FlatButton *>(m_autoplay)->isOn());
@@ -2144,7 +2145,7 @@ QWidget *VideoPage::buildControls()
         }
         if (!m_tracks2.isEmpty()) {
             menu.addSeparator();
-            QMenu *lang = menu.addMenu(QStringLiteral("Audio language"));
+            QMenu *lang = menu.addFading(QStringLiteral("Audio language"));
             QAction *first = lang->addAction(m_originalLang.isEmpty() ? QStringLiteral("Original")
                                                                        : QStringLiteral("Original (%1)").arg(m_trackName.value(m_originalLang, m_originalLang)));
             first->setCheckable(true);
@@ -2170,7 +2171,7 @@ QWidget *VideoPage::buildControls()
     m_audio = textButton(QStringLiteral("EN"), "Audio language");
     m_audio->hide();
     connect(m_audio, &QPushButton::clicked, this, [this] {
-        QMenu menu(this);
+        FadingMenu menu(this);
         QAction *first = menu.addAction(m_originalLang.isEmpty() ? QStringLiteral("Original")
                                                                  : QStringLiteral("Original (%1)").arg(m_trackName.value(m_originalLang, m_originalLang)));
         first->setCheckable(true);

@@ -69,6 +69,7 @@ class SettingsPage : public QWidget {
 public:
     explicit SettingsPage(QWidget *parent = nullptr);
     QWidget *buildSubtitles();
+    void setSubtitlesOn(bool on);   // turned on or off at a video: the switch follows, nothing is saved
 
     // Told when a setting the rest of the app shows changes.
     std::function<void()> onLookChanged;
@@ -144,6 +145,7 @@ public:
 
 private:
     class ToggleSwitch *m_recommended = nullptr;
+    class ToggleSwitch *m_subtitlesOn = nullptr;
     class ToggleSwitch *m_sbOn = nullptr;
     class ToggleSwitch *m_sbMore = nullptr;
     class ToggleSwitch *m_sbMusic = nullptr;

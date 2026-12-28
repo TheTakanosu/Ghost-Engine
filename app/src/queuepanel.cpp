@@ -1,3 +1,4 @@
+#include "fadingmenu.h"
 #include "queuepanel.h"
 
 #include "theme.h"
@@ -585,7 +586,7 @@ void QueuePanel::menuFor(QListWidgetItem *item, const QPoint &global)
         if (r >= 0 && r < rows.size() && rows[r].kind == Row::Song && (recent || !rows[r].playing))
             picked << rows[r].index;
     const int count = int(picked.size());
-    QMenu menu(this);
+    FadingMenu menu(this);
     if (recent) {
         if (count <= 1)
             menu.addAction("Play", this, [this, row] { if (onPlayRecent) onPlayRecent(row.index); });
