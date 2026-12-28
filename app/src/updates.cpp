@@ -961,6 +961,9 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "A playlist brought over from Spotify now keeps each song's length, and the upload that runs as long is the one that plays, not a slowed or a live one. Import a list again to give it the lengths.",
             "Fixes: another video opens at the top of its page, not where the last one was scrolled to; a song whose video is gone from YouTube opens from another upload in seconds, without starting the next song first; a song YouTube refuses for a moment, or opens only signed in, is opened again without jumping to the next one and back; the small video no longer covers the song bar's Play button, can't be shrunk to a speck any more, pinned over other windows stays where you put it, and it no longer leaves an empty frame behind; the app no longer closes when a video playlist just fits the window; skipping forward works again after the connection drops for a moment; a click that closes a menu no longer pauses the video.",
         }},
+        {QStringLiteral("1.8.8"), {
+            "Names stay names in subtitles translated on your PC: a player called Shadow is no longer turned into the word for a shadow, and the Game Awards stay the Game Awards. For English videos.",
+        }},
         {QStringLiteral("1.8.7"), {
             "Music starts at the volume you left it at, as videos do. Want the same level every time? Settings > Playback > Starting volume. If you had set a level of your own, it stays.",
             "The volume bar is even from end to end: quiet levels are no longer next to silence, and it still opens up near the top. Everything sounds as loud as it did, only the number beside it is another. The bars end at 100% now; Settings > Playback > Louder than 100% brings back 130%.",

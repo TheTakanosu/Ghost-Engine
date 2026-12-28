@@ -77,6 +77,7 @@ jobs:
             "mpv\scripts\cookies.lua",
             "mpv\scripts\captions.lua",
             "mpv\captions\captions.cjs",
+            "mpv\captions\names.cjs",
             "mpv\captions\bergamot-translator.js",
             "mpv\scripts\songmatch.lua",
             "mpv\scripts\rpc_exporter.lua",

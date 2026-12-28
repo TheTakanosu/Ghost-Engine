@@ -184,7 +184,12 @@ mp.add_hook("on_preloaded", 60, function()
     for _, t in ipairs(ours) do mp.commandv("sub-remove", t.id) end
     for _, t in ipairs(add) do
         local video = t.source:match("[?&]v=([%w_-]+)") or "video"
-        local path = (dir .. "\\" .. video .. "." .. t.from .. (t.hand and "-written" or "") .. (t.to and "." .. t.to or "") .. ".vtt"):gsub("[^%w%-_.\\: ]", "")
+        local path = (dir .. "\\" .. video .. "." .. t.from .. (t.hand and "-written" or "") .. (t.to and "." .. t.to .. "-2" or "") .. ".vtt"):gsub("[^%w%-_.\\: ]", "")
+        if t.to then   -- translated before names were kept (1.8.7): made again, from the text on the disk
+            local before = path:gsub("%-2%.vtt$", ".vtt")
+            os.remove(before)
+            os.remove(before .. ".json")
+        end
         if not utils.file_info(path) then
             local f = io.open(path, "wb")
             if f then
