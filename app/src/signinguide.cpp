@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "signinguide.h"
 
 #include "ghostdialog.h"
@@ -77,7 +78,7 @@ protected:
             play(QPointF(35, 53.5), 5, Qt::white);
             f.setPointSizeF(7.5);
             p.setFont(f);
-            pill(QRectF(80, 44, 54, 19), theme::accent(), c.onAccent, QStringLiteral("Sign in"));
+            pill(QRectF(80, 44, 54, 19), theme::accent(), c.onAccent, T("Sign in"));
         } else if (m_step == 2) {
             // The browser picked, its switch on.
             p.setBrush(line);
@@ -120,14 +121,14 @@ SignInGuide::SignInGuide(const QList<QPair<QString, QString>> &browsers, const Q
     : QDialog(parent), m_use(std::move(use)), m_current(current)
 {
     ghost::makeFrameless(this);
-    setWindowTitle(QStringLiteral("Signing in to YouTube"));
+    setWindowTitle(T("Signing in to YouTube"));
     setFixedWidth(560);
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(26, 22, 26, 22);
     box->setSpacing(0);
-    box->addWidget(words(QStringLiteral("Signing in to YouTube"), 14, "@textBright", 700));
+    box->addWidget(words(T("Signing in to YouTube"), 14, "@textBright", 700));
     box->addSpacing(6);
-    box->addWidget(words(QStringLiteral("You probably don't need this: nearly every song and video opens without it. It helps "
+    box->addWidget(words(T("You probably don't need this: nearly every song and video opens without it. It helps "
                                         "with the few YouTube shows only signed in, such as age-restricted ones, and when "
                                         "YouTube takes you for a bot."), 10, "@textBody"));
     box->addSpacing(16);
@@ -157,16 +158,16 @@ SignInGuide::SignInGuide(const QList<QPair<QString, QString>> &browsers, const Q
         return b;
     };
 
-    auto *first = step(1, QStringLiteral("Sign in to YouTube in your browser"),
-                       QStringLiteral("A second Google account is the safe choice: YouTube can restrict one it takes for a bot."));
-    auto *open = small(QStringLiteral("Open YouTube"));
+    auto *first = step(1, T("Sign in to YouTube in your browser"),
+                       T("A second Google account is the safe choice: YouTube can restrict one it takes for a bot."));
+    auto *open = small(T("Open YouTube"));
     connect(open, &QPushButton::clicked, this, [] { QDesktopServices::openUrl(QUrl(QStringLiteral("https://www.youtube.com/"))); });
     first->insertSpacing(3, 4);
     first->insertWidget(4, open, 0, Qt::AlignLeft);
 
-    auto *second = step(2, QStringLiteral("Choose that browser here"),
-                        browsers.isEmpty() ? QStringLiteral("None that can be read was found on this PC. Firefox works.")
-                                           : QStringLiteral("Firefox and its relatives work; Chrome and Edge lock their sign-in away."));
+    auto *second = step(2, T("Choose that browser here"),
+                        browsers.isEmpty() ? T("None that can be read was found on this PC. Firefox works.")
+                                           : T("Firefox and its relatives work; Chrome and Edge lock their sign-in away."));
     m_browser = new QComboBox;
     m_browser->setMinimumWidth(170);
     for (const auto &[name, value] : browsers)
@@ -194,23 +195,23 @@ SignInGuide::SignInGuide(const QList<QPair<QString, QString>> &browsers, const Q
     });
     connect(m_browser, &QComboBox::currentIndexChanged, this, [this] { showState(); });
 
-    step(3, QStringLiteral("Play it again"),
-         QStringLiteral("The sign-in is used only when something fails to open without it. Turn it off here or in Settings at any time."));
+    step(3, T("Play it again"),
+         T("The sign-in is used only when something fails to open without it. Turn it off here or in Settings at any time."));
 
-    auto *safe = words(QStringLiteral("Ghost Engine never asks for your password. When a song fails, yt-dlp, on this PC, reads the "
+    auto *safe = words(T("Ghost Engine never asks for your password. When a song fails, yt-dlp, on this PC, reads the "
                                       "sign-in from the browser and sends it to YouTube as the browser does, and to no one else."),
                        9.5, "@textBody");
     theme::style(safe, QStringLiteral("font-size: 9.5pt; color: @textBody; background: @raised; border-radius: 10px; padding: 10px 12px;"));
     box->addWidget(safe);
     box->addSpacing(16);
 
-    auto *file = new QPushButton(QStringLiteral("Use a cookies.txt file instead"));
+    auto *file = new QPushButton(T("Use a cookies.txt file instead"));
     file->setObjectName("link");
     file->setCursor(Qt::PointingHandCursor);
     connect(file, &QPushButton::clicked, this, [] {
         QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/TheTakanosu/Ghost-Engine/blob/main/docs/cookies.md#the-manual-way-cookiestxt")));
     });
-    auto *done = new QPushButton(QStringLiteral("Done"));
+    auto *done = new QPushButton(T("Done"));
     done->setCursor(Qt::PointingHandCursor);
     done->setDefault(true);
     theme::style(done, QStringLiteral("QPushButton { min-height: 36px; max-height: 36px; padding: 0 24px; border-radius: 9px;"
@@ -234,9 +235,9 @@ SignInGuide::SignInGuide(const QList<QPair<QString, QString>> &browsers, const Q
 void SignInGuide::showState()
 {
     const bool using_ = !m_current.isEmpty() && m_browser->currentData().toString() == m_current;
-    m_button->setText(using_ ? QStringLiteral("Stop using it") : QStringLiteral("Use its sign-in"));
+    m_button->setText(using_ ? T("Stop using it") : T("Use its sign-in"));
     m_state->setText(m_current.isEmpty() ? QStringLiteral(" ")
-                                         : QStringLiteral("\u2713 On: %1").arg(m_browser->itemText(qMax(0, m_browser->findData(m_current)))));
+                                         : T("\u2713 On: %1").arg(m_browser->itemText(qMax(0, m_browser->findData(m_current)))));
 }
 
 void SignInGuide::paintEvent(QPaintEvent *)

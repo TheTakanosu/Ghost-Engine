@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "songinfo.h"
 #include "ghostdialog.h"
 #include "theme.h"
@@ -35,7 +36,7 @@ static QString given(const QString &value)
 static QString dateText(const QString &yyyymmdd)
 {
     const QDate date = QDate::fromString(yyyymmdd, QStringLiteral("yyyyMMdd"));
-    return date.isValid() ? QLocale(QLocale::English).toString(date, QStringLiteral("MMM d, yyyy")) : QString();
+    return date.isValid() ? QLocale(lang::turkish() ? QLocale::Turkish : QLocale::English).toString(date, T("MMM d, yyyy")) : QString();
 }
 
 // A line nobody reading about a song wants: links, calls to follow or buy,
@@ -152,13 +153,13 @@ Facts parse(const QString &printed)
 
 bool SongInfoDialog::isVideo() const
 {
-    return m_kicker->text() == QLatin1String("VIDEO");
+    return m_kicker->text() == T("VIDEO");
 }
 
 void SongInfoDialog::setKicker(const QString &kicker)
 {
     m_kicker->setText(kicker);
-    setWindowTitle(isVideo() ? "About this video" : "About this song");
+    setWindowTitle(isVideo() ? T("About this video") : T("About this song"));
 }
 
 void SongInfoDialog::setCurious(const QList<QPair<QString, QString>> &rows)
@@ -200,7 +201,7 @@ void SongInfoDialog::showEvent(QShowEvent *event)
 
 SongInfoDialog::SongInfoDialog(const QString &title, const QString &artist, QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle("About this song");
+    setWindowTitle(T("About this song"));
     setAttribute(Qt::WA_DeleteOnClose);
     // The app's own frameless card, not a Windows window with a title bar
     // (Batin, 2026-12-18: the last windowed one left).
@@ -209,7 +210,7 @@ SongInfoDialog::SongInfoDialog(const QString &title, const QString &artist, QWid
 
     m_cover = new QLabel;
     m_cover->setFixedSize(150, 150);
-    auto *kicker = new QLabel("SONG");
+    auto *kicker = new QLabel(T("SONG"));
     kicker->setObjectName("kicker");
     m_kicker = kicker;
     auto *name = new QLabel(title);
@@ -219,7 +220,7 @@ SongInfoDialog::SongInfoDialog(const QString &title, const QString &artist, QWid
     auto *by = new QLabel(artist);
     by->setObjectName("videoChannel");
     by->setVisible(!artist.isEmpty());
-    m_status = new QLabel("Asking YouTube...");
+    m_status = new QLabel(T("Asking YouTube..."));
     m_status->setObjectName("statLabel");
     m_rows = new QGridLayout;
     m_rows->setHorizontalSpacing(14);
@@ -238,12 +239,12 @@ SongInfoDialog::SongInfoDialog(const QString &title, const QString &artist, QWid
     top->addWidget(m_cover, 0, Qt::AlignTop);
     top->addLayout(side, 1);
 
-    m_creditsTitle = new QLabel("Credits");
+    m_creditsTitle = new QLabel(T("Credits"));
     m_creditsTitle->setObjectName("panelTitle");
     m_credits = new QGridLayout;
     m_credits->setHorizontalSpacing(14);
     m_credits->setVerticalSpacing(4);
-    m_aboutTitle = new QLabel("From the YouTube page");
+    m_aboutTitle = new QLabel(T("From the YouTube page"));
     m_aboutTitle->setObjectName("panelTitle");
     m_about = new QLabel;
     m_about->setWordWrap(true);
@@ -252,14 +253,14 @@ SongInfoDialog::SongInfoDialog(const QString &title, const QString &artist, QWid
     for (QWidget *w : {static_cast<QWidget *>(m_creditsTitle), static_cast<QWidget *>(m_aboutTitle), static_cast<QWidget *>(m_about)})
         w->hide();
 
-    m_youtube = new QPushButton("Watch on YouTube");
+    m_youtube = new QPushButton(T("Watch on YouTube"));
     m_youtube->setObjectName("link");
     m_youtube->setCursor(Qt::PointingHandCursor);
     m_youtube->hide();
     connect(m_youtube, &QPushButton::clicked, this, [this] {
         QDesktopServices::openUrl(QUrl(QStringLiteral("https://www.youtube.com/watch?v=") + m_id));
     });
-    auto *close = new QPushButton("Close");
+    auto *close = new QPushButton(T("Close"));
     close->setObjectName("primary");
     close->setDefault(true);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
@@ -276,7 +277,7 @@ SongInfoDialog::SongInfoDialog(const QString &title, const QString &artist, QWid
     box->addLayout(m_credits);
     box->addWidget(m_aboutTitle);
     box->addWidget(m_about);
-    m_curiousTitle = new QLabel("For the curious");
+    m_curiousTitle = new QLabel(T("For the curious"));
     m_curiousTitle->setObjectName("panelTitle");
     m_curiousTitle->hide();
     m_curious = new QGridLayout;
@@ -334,14 +335,14 @@ void SongInfoDialog::setFacts(const songinfo::Facts &facts)
     m_id = facts.id;
     m_youtube->setVisible(!m_id.isEmpty());
     if (!facts.album.isEmpty())
-        addRow("Album", facts.album);
+        addRow(T("Album"), facts.album);
     if (!facts.released.isEmpty())
-        addRow("Released", facts.released);
+        addRow(T("Released"), facts.released);
     if (!facts.label.isEmpty())
-        addRow("Label", facts.label);
+        addRow(T("Label"), facts.label);
     m_status->setVisible(facts.isEmpty());
-    m_status->setText(isVideo() ? "YouTube has nothing more to say about this video."
-                                : "YouTube has nothing more to say about this song.");
+    m_status->setText(isVideo() ? T("YouTube has nothing more to say about this video.")
+                                : T("YouTube has nothing more to say about this song."));
     for (const auto &[role, who] : facts.credits) {
         auto *key = new QLabel(role);
         key->setObjectName("statLabel");
@@ -362,5 +363,5 @@ void SongInfoDialog::setFacts(const songinfo::Facts &facts)
 
 void SongInfoDialog::setFailed()
 {
-    m_status->setText("YouTube didn't answer. Try again in a moment.");
+    m_status->setText(T("YouTube didn't answer. Try again in a moment."));
 }

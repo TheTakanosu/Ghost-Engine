@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "listheader.h"
 #include <QBoxLayout>
 
@@ -162,11 +163,11 @@ QWidget *plainColumns()
     hash->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     row->addWidget(hash);
     row->addSpacing(4);
-    row->addWidget(label(QStringLiteral("Title")));
+    row->addWidget(label(T("Title")));
     row->addSpacing(6);
     row->addWidget(label(QStringLiteral("·")));
     row->addSpacing(6);
-    row->addWidget(label(QStringLiteral("Artist")));
+    row->addWidget(label(T("Artist")));
     row->addStretch(1);
     auto *clock = new ClockLabel;
     clock->setFixedSize(tiles::kDurationColumn, 18);

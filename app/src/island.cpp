@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "island.h"
 
 #include "icons.h"
@@ -119,7 +120,7 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
         b->hide();
         return b;
     };
-    m_play = new icons::IconButton(icons::Icon::Pause, 30, "Play / pause", this);
+    m_play = new icons::IconButton(icons::Icon::Pause, 30, T("Play / pause"), this);
     m_play->hide();
     connect(m_play, &QAbstractButton::clicked, this, [this] {
         if (onPlayPause)
@@ -129,17 +130,17 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
     });
     // Previous, next and the volume on the card too (Batin, 2026-12-18): the
     // island is both sides', so a song can be steered from the YouTube side.
-    m_previous = new icons::IconButton(icons::Icon::Previous, 24, "Previous", this);
+    m_previous = new icons::IconButton(icons::Icon::Previous, 24, T("Previous"), this);
     m_previous->hide();
     connect(m_previous, &QAbstractButton::clicked, this, [this] { onStep ? onStep(-1) : m_mpv->command({"playlist-prev"}); });
-    m_next = new icons::IconButton(icons::Icon::Next, 24, "Next", this);
+    m_next = new icons::IconButton(icons::Icon::Next, 24, T("Next"), this);
     m_next->hide();
     connect(m_next, &QAbstractButton::clicked, this, [this] { onStep ? onStep(1) : m_mpv->command({"playlist-next"}); });
     m_volume = new QSlider(Qt::Horizontal, this);
     m_volume->setRange(0, volumescale::most());
     m_volume->setFocusPolicy(Qt::NoFocus);
     m_volume->setCursor(Qt::PointingHandCursor);
-    m_volume->setToolTip("Volume");
+    m_volume->setToolTip(T("Volume"));
     m_volume->hide();
     connect(m_volume, &QSlider::valueChanged, this, [this](int v) { m_mpv->setVolume(v); });
     // A speaker before it: alone, the bar read as the video's seek line.
@@ -147,20 +148,20 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
     m_volumeIcon = new QPushButton(QString(QChar(0xE767)), this);
     m_volumeIcon->setFocusPolicy(Qt::NoFocus);
     m_volumeIcon->setCursor(Qt::PointingHandCursor);
-    m_volumeIcon->setToolTip("Mute");
+    m_volumeIcon->setToolTip(T("Mute"));
     connect(m_volumeIcon, &QPushButton::clicked, this, [this] { m_mpv->toggleMute(); });
     QFont glyphs = m_volumeIcon->font();
     glyphs.setFamilies({QStringLiteral("Segoe Fluent Icons"), QStringLiteral("Segoe MDL2 Assets")});
     glyphs.setPointSizeF(10);
     m_volumeIcon->setFont(glyphs);
     m_volumeIcon->hide();
-    m_openButton = textButton("Open", "Go to the video's page");
+    m_openButton = textButton(T("Open"), T("Go to the video's page"));
     connect(m_openButton, &QPushButton::clicked, this, [this] {
         closeNow();
         if (onOpen)
             onOpen();
     });
-    m_miniButton = textButton("Mini player", "Keep watching in a small window in the corner");
+    m_miniButton = textButton(T("Mini player"), T("Keep watching in a small window in the corner"));
     connect(m_miniButton, &QPushButton::clicked, this, [this] {
         setOpen(false);
         if (onMini)
@@ -169,7 +170,7 @@ NowIsland::NowIsland(MpvClient *mpv, ThumbnailCache *covers, QWidget *parent)
     // Closes what plays (Batin, 2026-11-20), at the card's top right.
     m_closeButton = new CloseMark(this);
     m_closeButton->setCursor(Qt::PointingHandCursor);
-    m_closeButton->setToolTip("Stop and close the player");
+    m_closeButton->setToolTip(T("Stop and close the player"));
     m_closeButton->setFixedSize(z(28), z(28));
     m_closeButton->hide();
     connect(m_closeButton, &QPushButton::clicked, this, [this] {
@@ -241,7 +242,7 @@ void NowIsland::showSpeaker()
 {
     const bool silent = m_mpv->silent();
     m_volumeIcon->setText(QString(QChar(silent ? 0xE74F : 0xE767)));
-    m_volumeIcon->setToolTip(silent ? "Unmute" : "Mute");
+    m_volumeIcon->setToolTip(silent ? T("Unmute") : T("Mute"));
 }
 
 void NowIsland::refresh()
@@ -262,7 +263,7 @@ void NowIsland::refresh()
     m_videoId = id;
     // A song: no corner player, and Open goes to its list (2026-11-12).
     m_audio = m_mpv->property("user-data/ghost/audio").toBool();
-    m_openButton->setToolTip(m_audio ? QStringLiteral("Go to the playlist") : QStringLiteral("Go to the video's page"));
+    m_openButton->setToolTip(m_audio ? T("Go to the playlist") : T("Go to the video's page"));
     m_play->setIcon(m_mpv->property("pause").toBool() ? icons::Icon::Play : icons::Icon::Pause);
     place();
     show();
@@ -283,7 +284,7 @@ void NowIsland::place()
     // The pill as wide as its words (within reason), the card a set size.
     QFont f = font();
     f.setWeight(QFont::DemiBold);
-    const int words = QFontMetrics(f).horizontalAdvance(QStringLiteral("Now playing  ·  ") + m_title);
+    const int words = QFontMetrics(f).horizontalAdvance(T("Now playing  ·  ") + m_title);
     int pillW = qBound(220, words + 56, 420);
     int centre = host->width() / 2;
     if (freeSpan) {
@@ -428,7 +429,7 @@ void NowIsland::paintEvent(QPaintEvent *)
         muted.setAlphaF(alpha);
         bright.setAlphaF(alpha);
         const QRectF text(b.left() + 38, b.top(), b.width() - 52, kPillHeight);
-        const QString lead = QStringLiteral("Now playing  ·  ");
+        const QString lead = T("Now playing  ·  ");
         const qreal leadW = QFontMetricsF(bold).horizontalAdvance(lead);
         p.setPen(muted);
         p.drawText(text, Qt::AlignLeft | Qt::AlignVCenter, lead);
@@ -459,7 +460,7 @@ void NowIsland::paintEvent(QPaintEvent *)
         p.setFont(font());
         p.setPen(c.muted);
         p.drawText(QRectF(words.left() + 20, words.top(), words.width() - 20, 14), Qt::AlignLeft | Qt::AlignVCenter,
-                   QStringLiteral("Now playing"));
+                   T("Now playing"));
         QFont title = bold;
         title.setPointSizeF(title.pointSizeF() * 1.05);
         p.setFont(title);

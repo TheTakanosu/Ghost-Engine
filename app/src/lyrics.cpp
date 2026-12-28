@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "fadingmenu.h"
 #include "lyrics.h"
 
@@ -212,15 +213,15 @@ void LyricsSource::remember(const QString &key, const Lyrics &lyrics, const QByt
 LyricsView::LyricsView(QWidget *parent) : QWidget(parent)
 {
     setMouseTracking(true);
-    m_genius = new QPushButton("Search for the lyrics on Genius", this);
+    m_genius = new QPushButton(T("Search for the lyrics on Genius"), this);
     m_genius->setObjectName("link");
     m_genius->setCursor(Qt::PointingHandCursor);
     m_genius->hide();
     // Out of the app: the words to the clipboard or to a file.
-    m_copy = new QPushButton("Copy lyrics", this);
-    m_save = new QPushButton("Save as...", this);
+    m_copy = new QPushButton(T("Copy lyrics"), this);
+    m_save = new QPushButton(T("Save as..."), this);
     // A few lines as a picture to share (lyriccard.h).
-    m_share = new QPushButton("Share as picture", this);
+    m_share = new QPushButton(T("Share as picture"), this);
     for (QPushButton *b : {m_copy, m_save, m_share}) {
         b->setObjectName("chip");
         b->setCursor(Qt::PointingHandCursor);
@@ -231,7 +232,7 @@ LyricsView::LyricsView(QWidget *parent) : QWidget(parent)
     connect(m_share, &QPushButton::clicked, this, &LyricsView::shareLines);
     // Scrolled away to read ahead or back: the page stays there until this
     // brings it back to the line being sung.
-    m_sync = new QPushButton("Sync lyrics", this);
+    m_sync = new QPushButton(T("Sync lyrics"), this);
     m_sync->setObjectName("chip");
     m_sync->setCursor(Qt::PointingHandCursor);
     m_sync->hide();
@@ -393,8 +394,8 @@ void LyricsView::paintEvent(QPaintEvent *)
         QFont f = lineFont(true);
         p.setFont(f);
         p.setPen(Qt::white);
-        const QString big = m_state == "searching" ? QStringLiteral("Looking for the words…")
-                                                     : QStringLiteral("No lyrics for this song yet");
+        const QString big = m_state == "searching" ? T("Looking for the words…")
+                                                     : T("No lyrics for this song yet");
         p.drawText(area.adjusted(0, 0, 0, -area.height() / 2), Qt::AlignHCenter | Qt::AlignBottom, big);
         f.setPointSizeF(11 * theme::zoom());
         f.setWeight(QFont::Normal);
@@ -402,7 +403,7 @@ void LyricsView::paintEvent(QPaintEvent *)
         p.setPen(QColor(255, 255, 255, 170));
         p.drawText(area.adjusted(0, area.height() / 2 + 12, 0, 0), Qt::AlignHCenter | Qt::AlignTop,
                    m_state == "searching" ? m_title
-                                          : QStringLiteral("Lyrics come from LRCLIB, a free database anyone can add to."));
+                                          : T("Lyrics come from LRCLIB, a free database anyone can add to."));
         return;
     }
 
@@ -461,7 +462,7 @@ void LyricsView::paintEvent(QPaintEvent *)
         p.setFont(f);
         p.setPen(QColor(255, 255, 255, 150));
         p.drawText(QRectF(rect()).adjusted(60, 16, -60, 0), Qt::AlignLeft | Qt::AlignTop,
-                   QStringLiteral("These lyrics aren't timed to this version of the song."));
+                   T("These lyrics aren't timed to this version of the song."));
     }
 }
 
@@ -542,9 +543,9 @@ void LyricsView::saveLyrics()
     name.replace(QRegularExpression(QStringLiteral(R"([\\/:*?"<>|]+)")), QStringLiteral(" "));
     const bool timed = !m_lyrics.lines.isEmpty();
     QString chosen;
-    const QString target = QFileDialog::getSaveFileName(this, "Save lyrics",
+    const QString target = QFileDialog::getSaveFileName(this, T("Save lyrics"),
         QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + '/' + name.simplified() + ".txt",
-        timed ? QStringLiteral("Text (*.txt);;Timed lyrics (*.lrc)") : QStringLiteral("Text (*.txt)"), &chosen);
+        timed ? T("Text (*.txt);;Timed lyrics (*.lrc)") : T("Text (*.txt)"), &chosen);
     if (target.isEmpty())
         return;
     QString text;
@@ -591,11 +592,11 @@ void LyricsView::contextMenuEvent(QContextMenuEvent *event)
         return;
     FadingMenu menu(this);
     if (m_selFrom >= 0)
-        menu.addAction("Copy selected lines\tCtrl+C", this, &LyricsView::copyLyrics);
-    menu.addAction("Copy all lyrics", this, [this] {
+        menu.addAction(T("Copy selected lines\tCtrl+C"), this, &LyricsView::copyLyrics);
+    menu.addAction(T("Copy all lyrics"), this, [this] {
         QGuiApplication::clipboard()->setText(lineTexts().join('\n'));
     });
-    menu.addAction("Select all\tCtrl+A", this, [this] {
+    menu.addAction(T("Select all\tCtrl+A"), this, [this] {
         m_selFrom = 0;
         m_selTo = int(lineTexts().size()) - 1;
         update();
@@ -604,16 +605,16 @@ void LyricsView::contextMenuEvent(QContextMenuEvent *event)
     // A few lines under the song on the profile (Batin, 2026-12-05).
     if (onPutOnProfile && m_selFrom >= 0) {
         const int lines = qAbs(m_selTo - m_selFrom) + 1;
-        QAction *put = menu.addAction(lines <= 4 ? QStringLiteral("Put these lines on my profile")
-                                                 : QStringLiteral("Put on my profile (4 lines at most)"),
+        QAction *put = menu.addAction(lines <= 4 ? T("Put these lines on my profile")
+                                                 : T("Put on my profile (4 lines at most)"),
                                       this, [this] { onPutOnProfile(selectedText()); });
         put->setEnabled(lines <= 4);
     }
     if (onShareLines)
-        menu.addAction(m_selFrom >= 0 ? QStringLiteral("Share these lines as a picture...")
-                                      : QStringLiteral("Share as a picture..."),
+        menu.addAction(m_selFrom >= 0 ? T("Share these lines as a picture...")
+                                      : T("Share as a picture..."),
                        this, &LyricsView::shareLines);
-    menu.addAction("Save lyrics as...", this, &LyricsView::saveLyrics);
+    menu.addAction(T("Save lyrics as..."), this, &LyricsView::saveLyrics);
     menu.exec(event->globalPos());
 }
 

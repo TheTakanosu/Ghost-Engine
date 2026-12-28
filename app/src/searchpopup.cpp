@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "searchpopup.h"
 
 #include "theme.h"
@@ -107,9 +108,9 @@ SearchPopup::SearchPopup(QWidget *owner)
     box->addWidget(line);
     box->addWidget(m_list);
     // Under what was searched before: all of it forgotten at once.
-    m_clearAll = new QPushButton("Clear all");
+    m_clearAll = new QPushButton(T("Clear all"));
     m_clearAll->setCursor(Qt::PointingHandCursor);
-    m_clearAll->setToolTip("Forget every search shown here");
+    m_clearAll->setToolTip(T("Forget every search shown here"));
     theme::style(m_clearAll, QStringLiteral("QPushButton { background: transparent; border: none; color: @dim; font-size: 9pt; padding: 4px 8px; }"
                                             "QPushButton:hover { color: @textBright; }"));
     connect(m_clearAll, &QPushButton::clicked, this, [this] {

@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "tour.h"
 
 #include "theme.h"
@@ -52,8 +53,8 @@ Tour::Tour(QWidget *window, const QList<Step> &steps) : QWidget(window), m_steps
     box->addWidget(m_title);
     box->addWidget(m_text);
     box->addSpacing(8);
-    m_skip = new QPushButton(QStringLiteral("Skip tour"));
-    m_next = new QPushButton(QStringLiteral("Next"));
+    m_skip = new QPushButton(T("Skip tour"));
+    m_next = new QPushButton(T("Next"));
     for (QPushButton *b : {m_skip, m_next}) {
         b->setCursor(Qt::PointingHandCursor);
         b->setAutoDefault(false);
@@ -96,7 +97,7 @@ void Tour::show(int index)
     m_title->setText(step.title);
     m_text->setText(step.text);
     m_skip->setVisible(index + 1 < m_steps.size());
-    m_next->setText(index + 1 < m_steps.size() ? QStringLiteral("Next") : QStringLiteral("Done"));
+    m_next->setText(index + 1 < m_steps.size() ? T("Next") : T("Done"));
     m_card->adjustSize();
     placeCard();
     update();

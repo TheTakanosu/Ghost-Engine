@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "authorcard.h"
 
 #include "profile.h"
@@ -38,14 +39,14 @@ QString joinedAgo(QString text)
     const QDate now = QDate::currentDate();
     int months = (now.year() - day.year()) * 12 + now.month() - day.month() - (now.day() < day.day() ? 1 : 0);
     const auto ago = [](int n, const char *unit) {
-        return QStringLiteral("Joined %1 %2%3 ago").arg(n).arg(QLatin1String(unit), n == 1 ? QString() : QStringLiteral("s"));
+        return T("Joined %1 %2%3 ago").arg(n).arg(T(unit), n == 1 ? QString() : T("s"));
     };
     if (months >= 12)
         return ago(months / 12, "year");
     if (months >= 1)
         return ago(months, "month");
     const int days = int(day.daysTo(now));
-    return days >= 1 ? ago(days, "day") : QStringLiteral("Joined today");
+    return days >= 1 ? ago(days, "day") : T("Joined today");
 }
 
 } // namespace
@@ -83,7 +84,7 @@ AuthorCard::AuthorCard(RemotePictures *pictures, ytmusic::Client *client, QWidge
     auto *buttons = new QHBoxLayout;
     buttons->setSpacing(qRound(8 * z));
     m_follow = new QPushButton;
-    m_view = new QPushButton(QStringLiteral("View channel"));
+    m_view = new QPushButton(T("View channel"));
     const int height = qRound(36 * z);
     for (QPushButton *b : {m_follow, m_view}) {
         b->setCursor(Qt::PointingHandCursor);
@@ -146,9 +147,9 @@ void AuthorCard::open(const ytmusic::Comment &comment, const QVector<ytmusic::Co
     m_more->setVisible(more);
     if (more) {
         auto *title = line(QStringLiteral("color: @textBright; font-size: 11pt; font-weight: 700; background: transparent;"));
-        title->setText(QStringLiteral("On this video"));
+        title->setText(T("On this video"));
         auto *count = line(QStringLiteral("color: @muted; font-size: 9pt; background: transparent;"));
-        count->setText(QStringLiteral("%1 comments").arg(others.size()));
+        count->setText(T("%1 comments").arg(others.size()));
         m_moreBox->addWidget(title);
         m_moreBox->addWidget(count);
         int shown = 0;
@@ -194,7 +195,7 @@ void AuthorCard::showFacts()
     QStringList facts;
     for (const QString &fact : {m_joined, m_counts})
         if (!fact.isEmpty())
-            facts << fact;
+            facts << lang::fromYouTube(fact);
     m_facts->setText(facts.isEmpty() ? QStringLiteral(" ") : facts.join(QStringLiteral(" \u2022 ")));
     place();
 }
@@ -226,7 +227,7 @@ void AuthorCard::showFollow()
 {
     // Follow stands out; once followed it rests, as under a video.
     const bool on = follows && follows(m_id);
-    m_follow->setText(on ? QStringLiteral("Following") : QStringLiteral("Follow"));
+    m_follow->setText(on ? T("Following") : T("Follow"));
     const QString shape = QStringLiteral(" border: none; border-radius: %1px; font-size: 10pt; font-weight: 600;"
                                          " padding: 0 8px; min-width: 0; }").arg(m_follow->height() / 2);
     theme::style(m_follow, on ? QStringLiteral("QPushButton { background: @raised; color: @textBright;") + shape +

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "lang.h"
 #include "fadingmenu.h"
 #include "elidedlabel.h"
 #include "videopage.h"
@@ -332,7 +333,7 @@ protected:
         p.setFont(f);
         p.setPen(QColor(200, 200, 206));
         const QRect head(0, 0, width(), kCount - 6);
-        const QString said = left > 0 ? QStringLiteral("Up next in ") : row ? QStringLiteral("Watch next") : QStringLiteral("Up next");
+        const QString said = left > 0 ? T("Up next in ") : row ? T("Watch next") : T("Up next");
         p.drawText(head, Qt::AlignLeft | Qt::AlignVCenter, said);
         if (left > 0) {
             const int past = QFontMetrics(f).horizontalAdvance(said);
@@ -1411,13 +1412,13 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     m_screen->setAttribute(Qt::WA_StyledBackground);
     m_screen->installEventFilter(this);
     // Listening only: the picture's place says so, with the way back.
-    m_backToVideo = action(QString(QChar(0xE714)), "Back to video");
+    m_backToVideo = action(QString(QChar(0xE714)), T("Back to video"));
     m_backToVideo->setParent(m_screen);
     m_backToVideo->hide();
     connect(m_backToVideo, &QPushButton::clicked, this, [this] { if (onListenOnly) onListenOnly(false); });
     m_coverPlay = new CoverPlayButton(m_screen);
     m_coverPlay->setCursor(Qt::PointingHandCursor);
-    m_coverPlay->setToolTip(QStringLiteral("Play"));
+    m_coverPlay->setToolTip(T("Play"));
     m_coverPlay->setFixedSize(56, 56);
     m_coverPlay->hide();
     connect(m_coverPlay, &QPushButton::clicked, this, [this] { if (onCoverPlay) onCoverPlay(); });
@@ -1427,10 +1428,10 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     m_away->setObjectName("videoAway");
     m_away->setAttribute(Qt::WA_StyledBackground);
     m_away->hide();
-    auto *awayText = new QLabel("Playing in mpv's own window");
+    auto *awayText = new QLabel(T("Playing in mpv's own window"));
     awayText->setObjectName("sectionTitle");
     awayText->setAlignment(Qt::AlignCenter);
-    auto *back = new QPushButton("Bring it back here");
+    auto *back = new QPushButton(T("Bring it back here"));
     back->setObjectName("primary");
     back->setCursor(Qt::PointingHandCursor);
     connect(back, &QPushButton::clicked, this, [this] { if (onBringBack) onBringBack(); });
@@ -1444,8 +1445,8 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     m_controls = buildControls();
     {
         auto *card = new UpNextCard;
-        card->play = new CardButton(QStringLiteral("Play now"), true, card);
-        card->cancel = new CardButton(QStringLiteral("Cancel"), false, card);
+        card->play = new CardButton(T("Play now"), true, card);
+        card->cancel = new CardButton(T("Cancel"), false, card);
         card->setMouseTracking(true);
         card->resize(320, UpNextCard::tall(320));
         card->tick.setInterval(1000);
@@ -1487,11 +1488,11 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     m_channelFace = new QLabel;
     m_channelFace->installEventFilter(this);
     m_channelFace->hide();
-    m_follow = new QPushButton("Follow");
+    m_follow = new QPushButton(T("Follow"));
     m_follow->setObjectName("chip");
     m_follow->setCheckable(true);
     m_follow->setCursor(Qt::PointingHandCursor);
-    m_follow->setToolTip("Its new videos on your Following page");
+    m_follow->setToolTip(T("Its new videos on your Following page"));
     m_follow->hide();
     connect(m_follow, &QPushButton::clicked, this, [this] { if (onFollow) onFollow(); });
     // The channel's bell, beside Following (Batin, 2026-11-21): its new
@@ -1512,13 +1513,13 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
             onNotify();
     });
     // A song from a song list shown as its video goes back to being a song.
-    m_toAudio = action(QString(QChar(0xEC4F)), "Switch to audio");
+    m_toAudio = action(QString(QChar(0xEC4F)), T("Switch to audio"));
     m_toAudio->hide();
     connect(m_toAudio, &QPushButton::clicked, this, [this] { if (onSwitchToAudio) onSwitchToAudio(); });
     // Save to a list or Watch later (Batin, 2026-11-21), and the rest behind
     // "..." ("Open in mpv's window" and "Watch on YouTube" were too long a row).
-    m_save = action(QString(QChar(0xE8F4)), "Save");
-    m_save->setToolTip("Save to Watch later or a video list");
+    m_save = action(QString(QChar(0xE8F4)), T("Save"));
+    m_save->setToolTip(T("Save to Watch later or a video list"));
     connect(m_save, &QPushButton::clicked, this, [this] {
         if (onSave)
             onSave(m_save->mapToGlobal(QPoint(0, m_save->height() + 4)));
@@ -1527,15 +1528,15 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     // of it as it plays (Batin, 2026-12-18).
     m_aboutButton = action(QString(QChar(0xE946)), QString());
     m_aboutButton->setText(QString(QChar(0xE946)));
-    m_aboutButton->setToolTip("About this video");
+    m_aboutButton->setToolTip(T("About this video"));
     connect(m_aboutButton, &QPushButton::clicked, this, [this] { if (onAbout) onAbout(); });
     m_moreActions = action(QString(QChar(0xE712)), QString());
     m_moreActions->setText(QString(QChar(0xE712)));
-    m_moreActions->setToolTip("More");
+    m_moreActions->setToolTip(T("More"));
     connect(m_moreActions, &QPushButton::clicked, this, [this] {
         FadingMenu menu(this);
         if (!m_songVideo)
-            menu.addAction(QStringLiteral("Open in mpv's window"), this, [this] { if (onPopOut) onPopOut(); });
+            menu.addAction(T("Open in mpv's window"), this, [this] { if (onPopOut) onPopOut(); });
         if (!m_link.isEmpty()) {
             // From where it is now (Batin, 2026-12-07), as YouTube's "Copy
             // video URL at current time" does: "&t=204s". Not on air, and
@@ -1551,17 +1552,17 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
                 return url.toString();
             };
             if (timed) {
-                menu.addAction(QStringLiteral("Watch on YouTube from %1").arg(clock(at)), this, [this, linkAt] {
+                menu.addAction(T("Watch on YouTube from %1").arg(clock(at)), this, [this, linkAt] {
                     if (!m_paused && onTogglePause)
                         onTogglePause();   // one place playing it, not two
                     QDesktopServices::openUrl(QUrl(linkAt()));
                 });
             } else {
-                menu.addAction(QStringLiteral("Watch on YouTube"), this, [this] { QDesktopServices::openUrl(QUrl(m_link)); });
+                menu.addAction(T("Watch on YouTube"), this, [this] { QDesktopServices::openUrl(QUrl(m_link)); });
             }
-            menu.addAction(m_isLive ? QStringLiteral("Copy live link") : QStringLiteral("Copy video link"), this, [this] { QGuiApplication::clipboard()->setText(m_link); });
+            menu.addAction(m_isLive ? T("Copy live link") : T("Copy video link"), this, [this] { QGuiApplication::clipboard()->setText(m_link); });
             if (timed)
-                menu.addAction(QStringLiteral("Copy link at %1").arg(clock(at)), this,
+                menu.addAction(T("Copy link at %1").arg(clock(at)), this,
                                [linkAt] { QGuiApplication::clipboard()->setText(linkAt()); });
         }
         if (!menu.isEmpty())
@@ -1577,13 +1578,13 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
     names->addWidget(m_subscribers);
     // Like and dislike, for this app only (Batin, 2026-11-21): what the home
     // is made from, nothing sent to YouTube.
-    m_like = action(QString(QChar(0xE8E1)), "Like");
+    m_like = action(QString(QChar(0xE8E1)), T("Like"));
     m_like->setCheckable(true);
-    m_like->setToolTip("More like this on your home (only in this app)");
+    m_like->setToolTip(T("More like this on your home (only in this app)"));
     m_dislike = action(QString(QChar(0xE8E0)), QString());
     m_dislike->setText(QString(QChar(0xE8E0)));
     m_dislike->setCheckable(true);
-    m_dislike->setToolTip("Not on your home again (only in this app)");
+    m_dislike->setToolTip(T("Not on your home again (only in this app)"));
     // One pill, as YouTube's: like on the left, dislike on the right with a
     // line between (Batin, 2026-12-11). No count: nothing goes to YouTube.
     m_like->setProperty("pill", "left");
@@ -1732,7 +1733,7 @@ VideoPage::VideoPage(QWidget *parent) : QWidget(parent)
         if (onPick)
             onPick(item->data(kTargetRole).toString());
     });
-    m_relatedName = new QLabel(QStringLiteral("Recommended"));
+    m_relatedName = new QLabel(T("Recommended"));
     m_relatedName->setObjectName("sectionTitle");
     m_relatedName->hide();
     m_relatedList = makeRows();
@@ -1951,20 +1952,20 @@ void VideoPage::setOwner(QWidget *window)
 QWidget *VideoPage::buildControls()
 {
     auto *bar = new ControlsBar;
-    auto *previous = iconButton(icons::Icon::Previous, 32, "Previous video");
-    m_play = iconButton(icons::Icon::Pause, 36, "Play / pause (Space)");
-    auto *next = iconButton(icons::Icon::Next, 32, "Next video");
+    auto *previous = iconButton(icons::Icon::Previous, 32, T("Previous video"));
+    m_play = iconButton(icons::Icon::Pause, 36, T("Play / pause (Space)"));
+    auto *next = iconButton(icons::Icon::Next, 32, T("Next video"));
     m_previousButton = previous;
     m_nextButton = next;
-    auto *back10 = iconButton(icons::Icon::Back10, 32, "Back (Left); the step is in Settings > Playback");
-    auto *fwd10 = iconButton(icons::Icon::Forward10, 32, "Forward (Right); the step is in Settings > Playback");
+    auto *back10 = iconButton(icons::Icon::Back10, 32, T("Back (Left); the step is in Settings > Playback"));
+    auto *fwd10 = iconButton(icons::Icon::Forward10, 32, T("Forward (Right); the step is in Settings > Playback"));
     connect(previous, &QAbstractButton::clicked, this, [this] { if (onPrevious) onPrevious(); });
     connect(m_play, &QAbstractButton::clicked, this, [this] { if (onTogglePause) onTogglePause(); });
     connect(next, &QAbstractButton::clicked, this, [this] { if (onNext) onNext(); });
     connect(back10, &QAbstractButton::clicked, this, [this] { if (onSkip) onSkip(-icons::skipSeconds()); });
     connect(fwd10, &QAbstractButton::clicked, this, [this] { if (onSkip) onSkip(icons::skipSeconds()); });
 
-    m_mute = glyphButton(QString(QChar(0xE767)), "Mute");
+    m_mute = glyphButton(QString(QChar(0xE767)), T("Mute"));
     connect(m_mute, &QPushButton::clicked, this, [this] { if (onToggleMute) onToggleMute(); });
     m_volume = new QSlider(Qt::Horizontal);
     m_volume->setRange(0, volumescale::most());
@@ -2018,7 +2019,7 @@ QWidget *VideoPage::buildControls()
     // A click shows what is left (-38:00 / 40:00), another what has passed
     // (Batin, 2026-12-11). Kept for the next videos.
     m_time->setCursor(Qt::PointingHandCursor);
-    m_time->setToolTip(QStringLiteral("Show the time left"));
+    m_time->setToolTip(T("Show the time left"));
     m_time->installEventFilter(this);
     m_showLeft = QSettings().value("video/timeLeft", false).toBool();
     // The chapter playing, as YouTube's "· Title ›": a click opens the
@@ -2028,7 +2029,7 @@ QWidget *VideoPage::buildControls()
     m_chapter->setObjectName("videoChapter");
     m_chapter->setCursor(Qt::PointingHandCursor);
     m_chapter->setFlat(true);
-    m_chapter->setToolTip(QStringLiteral("Show the chapters"));
+    m_chapter->setToolTip(T("Show the chapters"));
     m_chapter->setStyleSheet(QStringLiteral("QPushButton { color: #e8e8e8; background: transparent; border: none; padding: 0 6px; }"
                                             "QPushButton:hover { color: #ffffff; }"));
     m_chapter->hide();
@@ -2048,7 +2049,7 @@ QWidget *VideoPage::buildControls()
     connect(m_live, &QPushButton::clicked, this, [this] { if (onGoLive) onGoLive(); });
 
     // Subtitles, quality and speed open note menus, as YouTube's gear does.
-    m_subs = glyphButton(QString(QChar(0xE7F0)), "Subtitles");
+    m_subs = glyphButton(QString(QChar(0xE7F0)), T("Subtitles"));
     connect(m_subs, &QPushButton::clicked, this, [this] {
         FadingMenu menu(this);
         bool any = false;
@@ -2071,9 +2072,14 @@ QWidget *VideoPage::buildControls()
             apart |= machine;
             any = true;
             QString name = t.value("title").toString();
+            // "Turkish (auto-translated)": the language and how, each in ours.
+            if (const qsizetype how = name.lastIndexOf(QLatin1String(" (auto-")); how > 0)
+                name = T(name.left(how)) + T(name.mid(how));
+            else
+                name = T(name);
             const QString lang = t.value("lang").toString();
             if (name.isEmpty())
-                name = lang.isEmpty() ? QStringLiteral("Track %1").arg(t.value("id").toInt()) : lang;
+                name = lang.isEmpty() ? T("Track %1").arg(t.value("id").toInt()) : lang;
             else if (!lang.isEmpty() && !machine)
                 name += QStringLiteral(" (%1)").arg(lang);
             QAction *a = menu.addAction(name);
@@ -2084,17 +2090,17 @@ QWidget *VideoPage::buildControls()
             connect(a, &QAction::triggered, this, [this, id] { if (onSubtitle) onSubtitle(id); });
         }
         if (!any) {
-            menu.addAction("This video has no subtitles")->setEnabled(false);
+            menu.addAction(T("This video has no subtitles"))->setEnabled(false);
         } else {
             menu.addSeparator();
-            QAction *off = menu.addAction("Off");
+            QAction *off = menu.addAction(T("Off"));
             off->setCheckable(true);
             off->setChecked(!on);
             connect(off, &QAction::triggered, this, [this] { if (onSubtitle) onSubtitle(QStringLiteral("no")); });
         }
         execAbove(menu, m_subs);
     });
-    m_quality = textButton(QStringLiteral("Auto"), "Quality");
+    m_quality = textButton(T("Auto"), T("Quality"));
     connect(m_quality, &QPushButton::clicked, this, [this] {
         FadingMenu menu(this);
         QList<int> heights;
@@ -2105,14 +2111,14 @@ QWidget *VideoPage::buildControls()
         if (m_maxHeight > 0 && !heights.contains(m_maxHeight))
             heights.insert(1, m_maxHeight);
         for (int h : heights) {
-            QAction *a = menu.addAction(h > 0 ? QStringLiteral("Up to %1p").arg(h) : QStringLiteral("Best available"));
+            QAction *a = menu.addAction(h > 0 ? T("Up to %1p").arg(h) : T("Best available"));
             a->setCheckable(true);
             a->setChecked(h == m_cap);
             connect(a, &QAction::triggered, this, [this, h] { if (onQuality) onQuality(h); });
         }
         execAbove(menu, m_quality);
     });
-    m_speed = textButton(QStringLiteral("1x"), "Speed");
+    m_speed = textButton(QStringLiteral("1x"), T("Speed"));
     connect(m_speed, &QPushButton::clicked, this, [this] {
         FadingMenu menu(this);
         // Any speed up to 5x on a slider, applied as it moves; the usual
@@ -2142,7 +2148,7 @@ QWidget *VideoPage::buildControls()
         menu.addAction(custom);
         menu.addSeparator();
         for (double s : kSpeeds) {
-            QAction *a = menu.addAction(s == 1.0 ? QStringLiteral("Normal") : QStringLiteral("%1x").arg(s));
+            QAction *a = menu.addAction(s == 1.0 ? T("Normal") : QStringLiteral("%1x").arg(s));
             a->setCheckable(true);
             a->setChecked(qFuzzyCompare(s, m_speedNow));
             connect(a, &QAction::triggered, this, [this, s] { if (onSpeed) onSpeed(s); });
@@ -2150,7 +2156,7 @@ QWidget *VideoPage::buildControls()
         execAbove(menu, m_speed);
     });
     // This glyph draws larger than the rest at the same size.
-    auto *full = glyphButton(QString(QChar(0xE740)), "Full screen (F)", 9);
+    auto *full = glyphButton(QString(QChar(0xE740)), T("Full screen (F)"), 9);
     connect(full, &QPushButton::clicked, this, [this] { if (onFullScreen) onFullScreen(); });
 
     auto *row = new QHBoxLayout;
@@ -2171,11 +2177,11 @@ QWidget *VideoPage::buildControls()
     row->addWidget(m_live);
     row->addStretch();
     // Repeat and listen only, beside the mini player (Batin, 2026-11-20).
-    m_repeat = glyphButton(QString(QChar(0xE8EE)), "Repeat this video");
+    m_repeat = glyphButton(QString(QChar(0xE8EE)), T("Repeat this video"));
     connect(m_repeat, &QPushButton::clicked, this, [this] { if (onRepeat) onRepeat(); });
-    m_listen = glyphButton(QString(QChar(0xE7F6)), "Listen only audio");
+    m_listen = glyphButton(QString(QChar(0xE7F6)), T("Listen only audio"));
     connect(m_listen, &QPushButton::clicked, this, [this] { if (onListenOnly) onListenOnly(!m_listenOnly); });
-    m_autoplay = textButton(QStringLiteral("Autoplay"), "Play the next video when this one ends");
+    m_autoplay = textButton(T("Autoplay"), T("Play the next video when this one ends"));
     connect(m_autoplay, &QPushButton::clicked, this, [this] { if (onAutoplay) onAutoplay(); });
     // Autoplay, repeat, listen only and the dub's language live in one menu
     // behind the bar's last button (Batin, 2026-12-18: four buttons in a row
@@ -2184,28 +2190,28 @@ QWidget *VideoPage::buildControls()
         b->setParent(bar);
         b->hide();
     }
-    m_barMenu = glyphButton(QString(QChar(0xE700)), "Autoplay, repeat, listen only, audio language");
+    m_barMenu = glyphButton(QString(QChar(0xE700)), T("Autoplay, repeat, listen only, audio language"));
     connect(m_barMenu, &QPushButton::clicked, this, [this] {
         FadingMenu menu(this);
-        QAction *autoplay = menu.addAction(QStringLiteral("Autoplay"));
+        QAction *autoplay = menu.addAction(T("Autoplay"));
         autoplay->setCheckable(true);
         autoplay->setChecked(static_cast<FlatButton *>(m_autoplay)->isOn());
         connect(autoplay, &QAction::triggered, this, [this] { if (onAutoplay) onAutoplay(); });
-        QAction *repeat = menu.addAction(QStringLiteral("Repeat this video"));
+        QAction *repeat = menu.addAction(T("Repeat this video"));
         repeat->setCheckable(true);
         repeat->setChecked(static_cast<FlatButton *>(m_repeat)->isOn());
         connect(repeat, &QAction::triggered, this, [this] { if (onRepeat) onRepeat(); });
         if (!m_songVideo) {   // a song's video has "Switch to audio" for that
-            QAction *listen = menu.addAction(QStringLiteral("Listen only (audio)"));
+            QAction *listen = menu.addAction(T("Listen only (audio)"));
             listen->setCheckable(true);
             listen->setChecked(m_listenOnly);
             connect(listen, &QAction::triggered, this, [this] { if (onListenOnly) onListenOnly(!m_listenOnly); });
         }
         if (!m_tracks2.isEmpty()) {
             menu.addSeparator();
-            QMenu *lang = menu.addFading(QStringLiteral("Audio language"));
-            QAction *first = lang->addAction(m_originalLang.isEmpty() ? QStringLiteral("Original")
-                                                                       : QStringLiteral("Original (%1)").arg(m_trackName.value(m_originalLang, m_originalLang)));
+            QMenu *lang = menu.addFading(T("Audio language"));
+            QAction *first = lang->addAction(m_originalLang.isEmpty() ? T("Original")
+                                                                       : T("Original (%1)").arg(m_trackName.value(m_originalLang, m_originalLang)));
             first->setCheckable(true);
             first->setChecked(m_audioNow.isEmpty());
             connect(first, &QAction::triggered, this, [this] { if (onAudioLanguage) onAudioLanguage(QString()); });
@@ -2221,17 +2227,17 @@ QWidget *VideoPage::buildControls()
         }
         execAbove(menu, m_barMenu);
     });
-    auto *miniplayer = glyphButton(QString(), "Mini player (I)");
+    auto *miniplayer = glyphButton(QString(), T("Mini player (I)"));
     static_cast<FlatButton *>(miniplayer)->setPip(true);
     connect(miniplayer, &QPushButton::clicked, this, [this] { if (onMinimize) onMinimize(); });
     row->addWidget(miniplayer);
     // The dub's language, shown only for a video dubbed into others (Batin, 2026-11-21).
-    m_audio = textButton(QStringLiteral("EN"), "Audio language");
+    m_audio = textButton(QStringLiteral("EN"), T("Audio language"));
     m_audio->hide();
     connect(m_audio, &QPushButton::clicked, this, [this] {
         FadingMenu menu(this);
-        QAction *first = menu.addAction(m_originalLang.isEmpty() ? QStringLiteral("Original")
-                                                                 : QStringLiteral("Original (%1)").arg(m_trackName.value(m_originalLang, m_originalLang)));
+        QAction *first = menu.addAction(m_originalLang.isEmpty() ? T("Original")
+                                                                 : T("Original (%1)").arg(m_trackName.value(m_originalLang, m_originalLang)));
         first->setCheckable(true);
         first->setChecked(m_audioNow.isEmpty());
         connect(first, &QAction::triggered, this, [this] { if (onAudioLanguage) onAudioLanguage(QString()); });
@@ -2248,7 +2254,7 @@ QWidget *VideoPage::buildControls()
     });
     m_audio->setParent(bar);   // its menu is the More menu's now
     // The stream's chat, put away or brought back (Batin, 2026-12-24).
-    m_chatButton = glyphButton(QString(QChar(0xE8F2)), "Live chat");
+    m_chatButton = glyphButton(QString(QChar(0xE8F2)), T("Live chat"));
     m_chatButton->hide();
     connect(m_chatButton, &QPushButton::clicked, this, [this] { m_chat->setOpen(!m_chat->isOpen()); });
     row->addWidget(m_chatButton);
@@ -2257,7 +2263,7 @@ QWidget *VideoPage::buildControls()
     row->addWidget(m_speed);
     // Cinema or the normal view (Batin, 2026-11-21), beside full screen as
     // on YouTube.
-    m_cinemaButton = glyphButton(QString(), m_cinema ? QStringLiteral("Normal view (T)") : QStringLiteral("Cinema view (T)"));
+    m_cinemaButton = glyphButton(QString(), m_cinema ? T("Normal view (T)") : T("Cinema view (T)"));
     static_cast<FlatButton *>(m_cinemaButton)->setView(m_cinema ? 2 : 1);
     connect(m_cinemaButton, &QPushButton::clicked, this, [this] { if (onCinema) onCinema(); });
     row->addWidget(m_cinemaButton);
@@ -2326,35 +2332,35 @@ QWidget *VideoPage::buildMini()
     window->face = face;
     face->twice = [this] { if (onRestore) onRestore(); };
     face->moved = [this](const QPoint &at, bool sized) { if (onMiniMoved) onMiniMoved(at, sized); };
-    m_miniPlay = new icons::IconButton(icons::Icon::Pause, 40, "Play / pause", face);
+    m_miniPlay = new icons::IconButton(icons::Icon::Pause, 40, T("Play / pause"), face);
     m_miniPlay->setRound(QColor(255, 255, 255, 230), Qt::white, QColor(16, 15, 20));
     connect(m_miniPlay, &QAbstractButton::clicked, this, [this] { if (onTogglePause) onTogglePause(); });
-    auto *expand = miniButton(QString(QChar(0xE740)), "Back to the video");
+    auto *expand = miniButton(QString(QChar(0xE740)), T("Back to the video"));
     expand->setParent(face);
     connect(expand, &QPushButton::clicked, this, [this] { if (onRestore) onRestore(); });
-    auto *pin = miniButton(QString(QChar(0xE718)), "Keep on top of other windows");
+    auto *pin = miniButton(QString(QChar(0xE718)), T("Keep on top of other windows"));
     pin->setParent(face);
     connect(pin, &QPushButton::clicked, this, [this, pin, window] {
         // Above every other program's windows too, as a picture in picture,
         // and still there when the app is minimised.
         m_pinned = !m_pinned;
         static_cast<FlatButton *>(pin)->setOn(m_pinned);
-        pin->setToolTip(m_pinned ? "Stop keeping on top" : "Keep on top of other windows");
+        pin->setToolTip(m_pinned ? T("Stop keeping on top") : T("Keep on top of other windows"));
         window->pinned = m_pinned;
         window->applyPin(m_owner);
         if (onMiniPinned)
             onMiniPinned(m_pinned);
     });
     face->zoomed = [window](double factor) { window->zoomBy(factor); };
-    auto *close = miniButton(QString(QChar(0xE8BB)), "Close (pauses the video)");
+    auto *close = miniButton(QString(QChar(0xE8BB)), T("Close (pauses the video)"));
     close->setParent(face);
     connect(close, &QPushButton::clicked, this, [this] { if (onCloseMini) onCloseMini(); });
     // Back and forward, the bar, the sound, the time, subtitles and full
     // screen, as YouTube's mini player has (Batın, 2026-11-11).
-    auto *back = new icons::IconButton(icons::Icon::Back10, 32, "Back (Left)", face);
+    auto *back = new icons::IconButton(icons::Icon::Back10, 32, T("Back (Left)"), face);
     back->setColors(QColor(240, 240, 245), Qt::white);
     connect(back, &QAbstractButton::clicked, this, [this] { if (onSkip) onSkip(-icons::skipSeconds()); });
-    auto *forward = new icons::IconButton(icons::Icon::Forward10, 32, "Forward (Right)", face);
+    auto *forward = new icons::IconButton(icons::Icon::Forward10, 32, T("Forward (Right)"), face);
     forward->setColors(QColor(240, 240, 245), Qt::white);
     connect(forward, &QAbstractButton::clicked, this, [this] { if (onSkip) onSkip(icons::skipSeconds()); });
     m_miniSeek = new QSlider(Qt::Horizontal, face);
@@ -2370,7 +2376,7 @@ QWidget *VideoPage::buildMini()
     m_miniTime = new QLabel(face);
     m_miniTime->setStyleSheet(QStringLiteral("QLabel { color: rgb(240,240,245); background: transparent; }"));
     m_miniTime->setAttribute(Qt::WA_TransparentForMouseEvents);
-    m_miniMute = miniButton(QString(QChar(0xE767)), "Mute");
+    m_miniMute = miniButton(QString(QChar(0xE767)), T("Mute"));
     m_miniMute->setParent(face);
     connect(m_miniMute, &QPushButton::clicked, this, [this] { if (onToggleMute) onToggleMute(); });
     m_miniVolume = new QSlider(Qt::Horizontal, face);
@@ -2380,12 +2386,12 @@ QWidget *VideoPage::buildMini()
         if ((m_miniVolume->isSliderDown() || m_miniVolume->underMouse()) && onVolume)
             onVolume(v);
     });
-    m_miniSubs = miniButton(QString(QChar(0xE7F0)), "Subtitles");
+    m_miniSubs = miniButton(QString(QChar(0xE7F0)), T("Subtitles"));
     m_miniSubs->setParent(face);
     // As the C key: "auto" picked nothing while subtitles do not come on by
     // themselves, and the button did nothing (Batin, 2026-12-25).
     connect(m_miniSubs, &QPushButton::clicked, this, [this] { if (onToggleSubtitles) onToggleSubtitles(); });
-    auto *full = miniButton(QString(QChar(0xE1D9)), "Full screen");
+    auto *full = miniButton(QString(QChar(0xE1D9)), T("Full screen"));
     full->setParent(face);
     connect(full, &QPushButton::clicked, this, [this] { if (onFullScreen) onFullScreen(); });
     face->buttons = {m_miniPlay, expand, pin, close, back, forward, m_miniSeek, m_miniTime,
@@ -2499,8 +2505,8 @@ void VideoPage::setSongVideo(bool song)
 void VideoPage::setAutoplay(bool on)
 {
     static_cast<FlatButton *>(m_autoplay)->setOn(on);
-    m_autoplay->setToolTip(on ? QStringLiteral("Autoplay is on: the next video plays when this one ends")
-                              : QStringLiteral("Autoplay is off: the video stops at its end"));
+    m_autoplay->setToolTip(on ? T("Autoplay is on: the next video plays when this one ends")
+                              : T("Autoplay is off: the video stops at its end"));
 }
 
 QVector<VideoPage::Entry> VideoPage::related() const
@@ -2610,7 +2616,7 @@ void VideoPage::placeUpNext(const QRect &picture, const QRect &visible)
 void VideoPage::setRepeat(bool on)
 {
     static_cast<FlatButton *>(m_repeat)->setOn(on);
-    m_repeat->setToolTip(on ? QStringLiteral("Repeat this video: on") : QStringLiteral("Repeat this video"));
+    m_repeat->setToolTip(on ? T("Repeat this video: on") : T("Repeat this video"));
 }
 
 void VideoPage::setCover(bool on, const QPixmap &cover)
@@ -2633,7 +2639,7 @@ void VideoPage::setListenOnly(bool on)
         return;
     m_listenOnly = on;
     static_cast<FlatButton *>(m_listen)->setOn(on);
-    m_listen->setToolTip(on ? QStringLiteral("Back to video") : QStringLiteral("Listen only audio"));
+    m_listen->setToolTip(on ? T("Back to video") : T("Listen only audio"));
     m_backToVideo->setVisible(on && !m_coverOn);
     m_quality->setEnabled(!on);
     setQualityCap(m_cap);
@@ -2682,7 +2688,7 @@ void VideoPage::showDescription()
     if (!m_chapters.isEmpty() && !listed) {
         if (!html.isEmpty())
             html += QStringLiteral("<br><br>");
-        html += QStringLiteral("<b>Chapters</b><br>");
+        html += T("<b>Chapters</b><br>");
         for (const auto &[at, title] : m_chapters)
             html += QStringLiteral("<a href=\"seek:%1\">%2</a>&nbsp;&nbsp;%3<br>")
                         .arg(at).arg(clock(at), title.toHtmlEscaped());
@@ -2733,7 +2739,7 @@ void VideoPage::setExpanded(bool expanded)
     m_description->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_description->verticalScrollBar()->setValue(0);
 
-    m_more->setText(expanded ? QStringLiteral("Show less") : QStringLiteral("...more"));
+    m_more->setText(expanded ? T("Show less") : T("...more"));
     m_more->setVisible(expanded || whole > collapsed);
     m_card->setCursor(expanded ? Qt::ArrowCursor : Qt::PointingHandCursor);
     // The box's new height is only in the layout's size once it has been
@@ -2750,8 +2756,8 @@ void VideoPage::setLive(bool live, bool behind)
     showSubtitlesButton();
     if (!live)
         return;
-    m_live->setText(behind ? QStringLiteral("●  Go live") : QStringLiteral("●  LIVE"));
-    m_live->setToolTip(behind ? QStringLiteral("Back to what is on air now") : QStringLiteral("Watching live"));
+    m_live->setText(behind ? T("●  Go live") : T("●  LIVE"));
+    m_live->setToolTip(behind ? T("Back to what is on air now") : T("Watching live"));
     m_live->setEnabled(behind);
     m_live->setStyleSheet(QStringLiteral("QPushButton { background: transparent; border: none; padding: 2px 6px;"
                                          " font-weight: 700; color: %1; }"
@@ -2841,7 +2847,7 @@ void VideoPage::showChatButton()
     // Not in full screen: the chat is on the page.
     m_chatButton->setVisible(!m_controlsCompactNow && !m_full && !m_chat->video().isEmpty());
     static_cast<FlatButton *>(m_chatButton)->setOn(m_chat->isOpen());
-    m_chatButton->setToolTip(m_chat->isOpen() ? QStringLiteral("Hide the live chat") : QStringLiteral("Show the live chat"));
+    m_chatButton->setToolTip(m_chat->isOpen() ? T("Hide the live chat") : T("Show the live chat"));
 }
 
 void VideoPage::showSubtitlesButton()
@@ -2878,9 +2884,9 @@ void VideoPage::setQualityCap(int height)
     m_cap = height;
     // Listening only, the format is sound's: no picture to have a size.
     if (m_listenOnly)
-        m_quality->setText(QStringLiteral("Audio"));
+        m_quality->setText(T("Audio"));
     else
-        m_quality->setText(height > 0 ? QStringLiteral("%1p").arg(height) : QStringLiteral("Best"));
+        m_quality->setText(height > 0 ? QStringLiteral("%1p").arg(height) : T("Best"));
 }
 
 void VideoPage::setSpeed(double speed)
@@ -2913,7 +2919,7 @@ void VideoPage::setVolume(int volume)
         m_volume->setValue(volume);
     }
     m_mute->setText(QString(QChar(volume <= 0 ? 0xE74F : 0xE767)));
-    m_mute->setToolTip(volume <= 0 ? "Unmute" : "Mute");
+    m_mute->setToolTip(volume <= 0 ? T("Unmute") : T("Mute"));
     if (m_miniVolume) {
         if (!m_miniVolume->isSliderDown()) {
             const QSignalBlocker quiet(m_miniVolume);
@@ -2951,7 +2957,7 @@ void VideoPage::setCinema(bool cinema)
     m_cinema = cinema;
     if (m_cinemaButton) {
         static_cast<FlatButton *>(m_cinemaButton)->setView(cinema ? 2 : 1);
-        m_cinemaButton->setToolTip(cinema ? QStringLiteral("Normal view (T)") : QStringLiteral("Cinema view (T)"));
+        m_cinemaButton->setToolTip(cinema ? T("Normal view (T)") : T("Cinema view (T)"));
     }
     // The seek line moves from under the mouse: its picture was left hanging
     // over the video (seen, 2026-11-21).
@@ -3087,25 +3093,26 @@ void VideoPage::setSubscribers(qlonglong count)
         m_subscribers->hide();
         return;
     }
-    m_subscribers->setText(compactCount(count) + (count == 1 ? QStringLiteral(" subscriber") : QStringLiteral(" subscribers")));
+    m_subscribers->setText(compactCount(count) + (count == 1 ? T(" subscriber") : T(" subscribers")));
     m_subscribers->show();
 }
 
 void VideoPage::setSubscribersText(const QString &text)
 {
-    m_subscribers->setText(text);
+    m_subscribers->setText(lang::fromYouTube(text));
     m_subscribers->setVisible(!text.isEmpty());
 }
 
 QString VideoPage::compactCount(qlonglong count)
 {
     // YouTube's way: three figures at most, 1.23K, 12.3K, 123K, 1.23M.
+    // In Turkish 1,23 Mn and 12,3 B (bin, a thousand).
     const QLocale english(QLocale::English);
     QString figure;
     if (count < 1000) {
         figure = QString::number(count);
     } else {
-        const char *units[] = {"K", "M", "B"};
+        const char *units[] = {"K", "M", "B"}, *turkish[] = {" B", " Mn", " Mr"};
         double value = double(count);
         int unit = -1;
         while (value >= 1000 && unit < 2) {
@@ -3118,7 +3125,9 @@ QString VideoPage::compactCount(qlonglong count)
         figure = english.toString(std::floor(value * scale) / scale, 'f', decimals);
         while (figure.contains(QLatin1Char('.')) && (figure.endsWith(QLatin1Char('0')) || figure.endsWith(QLatin1Char('.'))))
             figure.chop(1);
-        figure += QLatin1String(units[unit]);
+        if (lang::turkish())
+            figure.replace(QLatin1Char('.'), QLatin1Char(','));
+        figure += QLatin1String((lang::turkish() ? turkish : units)[unit]);
     }
     return figure;
 }
@@ -3136,8 +3145,8 @@ void VideoPage::setAudioTracks(const QList<QPair<QString, QString>> &tracks, con
     // The pick applies when this video has it; otherwise it plays the original.
     m_audioNow = has ? picked : QString();
     const QString shown = m_audioNow.isEmpty() ? original : m_audioNow;
-    m_audio->setText(shown.isEmpty() ? QStringLiteral("Audio") : shown.section(QLatin1Char('-'), 0, 0).toUpper());
-    m_audio->setToolTip(QStringLiteral("Audio language: %1").arg(m_audioNow.isEmpty() ? QStringLiteral("original")
+    m_audio->setText(shown.isEmpty() ? T("Audio") : shown.section(QLatin1Char('-'), 0, 0).toUpper());
+    m_audio->setToolTip(T("Audio language: %1").arg(m_audioNow.isEmpty() ? QStringLiteral("original")
                                                                                      : m_trackName.value(m_audioNow)));
     m_audio->hide();   // in the More menu
 }
@@ -3145,8 +3154,8 @@ void VideoPage::setAudioTracks(const QList<QPair<QString, QString>> &tracks, con
 void VideoPage::setNotify(bool on)
 {
     m_bell->setChecked(on);
-    m_bell->setToolTip(on ? QStringLiteral("Notifications on: its new videos show under the bell at the top")
-                          : QStringLiteral("Get notified of its new videos"));
+    m_bell->setToolTip(on ? T("Notifications on: its new videos show under the bell at the top")
+                          : T("Get notified of its new videos"));
 }
 
 QString VideoPage::titleText() const { return m_title->text(); }
@@ -3165,10 +3174,10 @@ void VideoPage::setChannel(const QString &channelId, bool following)
     m_follow->setVisible(!channelId.isEmpty());
     m_bell->setVisible(!channelId.isEmpty() && following);
     m_follow->setChecked(following);
-    m_follow->setText(following ? QStringLiteral("Following") : QStringLiteral("Follow"));
+    m_follow->setText(following ? T("Following") : T("Follow"));
     for (QLabel *label : {m_channel, m_channelFace}) {
         label->setCursor(channelId.isEmpty() ? Qt::ArrowCursor : Qt::PointingHandCursor);
-        label->setToolTip(channelId.isEmpty() ? QString() : QStringLiteral("Open the channel"));
+        label->setToolTip(channelId.isEmpty() ? QString() : T("Open the channel"));
     }
 }
 
@@ -3180,7 +3189,7 @@ bool VideoPage::eventFilter(QObject *watched, QEvent *event)
         static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
         m_showLeft = !m_showLeft;
         QSettings().setValue("video/timeLeft", m_showLeft);
-        m_time->setToolTip(m_showLeft ? QStringLiteral("Show the time passed") : QStringLiteral("Show the time left"));
+        m_time->setToolTip(m_showLeft ? T("Show the time passed") : T("Show the time left"));
         setTimes(m_positionNow, m_duration);
         return true;
     }
@@ -3266,13 +3275,13 @@ bool VideoPage::eventFilter(QObject *watched, QEvent *event)
         p.setFont(f);
         p.setPen(theme::text());
         const int mid = m_screen->height() / 2;
-        p.drawText(QRect(0, mid - 52, m_screen->width(), 30), Qt::AlignCenter, QStringLiteral("Listening to audio only"));
+        p.drawText(QRect(0, mid - 52, m_screen->width(), 30), Qt::AlignCenter, T("Listening to audio only"));
         f.setPointSizeF(10);
         f.setWeight(QFont::Normal);
         p.setFont(f);
         p.setPen(theme::muted());
         p.drawText(QRect(0, mid - 22, m_screen->width(), 22), Qt::AlignCenter,
-                   QStringLiteral("The picture is not downloaded. The next videos play as sound too."));
+                   T("The picture is not downloaded. The next videos play as sound too."));
         m_backToVideo->ensurePolished();
         const QSize b = m_backToVideo->sizeHint().expandedTo(QSize(0, 34));
         m_backToVideo->setGeometry((m_screen->width() - b.width()) / 2, mid + 14, b.width(), b.height());

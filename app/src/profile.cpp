@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "profile.h"
 #include <QLinearGradient>
 #include <QMouseEvent>
@@ -688,7 +689,7 @@ ProfilePage::ProfilePage(QWidget *parent) : QWidget(parent)
     // The card at the top, Discord's: round avatar, name, @handle.
     m_avatar = new QLabel;
     m_avatar->setFixedSize(132, 132);
-    auto *kicker = new QLabel("PROFILE");
+    auto *kicker = new QLabel(T("PROFILE"));
     kicker->setObjectName("kicker");
     m_name = new QLabel;
     m_name->setObjectName("profileName");
@@ -739,7 +740,7 @@ ProfilePage::ProfilePage(QWidget *parent) : QWidget(parent)
     });
     m_featuredCover = new QLabel;
     m_featuredCover->setFixedSize(76, 76);
-    auto *featuredKicker = new QLabel(QStringLiteral("ON MY PROFILE"));
+    auto *featuredKicker = new QLabel(T("ON MY PROFILE"));
     featuredKicker->setObjectName("kicker");
     m_featuredTitle = new QLabel;
     m_featuredTitle->setObjectName("videoTitle");
@@ -799,24 +800,24 @@ ProfilePage::ProfilePage(QWidget *parent) : QWidget(parent)
         label->setObjectName("sectionTitle");
         return label;
     };
-    m_artistsTitle = section("Top artists this month");
+    m_artistsTitle = section(T("Top artists this month"));
     m_artists = new QHBoxLayout;
     m_artists->setSpacing(18);
-    m_songsTitle = section("Top songs");
+    m_songsTitle = section(T("Top songs"));
     m_songs = new QVBoxLayout;
     m_songs->setSpacing(4);
-    m_videosTitle = section("Top videos");
+    m_videosTitle = section(T("Top videos"));
     m_videos = new QVBoxLayout;
     m_videos->setSpacing(4);
-    m_listsTitle = section("Most played playlists");
+    m_listsTitle = section(T("Most played playlists"));
     // The last plays, songs and videos together, newest first.
-    m_historyTitle = section("History");
+    m_historyTitle = section(T("History"));
     m_history = new QVBoxLayout;
     m_history->setSpacing(2);
     m_historyNote = new QLabel;
     m_historyNote->setObjectName("statLabel");
     m_historyNote->setWordWrap(true);
-    m_historyMore = new QPushButton("Show more");
+    m_historyMore = new QPushButton(T("Show more"));
     m_historyMore->setObjectName("link");
     m_historyMore->setCursor(Qt::PointingHandCursor);
     connect(m_historyMore, &QPushButton::clicked, this, [this] {
@@ -866,20 +867,20 @@ void ProfilePage::setListening(const QPixmap &cover, const QString &title, const
                                const QString &list, bool paused)
 {
     m_nowCover->setPixmap(rounded(cover, 76, 8, devicePixelRatioF()));
-    m_nowKicker->setText(paused ? QStringLiteral("PAUSED") : QStringLiteral("LISTENING NOW"));
+    m_nowKicker->setText(paused ? T("PAUSED") : T("LISTENING NOW"));
     m_nowTitle->setText(title);
     m_nowArtist->setText(artist);
     m_nowArtist->setVisible(!artist.isEmpty());
     m_nowList = list;
     m_nowPaused = paused;
-    m_nowFrom->setText(list.isEmpty() ? QString() : QStringLiteral("from ") + list);
+    m_nowFrom->setText(list.isEmpty() ? QString() : T("from ") + list);
     m_nowFrom->setVisible(!list.isEmpty());
 }
 
 void ProfilePage::setPosition(double seconds, double duration)
 {
     // "from IşıklarımOl  ·  1:23 / 3:08"
-    QString text = m_nowList.isEmpty() ? QString() : QStringLiteral("from ") + m_nowList;
+    QString text = m_nowList.isEmpty() ? QString() : T("from ") + m_nowList;
     if (duration > 0)
         text += (text.isEmpty() ? QString() : QStringLiteral("  ·  ")) + clock(seconds) + QStringLiteral(" / ") + clock(duration);
     m_nowFrom->setText(text);
@@ -889,8 +890,8 @@ void ProfilePage::setPosition(double seconds, double duration)
 void ProfilePage::setIdle()
 {
     m_nowCover->setPixmap(rounded(QPixmap(), 76, 8, devicePixelRatioF()));
-    m_nowKicker->setText(QStringLiteral("LISTENING NOW"));
-    m_nowTitle->setText(QStringLiteral("Nothing is playing"));
+    m_nowKicker->setText(T("LISTENING NOW"));
+    m_nowTitle->setText(T("Nothing is playing"));
     m_nowArtist->hide();
     m_nowList.clear();
     m_nowFrom->hide();
@@ -913,7 +914,7 @@ void ProfilePage::setTopArtists(const QList<Artist> &artists)
         name->setFixedWidth(120);
         name->setText(name->fontMetrics().elidedText(a.name, Qt::ElideRight, 120));
         // No count: how much is the Wrapped's to tell (Batin, 2026-12-05).
-        auto *plays = new QLabel(QStringLiteral("Artist"));
+        auto *plays = new QLabel(T("Artist"));
         plays->setObjectName("statLabel");
         auto *box = new QVBoxLayout(tile);
         box->setContentsMargins(0, 0, 0, 0);
@@ -1008,7 +1009,7 @@ void ProfilePage::setFeatured(const QPixmap &cover, const QString &title, const 
 void ProfilePage::setWrapped(int year)
 {
     m_wrapped->setVisible(year > 0);
-    m_wrapped->setText(QStringLiteral("Your %1 Wrapped").arg(year));
+    m_wrapped->setText(T("Your %1 Wrapped").arg(year));
 }
 
 void BannerHead::paintEvent(QPaintEvent *)
@@ -1061,7 +1062,7 @@ void ProfilePage::setHistory(const QList<Played> &plays, bool more, bool keeping
         line->addWidget(cover);
         line->addLayout(text, 1);
         if (p.video) {
-            auto *kind = new QLabel(QStringLiteral("Video"));
+            auto *kind = new QLabel(T("Video"));
             kind->setObjectName("statLabel");
             line->addWidget(kind);
         }
@@ -1069,13 +1070,13 @@ void ProfilePage::setHistory(const QList<Played> &plays, bool more, bool keeping
         // Remove from history (Batin, 2026-11-21): every play of it. Drawn,
         // so its hover is a circle (the sheet's radius left a square).
         auto *forget = new RoundCross;
-        forget->setToolTip(QStringLiteral("Remove from history"));
+        forget->setToolTip(T("Remove from history"));
         connect(forget, &QAbstractButton::clicked, this, [this, i] { if (onForget) onForget(i); });
         line->addWidget(forget);
         m_history->addWidget(row);
     }
-    m_historyNote->setText(keeping ? (plays.isEmpty() ? QStringLiteral("What you play shows up here.") : QString())
-                                   : QStringLiteral("History is off. Turn it on in Settings > Privacy."));
+    m_historyNote->setText(keeping ? (plays.isEmpty() ? T("What you play shows up here.") : QString())
+                                   : T("History is off. Turn it on in Settings > Privacy."));
     m_historyNote->setVisible(!m_historyNote->text().isEmpty());
     m_historyMore->setVisible(more);
 }
@@ -1101,7 +1102,7 @@ void ProfilePage::fillRanked(QVBoxLayout *into, const QList<Song> &songs)
         text->setSpacing(0);
         text->addWidget(title);
         text->addWidget(artist);
-        auto *plays = new QLabel(s.plays == 1 ? QStringLiteral("1 play") : QStringLiteral("%1 plays").arg(s.plays));
+        auto *plays = new QLabel(s.plays == 1 ? T("1 play") : T("%1 plays").arg(s.plays));
         plays->setObjectName("statLabel");
         auto *line = new QHBoxLayout(row);
         line->setContentsMargins(4, 2, 12, 2);
@@ -1131,8 +1132,8 @@ void ProfilePage::setSince(const QDateTime &since, bool empty)
 {
     const QString date = QLocale().toString(since.date(), QLocale::LongFormat);
     m_since->setText(empty
-        ? QStringLiteral("Your top artists and songs show here once you listen: a song counts after 30 seconds of it.")
-        : QStringLiteral("Counted since %1. A song counts after 30 seconds of it.").arg(date));
+        ? T("Your top artists and songs show here once you listen: a song counts after 30 seconds of it.")
+        : T("Counted since %1. A song counts after 30 seconds of it.").arg(date));
 }
 
 bool ProfilePage::eventFilter(QObject *watched, QEvent *event)

@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "elidedlabel.h"
 #include "nowplayingpanel.h"
 #include "ytmusic.h"
@@ -304,7 +305,7 @@ protected:
 class ArtistPhoto : public QWidget {
 public:
     QPixmap picture;
-    QString label = QStringLiteral("About the artist");
+    QString label = T("About the artist");
     ArtistPhoto() { setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred); }
     bool hasHeightForWidth() const override { return true; }
     int heightForWidth(int w) const override { return picture.isNull() ? 44 : int(w * 0.62); }
@@ -372,7 +373,7 @@ NowPlayingPanel::NowPlayingPanel(QWidget *parent) : QWidget(parent)
     theme::style(m_list, "font-size: 11pt; font-weight: 700; color: @textBright;");
     auto *close = new QPushButton(QString(QChar(0xE8BB)));
     close->setObjectName("glyph");
-    close->setToolTip("Hide the now playing view");
+    close->setToolTip(T("Hide the now playing view"));
     close->setCursor(Qt::PointingHandCursor);
     connect(close, &QPushButton::clicked, this, [this] { if (onClose) onClose(); });
     auto *top = new QHBoxLayout;
@@ -394,17 +395,17 @@ NowPlayingPanel::NowPlayingPanel(QWidget *parent) : QWidget(parent)
     m_title = new QLabel;
     m_title->setWordWrap(true);
     m_title->setCursor(Qt::PointingHandCursor);
-    m_title->setToolTip("About this song");
+    m_title->setToolTip(T("About this song"));
     theme::style(m_title, "font-size: 16pt; font-weight: 800; color: @textBright;");
     m_title->installEventFilter(this);
     m_artist = new QLabel;
     theme::style(m_artist, "color: @dim; font-weight: 600;");
     theme::hoverLink(m_artist);
-    m_artist->setToolTip("Go to the artist");
+    m_artist->setToolTip(T("Go to the artist"));
     m_artist->installEventFilter(this);
     auto *about = new QPushButton(QString(QChar(0xE946)));   // an "i" in a circle
     about->setObjectName("glyph");
-    about->setToolTip("About this song");
+    about->setToolTip(T("About this song"));
     about->setCursor(Qt::PointingHandCursor);
     connect(about, &QPushButton::clicked, this, [this] { if (onAbout) onAbout(); });
     auto *names = new QVBoxLayout;
@@ -429,7 +430,7 @@ NowPlayingPanel::NowPlayingPanel(QWidget *parent) : QWidget(parent)
     lyricsBox->setSpacing(6);
     // The card takes the cover's dark tint in every theme: its heading is
     // white like its lines (Light's dark text vanished on it).
-    QLabel *lyricsHeading = heading("Lyrics preview");
+    QLabel *lyricsHeading = heading(T("Lyrics preview"));
     theme::style(lyricsHeading, "font-size: 10.5pt; font-weight: 700; color: white; background: transparent;");
     lyricsBox->addWidget(lyricsHeading);
     // A fixed window of four lines: a long line wrapping grew the card and
@@ -456,7 +457,7 @@ NowPlayingPanel::NowPlayingPanel(QWidget *parent) : QWidget(parent)
     m_artistCard = new QFrame;
     m_artistCard->setObjectName("npCard");
     m_artistCard->setCursor(Qt::PointingHandCursor);
-    m_artistCard->setToolTip("Go to the artist's page");
+    m_artistCard->setToolTip(T("Go to the artist's page"));
     m_artistCard->installEventFilter(this);
     m_artistPhoto = new ArtistPhoto;
     m_artistName = new QLabel;
@@ -473,11 +474,11 @@ NowPlayingPanel::NowPlayingPanel(QWidget *parent) : QWidget(parent)
     artistText->setSpacing(4);
     artistText->addWidget(m_artistName);
     artistText->addWidget(m_artistAudience);
-    m_follow = new QPushButton("Follow");
+    m_follow = new QPushButton(T("Follow"));
     m_follow->setObjectName("chip");
     m_follow->setCheckable(true);
     m_follow->setCursor(Qt::PointingHandCursor);
-    m_follow->setToolTip("Its new videos on your Following page");
+    m_follow->setToolTip(T("Its new videos on your Following page"));
     m_follow->hide();
     connect(m_follow, &QPushButton::clicked, this, [this] { if (onFollow) onFollow(); });
     auto *followRow = new QHBoxLayout;
@@ -495,7 +496,7 @@ NowPlayingPanel::NowPlayingPanel(QWidget *parent) : QWidget(parent)
 
     m_creditsCard = new QFrame;
     m_creditsCard->setObjectName("npCard");
-    auto *showAll = new QPushButton("Show all");
+    auto *showAll = new QPushButton(T("Show all"));
     showAll->setObjectName("link");
     showAll->setCursor(Qt::PointingHandCursor);
     m_showAll = showAll;
@@ -506,7 +507,7 @@ NowPlayingPanel::NowPlayingPanel(QWidget *parent) : QWidget(parent)
         showCredits();
     });
     auto *creditsTop = new QHBoxLayout;
-    creditsTop->addWidget(heading("Credits"), 1);
+    creditsTop->addWidget(heading(T("Credits")), 1);
     creditsTop->addWidget(showAll);
     m_creditRows = new QVBoxLayout;
     m_creditRows->setSpacing(10);
@@ -517,7 +518,7 @@ NowPlayingPanel::NowPlayingPanel(QWidget *parent) : QWidget(parent)
     creditsBox->addLayout(m_creditRows);
 
     m_nextCard = new ClickCard;
-    m_nextCard->setToolTip("Play it now");
+    m_nextCard->setToolTip(T("Play it now"));
     m_nextCard->clicked = [this] { if (onPlayNext) onPlayNext(); };
     m_nextCover = new QLabel;
     m_nextCover->setFixedSize(44, 44);
@@ -536,7 +537,7 @@ NowPlayingPanel::NowPlayingPanel(QWidget *parent) : QWidget(parent)
     auto *nextBox = new QVBoxLayout(m_nextCard);
     nextBox->setContentsMargins(14, 12, 14, 12);
     nextBox->setSpacing(10);
-    nextBox->addWidget(heading("Next in queue"));
+    nextBox->addWidget(heading(T("Next in queue")));
     nextBox->addLayout(nextRow);
 
     auto *content = new QWidget;
@@ -620,7 +621,7 @@ void NowPlayingPanel::setVideoState(bool available, bool video, bool busy, bool 
     constexpr int kGap = 6;
     const auto label = [this](QPushButton *button, const QString &text, QChar glyph, bool loading) {
         button->setEnabled(!loading);
-        button->setText(loading ? QStringLiteral("Loading the video...") : text);
+        button->setText(loading ? T("Loading the video...") : text);
         const qreal dpr = devicePixelRatioF();
         QPixmap icon(QSize(16 + kGap, 16) * dpr);
         icon.setDevicePixelRatio(dpr);
@@ -639,11 +640,11 @@ void NowPlayingPanel::setVideoState(bool available, bool video, bool busy, bool 
     };
     m_switch->setVisible(available && !miniBusy);
     // A screen for the video, a note for the song.
-    label(m_switch, video ? QStringLiteral("Switch to audio") : QStringLiteral("Switch to video"),
+    label(m_switch, video ? T("Switch to audio") : T("Switch to video"),
           QChar(video ? 0xEC4F : 0xE714), busy);
     // Not while the whole list is videos: its page has them.
     m_mini->setVisible(available && !video && !busy);
-    label(m_mini, mini ? QStringLiteral("Back to cover") : QStringLiteral("Mini video"),
+    label(m_mini, mini ? T("Back to cover") : T("Mini video"),
           QChar(mini ? 0xE91B : 0xE7F4), miniBusy);
     m_redrawVideoButtons = [this, available, video, busy, mini, miniBusy] { setVideoState(available, video, busy, mini, miniBusy); };
 }
@@ -725,7 +726,7 @@ void NowPlayingPanel::setChannelMode(bool channel)
     if (channel == m_channelMode)
         return;
     m_channelMode = channel;
-    m_artistPhoto->label = channel ? QStringLiteral("About the channel") : QStringLiteral("About the artist");
+    m_artistPhoto->label = channel ? T("About the channel") : T("About the artist");
     m_artistPhoto->update();
     if (channel) {
         m_lyricsCard->hide();
@@ -737,7 +738,7 @@ void NowPlayingPanel::setFollow(bool shown, bool following)
 {
     m_follow->setVisible(shown && m_channelMode);
     m_follow->setChecked(following);
-    m_follow->setText(following ? QStringLiteral("Following") : QStringLiteral("Follow"));
+    m_follow->setText(following ? T("Following") : T("Follow"));
 }
 
 void NowPlayingPanel::setArtist(const ArtistInfo *artist)
@@ -758,7 +759,7 @@ void NowPlayingPanel::setArtist(const ArtistInfo *artist)
         audience.replace(QLatin1String("subscribers"), QLatin1String("followers"), Qt::CaseInsensitive);
         audience.replace(QLatin1String("subscriber"), QLatin1String("follower"), Qt::CaseInsensitive);
     }
-    m_artistAudience->setText(audience);
+    m_artistAudience->setText(lang::fromYouTube(audience));
     m_artistAudience->setVisible(!audience.isEmpty());
     // The start of the biography; the rest is on YouTube Music.
     QString about = artist->about;
@@ -768,7 +769,7 @@ void NowPlayingPanel::setArtist(const ArtistInfo *artist)
     }
     m_artistAbout->setText(about);
     m_artistAbout->setVisible(!about.isEmpty());
-    m_artistSource->setText(QStringLiteral("Source: ") + artist->source);
+    m_artistSource->setText(T("Source: ") + artist->source);
     m_artistSource->setVisible(!about.isEmpty() && !artist->source.isEmpty());
 }
 
@@ -789,7 +790,7 @@ void NowPlayingPanel::showCredits()
         delete item;
     }
     m_showAll->setVisible(credits.size() > 3);
-    m_showAll->setText(m_creditsOpen ? QStringLiteral("Show less") : QStringLiteral("Show all"));
+    m_showAll->setText(m_creditsOpen ? T("Show less") : T("Show all"));
     for (int i = 0; i < credits.size() && (m_creditsOpen || i < 3); ++i) {
         auto *row = new QWidget;
         auto *name = new QLabel(credits[i].second);

@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "commentsview.h"
 #include <QMouseEvent>
 
@@ -87,7 +88,7 @@ CommentsView::CommentsView(QWidget *parent) : QWidget(parent), m_net(new QNetwor
     auto *column = new QVBoxLayout(this);
     column->setContentsMargins(0, 18, 0, 8);
     column->setSpacing(14);
-    m_heading = new QLabel(QStringLiteral("Comments"));
+    m_heading = new QLabel(T("Comments"));
     m_heading->setObjectName("sectionTitle");
     column->addWidget(m_heading);
     m_list = new QVBoxLayout;
@@ -106,7 +107,7 @@ void CommentsView::setVideo(const QString &videoId)
     m_video = videoId;
     m_loaded.clear();
     m_next.clear();
-    m_heading->setText(QStringLiteral("Comments"));
+    m_heading->setText(T("Comments"));
     m_started = false;
     m_loading = false;
     while (QLayoutItem *item = m_list->takeAt(0)) {
@@ -114,7 +115,7 @@ void CommentsView::setVideo(const QString &videoId)
             w->deleteLater();
         delete item;
     }
-    m_status->setText(QStringLiteral("Comments load as you scroll here."));
+    m_status->setText(T("Comments load as you scroll here."));
     setVisible(!videoId.isEmpty());
 }
 
@@ -136,7 +137,7 @@ void CommentsView::load(bool more)
         return;
     m_started = true;
     m_loading = true;
-    m_status->setText(more ? QStringLiteral("Loading more comments…") : QStringLiteral("Loading comments…"));
+    m_status->setText(more ? T("Loading more comments…") : T("Loading comments…"));
     m_status->show();
     const int generation = m_generation;
     QPointer<CommentsView> self(this);
@@ -148,11 +149,11 @@ void CommentsView::load(bool more)
             self->m_list->addWidget(self->row(c, false));
         self->m_next = page.next;
         if (!more && !page.count.isEmpty())
-            self->m_heading->setText(QStringLiteral("Comments  ·  %1").arg(page.count));
+            self->m_heading->setText(T("Comments  ·  %1").arg(lang::fromYouTube(page.count)));
         if (!more && page.comments.isEmpty()) {
-            self->m_status->setText(QStringLiteral("No comments to show (they may be turned off)."));
+            self->m_status->setText(T("No comments to show (they may be turned off)."));
         } else {
-            self->m_status->setText(QStringLiteral("Scroll for more comments"));
+            self->m_status->setText(T("Scroll for more comments"));
             self->m_status->setVisible(!page.next.isEmpty());
         }
     };
@@ -191,7 +192,7 @@ QWidget *CommentsView::row(const ytmusic::Comment &c, bool reply)
     if (!c.channelId.isEmpty()) {
         for (QLabel *w : {face, name}) {
             w->setCursor(Qt::PointingHandCursor);
-            w->setToolTip(QStringLiteral("%1's channel").arg(c.author));
+            w->setToolTip(T("%1's channel").arg(c.author));
             new ClickWatch(w, [this, c](const QPoint &global) {
                 QVector<ytmusic::Comment> theirs;
                 for (const ytmusic::Comment &other : std::as_const(m_loaded))
@@ -203,7 +204,7 @@ QWidget *CommentsView::row(const ytmusic::Comment &c, bool reply)
         }
     }
     top->addWidget(name);
-    top->addWidget(words(c.published, QStringLiteral("color: @muted; font-size: 9pt; background: transparent;")));
+    top->addWidget(words(lang::fromYouTube(c.published), QStringLiteral("color: @muted; font-size: 9pt; background: transparent;")));
     top->addStretch(1);
     body->addLayout(top);
     auto *text = words(c.text, QStringLiteral("color: @textBody; font-size: 10.5pt; background: transparent;"));
@@ -227,10 +228,10 @@ QWidget *CommentsView::row(const ytmusic::Comment &c, bool reply)
         auto *foot = new QHBoxLayout;
         foot->setSpacing(14);
         if (!c.likes.isEmpty())
-            foot->addWidget(words(QStringLiteral("♥ ") + c.likes,
+            foot->addWidget(words(QStringLiteral("♥ ") + lang::fromYouTube(c.likes),
                                   QStringLiteral("color: @muted; font-size: 9pt; background: transparent;")));
         if (!reply && !c.replies.isEmpty() && !c.repliesToken.isEmpty()) {
-            auto *open = new QPushButton(c.replies + (c.replies == QLatin1String("1") ? " reply" : " replies"));
+            auto *open = new QPushButton(c.replies + (c.replies == QLatin1String("1") ? T(" reply") : T(" replies")));
             open->setObjectName("link");
             open->setCursor(Qt::PointingHandCursor);
             auto *replies = new QWidget;
@@ -244,12 +245,12 @@ QWidget *CommentsView::row(const ytmusic::Comment &c, bool reply)
                 // Opened once, then shown and hidden.
                 if (replies->property("loaded").toBool() || replies->property("loading").toBool()) {
                     replies->setVisible(!replies->isVisible());
-                    open->setText(replies->isVisible() ? QStringLiteral("Hide replies") : label);
+                    open->setText(replies->isVisible() ? T("Hide replies") : label);
                     return;
                 }
                 replies->setProperty("loading", true);
                 replies->show();
-                open->setText(QStringLiteral("Hide replies"));
+                open->setText(T("Hide replies"));
                 repliesInto(replies, nullptr, token);
             });
             foot->addWidget(open);
@@ -284,7 +285,7 @@ void CommentsView::repliesInto(QWidget *box, QPushButton *button, const QString 
         for (const ytmusic::Comment &c : page.comments)
             list->addWidget(self->row(c, true));
         if (!page.next.isEmpty()) {
-            auto *more = new QPushButton(QStringLiteral("Show more replies"));
+            auto *more = new QPushButton(T("Show more replies"));
             more->setObjectName("link");
             more->setCursor(Qt::PointingHandCursor);
             const QString next = page.next;

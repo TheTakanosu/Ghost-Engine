@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "lyriccard.h"
 #include "wheelguard.h"
 
@@ -531,26 +532,26 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
     m_preview->setMinimumSize(280, 420);
 
     m_lines = new QPlainTextEdit(lines);
-    m_lines->setPlaceholderText(QStringLiteral("The lines to share"));
+    m_lines->setPlaceholderText(T("The lines to share"));
     m_lines->setFixedHeight(118);
 
     m_ground = new QComboBox;
-    m_ground->addItems({QStringLiteral("The cover's colour"), QStringLiteral("The cover, blurred"),
-                        QStringLiteral("A colour..."), QStringLiteral("A picture..."), QStringLiteral("Transparent")});
+    m_ground->addItems({T("The cover's colour"), T("The cover, blurred"),
+                        T("A colour..."), T("A picture..."), T("Transparent")});
     m_ground->setCurrentIndex(int(m_spec.ground));
     m_lastGround = int(m_spec.ground);
 
     // A picture of one's own: chosen from a file or pasted (most are only
     // ever copied from a page, never saved), then moved and zoomed in the
     // preview.
-    auto *choose = new QPushButton(QStringLiteral("Choose..."));
-    auto *paste = new QPushButton(QStringLiteral("Paste  (Ctrl+V)"));
+    auto *choose = new QPushButton(T("Choose..."));
+    auto *paste = new QPushButton(T("Paste  (Ctrl+V)"));
     for (QPushButton *b : {choose, paste}) {
         b->setObjectName("chip");
         b->setCursor(Qt::PointingHandCursor);
         b->setFixedHeight(30);
     }
-    auto *hint = new QLabel(QStringLiteral("Drag the picture to move it, scroll to zoom."));
+    auto *hint = new QLabel(T("Drag the picture to move it, scroll to zoom."));
     hint->setObjectName("cardLabel");
     m_pictureRow = new QWidget;
     auto *pictureBox = new QHBoxLayout(m_pictureRow);
@@ -565,9 +566,9 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
     auto *blurBox = new QGridLayout(m_blurRow);
     blurBox->setContentsMargins(0, 0, 0, 0);
     blurBox->setHorizontalSpacing(10);
-    blurBox->addWidget(rowLabel(QStringLiteral("Blur")), 0, 0);
+    blurBox->addWidget(rowLabel(T("Blur")), 0, 0);
     blurBox->addWidget(m_blur, 0, 1);
-    blurBox->addWidget(rowLabel(QStringLiteral("Light / dark")), 1, 0);
+    blurBox->addWidget(rowLabel(T("Light / dark")), 1, 0);
     blurBox->addWidget(m_dim, 1, 1);
 
     // Fonts that scale: the old bitmap ones (Fixedsys, Courier) drew a few
@@ -578,7 +579,7 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
     m_font->view()->setTextElideMode(Qt::ElideRight);
     const QString current = m_spec.font.family();
     // The app's own font first, to find the way back to it (Batin, 2026-12-05).
-    m_font->addItem(QStringLiteral("Default (Segoe UI)"), QStringLiteral("Segoe UI"));
+    m_font->addItem(T("Default (Segoe UI)"), QStringLiteral("Segoe UI"));
     {
         QFont face(QStringLiteral("Segoe UI"));
         face.setPointSizeF(10.5);
@@ -604,15 +605,15 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
     if (fontAt < 0)
         fontAt = m_font->findData(QStringLiteral("Segoe UI"));
     m_font->setCurrentIndex(qMax(0, fontAt));
-    m_bold = pill(QStringLiteral("Bold"));
+    m_bold = pill(T("Bold"));
     m_bold->setChecked(m_spec.font.weight() >= QFont::DemiBold);
-    m_italic = pill(QStringLiteral("Italic"));
+    m_italic = pill(T("Italic"));
     m_italic->setChecked(m_spec.font.italic());
     m_size = slider(36, 130, m_spec.size);
 
-    auto *left = pill(QStringLiteral("Left"));
-    auto *centre = pill(QStringLiteral("Centre"));
-    auto *right = pill(QStringLiteral("Right"));
+    auto *left = pill(T("Left"));
+    auto *centre = pill(T("Centre"));
+    auto *right = pill(T("Right"));
     m_align = new QButtonGroup(this);
     m_align->addButton(left, 0);
     m_align->addButton(centre, 1);
@@ -620,12 +621,12 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
     m_align->button(qBound(0, align, 2))->setChecked(true);
 
     m_ink = new QComboBox;
-    m_ink->addItems({QStringLiteral("Automatic"), QStringLiteral("White"), QStringLiteral("Black")});
+    m_ink->addItems({T("Automatic"), T("White"), T("Black")});
     m_ink->setCurrentIndex(int(m_spec.ink));
 
     m_shape = new QComboBox;
-    m_shape->addItems({QStringLiteral("Story  9:16"), QStringLiteral("Square  1:1"), QStringLiteral("Post  4:5"),
-                       QStringLiteral("Wide  16:9")});
+    m_shape->addItems({T("Story  9:16"), T("Square  1:1"), T("Post  4:5"),
+                       T("Wide  16:9")});
     m_shape->setCurrentIndex(int(m_spec.shape));
     m_songOnCard = new ToggleSwitch;
     m_songOnCard->setChecked(m_spec.songOnCard);
@@ -658,23 +659,23 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
         box->addStretch();
         add(name, holder);
     };
-    add(QStringLiteral("Lines"), m_lines);
-    add(QStringLiteral("Background"), m_ground);
+    add(T("Lines"), m_lines);
+    add(T("Background"), m_ground);
     add(QString(), m_pictureRow);
     add(QString(), m_blurRow);
-    add(QStringLiteral("Font"), m_font);
-    addRow(QStringLiteral("Style"), {m_bold, m_italic});
-    add(QStringLiteral("Size"), m_size);
-    addRow(QStringLiteral("Align"), {left, centre, right});
-    add(QStringLiteral("Text colour"), m_ink);
-    add(QStringLiteral("Shape"), m_shape);
-    add(QString(), switchRow(QStringLiteral("Show the song (cover, title, artist)"), m_songOnCard));
-    add(QString(), switchRow(QStringLiteral("Ghost Engine at the bottom"), m_mark));
-    auto *nameRow = switchRow(QStringLiteral("Your name") + (shownName.isEmpty() ? QString() : QStringLiteral("  (") + shownName + ')'),
+    add(T("Font"), m_font);
+    addRow(T("Style"), {m_bold, m_italic});
+    add(T("Size"), m_size);
+    addRow(T("Align"), {left, centre, right});
+    add(T("Text colour"), m_ink);
+    add(T("Shape"), m_shape);
+    add(QString(), switchRow(T("Show the song (cover, title, artist)"), m_songOnCard));
+    add(QString(), switchRow(T("Ghost Engine at the bottom"), m_mark));
+    auto *nameRow = switchRow(T("Your name") + (shownName.isEmpty() ? QString() : QStringLiteral("  (") + shownName + ')'),
                               m_showName);
     nameRow->setEnabled(!shownName.isEmpty());
     add(QString(), nameRow);
-    auto *pictureToggleRow = switchRow(QStringLiteral("Your profile picture"), m_showPicture);
+    auto *pictureToggleRow = switchRow(T("Your profile picture"), m_showPicture);
     pictureToggleRow->setEnabled(!who.picture.isNull());
     add(QString(), pictureToggleRow);
 
@@ -689,7 +690,7 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setFrameShape(QFrame::NoFrame);
 
-    auto *heading = new QLabel(QStringLiteral("Share lyrics as a picture"));
+    auto *heading = new QLabel(T("Share lyrics as a picture"));
     heading->setObjectName("cardTitle");
     auto *closeX = new QPushButton(QString(QChar(0x2715)));
     closeX->setObjectName("cardClose");
@@ -702,11 +703,11 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
     m_note = new QLabel;
     m_note->setObjectName("cardNote");
     m_note->setWordWrap(true);
-    auto *copy = new QPushButton(QStringLiteral("Copy picture"));
+    auto *copy = new QPushButton(T("Copy picture"));
     copy->setObjectName("primary");
     copy->setCursor(Qt::PointingHandCursor);
-    auto *saveButton = new QPushButton(QStringLiteral("Save as..."));
-    auto *close = new QPushButton(QStringLiteral("Close"));
+    auto *saveButton = new QPushButton(T("Save as..."));
+    auto *close = new QPushButton(T("Close"));
     for (QPushButton *b : {saveButton, close}) {
         b->setObjectName("cardButton");
         b->setCursor(Qt::PointingHandCursor);
@@ -750,7 +751,7 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
     connect(m_align, &QButtonGroup::idClicked, this, &LyricCardDialog::refresh);
     connect(m_ground, &QComboBox::activated, this, [this](int index) {
         if (index == int(Ground::Colour)) {
-            const QColor picked = ghost::getColor(m_spec.colour, this, QStringLiteral("Background colour"));
+            const QColor picked = ghost::getColor(m_spec.colour, this, T("Background colour"));
             if (!picked.isValid()) {
                 const QSignalBlocker quiet(m_ground);
                 m_ground->setCurrentIndex(m_lastGround);
@@ -761,9 +762,9 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
             // Nothing yet: from the clipboard if a picture is there, else a file.
             const QImage pasted = QApplication::clipboard()->image();
             if (pasted.isNull() || !usePicture(pasted)) {
-                const QString file = QFileDialog::getOpenFileName(this, QStringLiteral("Choose a background"),
+                const QString file = QFileDialog::getOpenFileName(this, T("Choose a background"),
                     QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
-                    QStringLiteral("Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"));
+                    T("Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"));
                 if (file.isEmpty() || !usePicture(QImage(file))) {
                     const QSignalBlocker quiet(m_ground);
                     m_ground->setCurrentIndex(m_lastGround);
@@ -777,15 +778,15 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
         refresh();
     });
     connect(choose, &QPushButton::clicked, this, [this] {
-        const QString file = QFileDialog::getOpenFileName(this, QStringLiteral("Choose a background"),
+        const QString file = QFileDialog::getOpenFileName(this, T("Choose a background"),
             QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
-            QStringLiteral("Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"));
+            T("Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"));
         if (!file.isEmpty())
             usePicture(QImage(file));
     });
     connect(paste, &QPushButton::clicked, this, [this] {
         if (!usePicture(QApplication::clipboard()->image()))
-            m_note->setText(QStringLiteral("No picture on the clipboard: copy one (right-click > Copy image) first."));
+            m_note->setText(T("No picture on the clipboard: copy one (right-click > Copy image) first."));
     });
     m_preview->onDrag = [this](const QPointF &moved) {
         // The picture follows the pointer one to one: the distance dragged
@@ -817,7 +818,7 @@ LyricCardDialog::LyricCardDialog(const QString &lines, const QString &title, con
     qApp->installEventFilter(this);
     auto *pasteKey = new QShortcut(QKeySequence::Paste, this, this, [this] {
         if (!usePicture(QApplication::clipboard()->image()))
-            m_note->setText(QStringLiteral("No picture on the clipboard."));
+            m_note->setText(T("No picture on the clipboard."));
     });
     pasteKey->setContext(Qt::WidgetWithChildrenShortcut);
 
@@ -874,7 +875,7 @@ void LyricCardDialog::keyPressEvent(QKeyEvent *event)
     }
     if (event->matches(QKeySequence::Paste) && !m_lines->hasFocus()) {
         if (!usePicture(QApplication::clipboard()->image()))
-            m_note->setText(QStringLiteral("No picture on the clipboard."));
+            m_note->setText(T("No picture on the clipboard."));
         return;
     }
     QWidget::keyPressEvent(event);
@@ -976,20 +977,20 @@ void LyricCardDialog::copyPicture()
     data->setData(QStringLiteral("PNG"), png);
     data->setData(QStringLiteral("image/png"), png);
     QApplication::clipboard()->setMimeData(data);
-    m_note->setText(QStringLiteral("Copied: paste it into a chat or a story."));
+    m_note->setText(T("Copied: paste it into a chat or a story."));
 }
 
 void LyricCardDialog::savePicture()
 {
     readControls();
     save();
-    QString name = m_spec.title.isEmpty() ? QStringLiteral("lyrics") : m_spec.title + QStringLiteral(" lyrics");
+    QString name = m_spec.title.isEmpty() ? QStringLiteral("lyrics") : m_spec.title + T(" lyrics");
     name.replace(QRegularExpression(QStringLiteral(R"([\\/:*?"<>|]+)")), QStringLiteral(" "));
-    const QString file = QFileDialog::getSaveFileName(this, QStringLiteral("Save the picture"),
+    const QString file = QFileDialog::getSaveFileName(this, T("Save the picture"),
         QDir(QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)).filePath(name.trimmed() + QStringLiteral(".png")),
-        QStringLiteral("PNG picture (*.png)"));
+        T("PNG picture (*.png)"));
     if (file.isEmpty())
         return;
-    m_note->setText(lyriccard::render(m_spec).save(file, "PNG") ? QStringLiteral("Saved.")
-                                                     : QStringLiteral("The picture couldn't be saved there."));
+    m_note->setText(lyriccard::render(m_spec).save(file, "PNG") ? T("Saved.")
+                                                     : T("The picture couldn't be saved there."));
 }

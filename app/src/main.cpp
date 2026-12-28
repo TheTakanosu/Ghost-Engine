@@ -1,5 +1,6 @@
 #include "autoscroll.h"
 #include "mainwindow.h"
+#include "lang.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -152,6 +153,7 @@ int main(int argc, char *argv[])
         }
     }
 
+    lang::load();
     theme::apply(app);
     mpvconf::mend();   // before anything is played
     MainWindow window;

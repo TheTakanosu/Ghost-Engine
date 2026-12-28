@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "fadingmenu.h"
 #include "queuepanel.h"
 
@@ -110,7 +111,7 @@ public:
                     tm.elidedText(row->title, Qt::ElideRight, text.width()));
         QString sub = row->artist;
         if (row->suggested)
-            sub = sub.isEmpty() ? QStringLiteral("Suggested") : QStringLiteral("Suggested  ·  ") + sub;
+            sub = sub.isEmpty() ? T("Suggested") : T("Suggested  ·  ") + sub;
         p->setFont(option.font);
         p->setPen(c.muted);
         p->drawText(QRect(text.left(), top + tm.height() + gap, text.width(), sm.height()), Qt::AlignLeft | Qt::AlignVCenter,
@@ -170,8 +171,8 @@ QueuePanel::QueuePanel(QWidget *parent) : QWidget(parent)
         "QListWidget { background: transparent; border: none; outline: none; }"
         "QListWidget::item { background: transparent; border: none; }");
 
-    m_queueTab = new QPushButton("Queue");
-    m_recentTab = new QPushButton("Recently played");
+    m_queueTab = new QPushButton(T("Queue"));
+    m_recentTab = new QPushButton(T("Recently played"));
     for (QPushButton *tab : {m_queueTab, m_recentTab}) {
         tab->setObjectName("qTab");
         tab->setCheckable(true);
@@ -182,7 +183,7 @@ QueuePanel::QueuePanel(QWidget *parent) : QWidget(parent)
     connect(m_recentTab, &QPushButton::clicked, this, [this] { showTab(true); });
     auto *close = new QPushButton(QString(QChar(0xE8BB)));
     close->setObjectName("glyph");
-    close->setToolTip("Hide the queue");
+    close->setToolTip(T("Hide the queue"));
     close->setCursor(Qt::PointingHandCursor);
     connect(close, &QPushButton::clicked, this, [this] { if (onClose) onClose(); });
     auto *top = new QHBoxLayout;
@@ -593,22 +594,22 @@ void QueuePanel::menuFor(QListWidgetItem *item, const QPoint &global)
     FadingMenu menu(this);
     if (recent) {
         if (count <= 1)
-            menu.addAction("Play", this, [this, row] { if (onPlayRecent) onPlayRecent(row.index); });
-        menu.addAction(count > 1 ? QStringLiteral("Add %1 to queue").arg(count) : QStringLiteral("Add to queue"),
+            menu.addAction(T("Play"), this, [this, row] { if (onPlayRecent) onPlayRecent(row.index); });
+        menu.addAction(count > 1 ? T("Add %1 to queue").arg(count) : T("Add to queue"),
                        this, [this, picked] { if (onQueueRecent) onQueueRecent(picked); });
     } else {
         if (!row.playing && count <= 1)
-            menu.addAction("Play", this, [this, i, row] {
+            menu.addAction(T("Play"), this, [this, i, row] {
                 slideToTop(i);
                 if (onPlay)
                     onPlay(row.index);
             });
         if (!row.playing && count > 0)
-            menu.addAction(count > 1 ? QStringLiteral("Remove %1 from queue").arg(count) : QStringLiteral("Remove from queue"),
+            menu.addAction(count > 1 ? T("Remove %1 from queue").arg(count) : T("Remove from queue"),
                            this, &QueuePanel::removePicked);
     }
     if (!row.artist.isEmpty() && count <= 1)
-        menu.addAction("Go to artist", this, [this, row, recent] { if (onArtist) onArtist(row.index, recent); });
+        menu.addAction(T("Go to artist"), this, [this, row, recent] { if (onArtist) onArtist(row.index, recent); });
     if (count <= 1 && onNeverMenu)
         onNeverMenu(&menu, row.index, recent);
     if (!menu.isEmpty())

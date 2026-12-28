@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "ghostdialog.h"
 
 #include "theme.h"
@@ -139,24 +140,24 @@ void styleButton(QPushButton *button, bool main)
 QString standardText(QMessageBox::StandardButton b)
 {
     switch (b) {
-    case QMessageBox::Ok: return QStringLiteral("OK");
-    case QMessageBox::Save: return QStringLiteral("Save");
-    case QMessageBox::SaveAll: return QStringLiteral("Save all");
-    case QMessageBox::Open: return QStringLiteral("Open");
-    case QMessageBox::Yes: return QStringLiteral("Yes");
-    case QMessageBox::YesToAll: return QStringLiteral("Yes to all");
-    case QMessageBox::No: return QStringLiteral("No");
-    case QMessageBox::NoToAll: return QStringLiteral("No to all");
-    case QMessageBox::Abort: return QStringLiteral("Abort");
-    case QMessageBox::Retry: return QStringLiteral("Retry");
-    case QMessageBox::Ignore: return QStringLiteral("Ignore");
-    case QMessageBox::Close: return QStringLiteral("Close");
-    case QMessageBox::Cancel: return QStringLiteral("Cancel");
-    case QMessageBox::Discard: return QStringLiteral("Discard");
-    case QMessageBox::Help: return QStringLiteral("Help");
-    case QMessageBox::Apply: return QStringLiteral("Apply");
-    case QMessageBox::Reset: return QStringLiteral("Reset");
-    case QMessageBox::RestoreDefaults: return QStringLiteral("Restore defaults");
+    case QMessageBox::Ok: return T("OK");
+    case QMessageBox::Save: return T("Save");
+    case QMessageBox::SaveAll: return T("Save all");
+    case QMessageBox::Open: return T("Open");
+    case QMessageBox::Yes: return T("Yes");
+    case QMessageBox::YesToAll: return T("Yes to all");
+    case QMessageBox::No: return T("No");
+    case QMessageBox::NoToAll: return T("No to all");
+    case QMessageBox::Abort: return T("Abort");
+    case QMessageBox::Retry: return T("Retry");
+    case QMessageBox::Ignore: return T("Ignore");
+    case QMessageBox::Close: return T("Close");
+    case QMessageBox::Cancel: return T("Cancel");
+    case QMessageBox::Discard: return T("Discard");
+    case QMessageBox::Help: return T("Help");
+    case QMessageBox::Apply: return T("Apply");
+    case QMessageBox::Reset: return T("Reset");
+    case QMessageBox::RestoreDefaults: return T("Restore defaults");
     default: return QString();
     }
 }
@@ -220,8 +221,8 @@ public:
             "QLineEdit:focus, QPlainTextEdit:focus { border-color: @accent; }"));
         box->addWidget(field);
         box->addSpacing(16);
-        auto *cancel = new QPushButton("Cancel");
-        auto *ok = new QPushButton("OK");
+        auto *cancel = new QPushButton(T("Cancel"));
+        auto *ok = new QPushButton(T("OK"));
         styleButton(cancel, false);
         styleButton(ok, true);
         ok->setDefault(true);
@@ -735,8 +736,8 @@ public:
         box->addLayout(hexRow);
         box->addSpacing(16);
 
-        auto *cancel = new QPushButton("Cancel");
-        auto *ok = new QPushButton("OK");
+        auto *cancel = new QPushButton(T("Cancel"));
+        auto *ok = new QPushButton(T("OK"));
         styleButton(cancel, false);
         styleButton(ok, true);
         ok->setDefault(true);

@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "channelheader.h"
 
 #include <QMouseEvent>
@@ -111,7 +112,7 @@ ChannelHeader::ChannelHeader(RemotePictures *pictures, QWidget *parent) : QWidge
     m_name = new QLabel;
     m_name->setTextInteractionFlags(Qt::TextSelectableByMouse);
     nameRow->addWidget(m_name);
-    m_liveTag = new QLabel(QStringLiteral("LIVE"));
+    m_liveTag = new QLabel(T("LIVE"));
     theme::style(m_liveTag, QStringLiteral("background: #D42020; color: white; font-weight: 700; font-size: 8pt;"
                                             "border-radius: 4px; padding: 1px 6px;"));
     m_liveTag->hide();
@@ -126,7 +127,7 @@ ChannelHeader::ChannelHeader(RemotePictures *pictures, QWidget *parent) : QWidge
     m_description->setWordWrap(true);
     m_description->setTextInteractionFlags(Qt::TextSelectableByMouse);
     theme::style(m_description, QStringLiteral("color: @textSoft; font-size: 9.5pt;"));
-    m_moreButton = new QPushButton(QStringLiteral("more"));
+    m_moreButton = new QPushButton(T("more"));
     m_moreButton->setObjectName("link");
     m_moreButton->setCursor(Qt::PointingHandCursor);
     connect(m_moreButton, &QPushButton::clicked, this, [this] { showMore(!m_more); });
@@ -159,11 +160,11 @@ ChannelHeader::ChannelHeader(RemotePictures *pictures, QWidget *parent) : QWidge
     m_facts->hide();
     text->addWidget(m_facts);
 
-    m_follow = new QPushButton(QStringLiteral("Follow"));
+    m_follow = new QPushButton(T("Follow"));
     m_follow->setObjectName("followBig");
     m_follow->setCheckable(true);
     m_follow->setCursor(Qt::PointingHandCursor);
-    m_follow->setToolTip("Its new videos on your Following page, its name on the left");
+    m_follow->setToolTip(T("Its new videos on your Following page, its name on the left"));
     connect(m_follow, &QPushButton::clicked, this, [this] {
         if (onFollow)
             onFollow(m_follow->isChecked());
@@ -203,7 +204,7 @@ ChannelHeader::ChannelHeader(RemotePictures *pictures, QWidget *parent) : QWidge
     smallText->addWidget(m_smallMeta);
     smallText->addStretch();
     small->addLayout(smallText, 1);
-    m_smallFollow = new QPushButton(QStringLiteral("Follow"));
+    m_smallFollow = new QPushButton(T("Follow"));
     m_smallFollow->setObjectName("followBig");
     m_smallFollow->setCheckable(true);
     m_smallFollow->setCursor(Qt::PointingHandCursor);
@@ -255,7 +256,7 @@ void ChannelHeader::reset(const QString &channelId, const QString &name)
     m_about = {};
     m_aboutKnown = false;
     m_preview.clear();
-    m_name->setText(name.isEmpty() ? QStringLiteral("Loading the channel...") : name);
+    m_name->setText(name.isEmpty() ? T("Loading the channel...") : name);
     m_smallName->setText(m_name->text());
     m_meta->clear();
     m_smallMeta->clear();
@@ -279,7 +280,7 @@ void ChannelHeader::setPage(const ytmusic::ChannelPage &page)
     if (!page.handle.isEmpty())
         meta << page.handle;
     if (!page.about.isEmpty())
-        meta << page.about;
+        meta << lang::fromYouTube(page.about);
     m_meta->setText(meta.join(QStringLiteral("  •  ")));
     m_smallMeta->setText(m_meta->text());
     const auto full = [](const QString &url) {
@@ -308,7 +309,7 @@ void ChannelHeader::setAbout(const ytmusic::ChannelAbout &about)
     QStringList facts;
     for (const QString &f : {about.joined, about.views, about.country})
         if (!f.isEmpty())
-            facts << f;
+            facts << lang::fromYouTube(f);
     m_facts->setText(facts.join(QStringLiteral("  •  ")));
     showMore(m_more);
 }
@@ -317,7 +318,7 @@ void ChannelHeader::setFollowed(bool followed)
 {
     for (QPushButton *follow : {m_follow, m_smallFollow}) {
         follow->setChecked(followed);
-        follow->setText(followed ? QStringLiteral("Following") : QStringLiteral("Follow"));
+        follow->setText(followed ? T("Following") : T("Follow"));
     }
 }
 
@@ -330,7 +331,7 @@ void ChannelHeader::setLive(bool live)
         // (Batin, 2026-12-05).
         picture->onClick = [this] { if (onWatchLive) onWatchLive(); };
         picture->setCursor(live ? Qt::PointingHandCursor : Qt::ArrowCursor);
-        picture->setToolTip(live ? QStringLiteral("Watch live") : QString());
+        picture->setToolTip(live ? T("Watch live") : QString());
         picture->update();
     }
 }
@@ -419,7 +420,7 @@ void ChannelHeader::showMore(bool more)
     m_more = more;
     const QString text = more && m_aboutKnown && !m_about.description.isEmpty() ? m_about.description : m_preview;
     m_description->setText(text);
-    m_moreButton->setText(more ? QStringLiteral("less") : QStringLiteral("more"));
+    m_moreButton->setText(more ? T("less") : T("more"));
     remeasure();
 }
 

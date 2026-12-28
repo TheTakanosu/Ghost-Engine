@@ -139,6 +139,7 @@ public:
 
     // Opened with this in its search box: the settings that match.
     void search(const QString &words);
+    void openAgain();   // the app closes and starts anew
 
     // Read again from mpv.conf and the app's settings, when the page opens.
     void load();

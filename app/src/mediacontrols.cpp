@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "mediacontrols.h"
 
 #include "icons.h"
@@ -333,6 +334,11 @@ void MediaControls::setKept(bool kept, bool video, bool possible)
     updateButtons();
 }
 
+template <size_t N> static void tip(wchar_t (&to)[N], const char *english)
+{
+    wcsncpy_s(to, reinterpret_cast<const wchar_t *>(T(english).utf16()), _TRUNCATE);
+}
+
 void MediaControls::addButtons()
 {
     if (!d->taskbar || d->buttonsAdded)
@@ -348,10 +354,10 @@ void MediaControls::addButtons()
     buttons[1].hIcon = d->icons[2];
     buttons[2].hIcon = d->icons[3];
     buttons[3].hIcon = d->icons[5];
-    wcscpy_s(buttons[0].szTip, L"Add to Liked songs");
-    wcscpy_s(buttons[1].szTip, L"Previous");
-    wcscpy_s(buttons[2].szTip, L"Play");
-    wcscpy_s(buttons[3].szTip, L"Next");
+    tip(buttons[0].szTip, "Add to Liked songs");
+    tip(buttons[1].szTip, "Previous");
+    tip(buttons[2].szTip, "Play");
+    tip(buttons[3].szTip, "Next");
     if (SUCCEEDED(d->taskbar->ThumbBarAddButtons(d->hwnd, 4, buttons))) {
         d->buttonsAdded = true;
         updateButtons();
@@ -372,15 +378,15 @@ void MediaControls::updateButtons()
     buttons[0].hIcon = d->icons[d->kept ? 1 : 0];
     if (!d->keepPossible)
         buttons[0].dwFlags = THBF_DISABLED;
-    const QString keepTip = d->video ? (d->kept ? QStringLiteral("Remove from Watch later") : QStringLiteral("Save to Watch later"))
-                                     : (d->kept ? QStringLiteral("Remove from Liked songs") : QStringLiteral("Add to Liked songs"));
+    const QString keepTip = d->video ? (d->kept ? T("Remove from Watch later") : T("Save to Watch later"))
+                                     : (d->kept ? T("Remove from Liked songs") : T("Add to Liked songs"));
     wcsncpy_s(buttons[0].szTip, reinterpret_cast<const wchar_t *>(keepTip.utf16()), _TRUNCATE);
     buttons[1].hIcon = d->icons[2];
-    wcscpy_s(buttons[1].szTip, L"Previous");
+    tip(buttons[1].szTip, "Previous");
     buttons[2].hIcon = d->icons[d->playing ? 4 : 3];
-    wcscpy_s(buttons[2].szTip, d->playing ? L"Pause" : L"Play");
+    tip(buttons[2].szTip, d->playing ? "Pause" : "Play");
     buttons[3].hIcon = d->icons[5];
-    wcscpy_s(buttons[3].szTip, L"Next");
+    tip(buttons[3].szTip, "Next");
     d->taskbar->ThumbBarUpdateButtons(d->hwnd, 4, buttons);
 }
 

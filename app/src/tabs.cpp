@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "tabs.h"
 
 #include "theme.h"
@@ -260,7 +261,7 @@ void TabStrip::paintEvent(QPaintEvent *)
             p.drawText(mark, Qt::AlignCenter, QString(QChar(0xE737)));
             p.setFont(f);
             p.drawText(m_more.adjusted(z(36), 0, -z(8), 0), Qt::AlignVCenter | Qt::AlignLeft,
-                       QStringLiteral("Tabs %1").arg(tabs.size()));
+                       T("Tabs %1").arg(tabs.size()));
         } else {
             p.setFont(f);
             const int hidden = int(tabs.size()) - int(m_shown.size());
@@ -283,10 +284,10 @@ void TabStrip::mouseMoveEvent(QMouseEvent *event)
         m_hoverClose = onClose;
         m_hoverMore = onMore;
         if (onMore) {
-            setToolTip(QStringLiteral("All tabs"));
+            setToolTip(T("All tabs"));
         } else if (i >= 0) {
             const VideoTab &t = tabs[i];
-            setToolTip(onClose ? QStringLiteral("Close tab")
+            setToolTip(onClose ? T("Close tab")
                        : t.channel.isEmpty() ? t.title : QStringLiteral("%1\n%2").arg(t.title, t.channel));
         } else {
             setToolTip(QString());

@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "livechat.h"
 
 #include "theme.h"
@@ -222,17 +223,17 @@ private:
 LiveChatView::LiveChatView(QWidget *parent) : QWidget(parent)
 {
     m_open = QSettings().value("video/chat", true).toBool();
-    m_heading = new QLabel(QStringLiteral("Live chat"));
+    m_heading = new QLabel(T("Live chat"));
     m_heading->setObjectName("sectionTitle");
     m_toggle = new QPushButton;
     m_toggle->setObjectName("link");
     m_toggle->setCursor(Qt::PointingHandCursor);
     m_toggle->setFocusPolicy(Qt::NoFocus);
-    m_toggle->setText(QStringLiteral("Hide"));
+    m_toggle->setText(T("Hide"));
     connect(m_toggle, &QPushButton::clicked, this, [this] { setOpen(false); });
     m_text = new ChatText;
     // Over the words at the foot, as Sync lyrics is over the lyrics.
-    m_newest = new QPushButton(QStringLiteral("Jump to newest"), m_text);
+    m_newest = new QPushButton(T("Jump to newest"), m_text);
     m_newest->setObjectName("chip");
     m_newest->setCursor(Qt::PointingHandCursor);
     m_newest->setFocusPolicy(Qt::NoFocus);
@@ -292,7 +293,7 @@ void LiveChatView::setVideo(const QString &videoId)
         m_pollTimer.stop();
         return;
     }
-    say(QStringLiteral("Loading the chat…"));
+    say(T("Loading the chat…"));
     m_pollTimer.start();
     QTimer::singleShot(0, this, &LiveChatView::poll);
 }
@@ -370,7 +371,7 @@ void LiveChatView::poll()
             if (!token.isEmpty()) {
                 self->poll();
             } else if (++self->m_failed >= 3) {
-                self->say(QStringLiteral("This stream has no chat to show."));
+                self->say(T("This stream has no chat to show."));
                 self->m_pollTimer.stop();
             }
         });
@@ -383,7 +384,7 @@ void LiveChatView::poll()
         self->m_token = page.next;   // none: the chat is opened anew
         if (page.next.isEmpty()) {
             if (++self->m_failed >= 5) {
-                self->say(QStringLiteral("The chat has ended."));
+                self->say(T("The chat has ended."));
                 self->m_pollTimer.stop();
             }
             return;

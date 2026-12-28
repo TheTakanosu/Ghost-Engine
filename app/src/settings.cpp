@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "fadingmenu.h"
 #include "settings.h"
 #include "subtitlelook.h"
@@ -365,7 +366,7 @@ QList<Browser> findBrowsers()
     };
     for (const auto &[name, folder, value, note] : chromiums)
         if (QDir(local + '/' + folder).exists())
-            found.append({QString::fromLatin1(name) + QString::fromLatin1(note), QString::fromLatin1(value), {}});
+            found.append({QString::fromLatin1(name) + T(note), QString::fromLatin1(value), {}});
     // Opera keeps its profile in Roaming, and Opera GX in a folder of its
     // own, which yt-dlp is given as the path (Batin, 2026-12-05). Opera GX
     // reads (974 channels, 2026-12-06), so no warning beside it.
@@ -698,10 +699,10 @@ QString languageName(const QString &code)
 {
     for (const Language &l : kCommon)
         if (code == QLatin1String(l.code))
-            return QString::fromLatin1(l.name);
+            return T(l.name);
     for (const Language &l : kMore)
         if (code == QLatin1String(l.code))
-            return QString::fromLatin1(l.name);
+            return T(l.name);
     return code;
 }
 
@@ -722,18 +723,18 @@ void SettingsPage::setSubtitlesOn(bool on)
 QWidget *SettingsPage::buildSubtitles()
 {
     QVBoxLayout *subs;
-    auto *subsCard = card("Subtitles", subs);
+    auto *subsCard = card(T("Subtitles"), subs);
     auto *on = new ToggleSwitch;
-    addRow(subs, "Turn subtitles on in videos",
-           "As you left them at the last video: the subtitle button and C turn this on and off too.", on);
+    addRow(subs, T("Turn subtitles on in videos"),
+           T("As you left them at the last video: the subtitle button and C turn this on and off too."), on);
     on->setChecked(QSettings().value("subs/on", false).toBool());
     m_subtitlesOn = on;
 
     // YouTube mostly refuses its own (429): made by Firefox's translator.
     auto *here = new ToggleSwitch;
-    addRow(subs, "Translate on this PC",
-           "When YouTube won't translate a video's subtitles, they are translated here. A language is downloaded once, "
-           "about 20 MB, from Mozilla.", here);
+    addRow(subs, T("Translate on this PC"),
+           T("When YouTube won't translate a video's subtitles, they are translated here. A language is downloaded once, "
+           "about 20 MB, from Mozilla."), here);
     here->setChecked(mpvconf::option("ghost-local-translate") != QLatin1String("no"));
     connect(here, &QAbstractButton::toggled, this, [this](bool on) {
         mpvconf::setOption("ghost-local-translate", on ? QString() : QStringLiteral("no"));
@@ -741,10 +742,10 @@ QWidget *SettingsPage::buildSubtitles()
             onLocalTranslate(on);
     });
 
-    auto *name = new QLabel("Languages, in order");
+    auto *name = new QLabel(T("Languages, in order"));
     name->setObjectName("settingName");
-    auto *about = new QLabel("The first one a video has is shown. Drag a language up or down to change the order; "
-                             "right-click one to remove it.");
+    auto *about = new QLabel(T("The first one a video has is shown. Drag a language up or down to change the order; "
+                             "right-click one to remove it."));
     about->setObjectName("statLabel");
     about->setWordWrap(true);
     auto *list = new QListWidget;
@@ -769,7 +770,7 @@ QWidget *SettingsPage::buildSubtitles()
         list->addItem(item);
     }
 
-    auto *add = new QPushButton("Add a language");
+    auto *add = new QPushButton(T("Add a language"));
     add->setObjectName("link");
     add->setCursor(Qt::PointingHandCursor);
 
@@ -785,7 +786,7 @@ QWidget *SettingsPage::buildSubtitles()
         for (int i = 0; i < list->count(); ++i) {
             QListWidgetItem *item = list->item(i);
             const QString lang = languageName(item->data(Qt::UserRole).toString());
-            const QString place = i == 0 ? QStringLiteral("  \u2022  Default") : i == 1 ? QStringLiteral("  \u2022  Preferred") : QString();
+            const QString place = i == 0 ? T("  \u2022  Default") : i == 1 ? T("  \u2022  Preferred") : QString();
             item->setText(QStringLiteral("%1.  %2%3").arg(i + 1).arg(lang, place));
         }
         list->setFixedHeight(qMax(1, list->count()) * (list->sizeHintForRow(0) > 0 ? list->sizeHintForRow(0) : 36) + 6);
@@ -810,7 +811,7 @@ QWidget *SettingsPage::buildSubtitles()
         if (!item)
             return;
         FadingMenu menu(list);
-        QAction *remove = menu.addAction(QStringLiteral("Remove %1").arg(languageName(item->data(Qt::UserRole).toString())));
+        QAction *remove = menu.addAction(T("Remove %1").arg(languageName(item->data(Qt::UserRole).toString())));
         remove->setEnabled(list->count() > 1);   // one language is always there
         if (menu.exec(list->viewport()->mapToGlobal(at)) == remove) {
             delete item;
@@ -826,9 +827,9 @@ QWidget *SettingsPage::buildSubtitles()
             const bool common = i < int(std::size(kCommon));
             const Language &l = common ? kCommon[i] : kMore[i - std::size(kCommon)];
             if (!common && !more)
-                more = menu.addFading("More languages");
+                more = menu.addFading(T("More languages"));
             const QString code = QString::fromLatin1(l.code);
-            QAction *a = (common ? &menu : more)->addAction(QString::fromLatin1(l.name));
+            QAction *a = (common ? &menu : more)->addAction(T(l.name));
             a->setEnabled(!have.contains(code));
             QObject::connect(a, &QAction::triggered, list, [list, code, saveFn] {
                 auto *item = new QListWidgetItem(languageName(code));
@@ -858,7 +859,7 @@ QWidget *SettingsPage::buildSubtitles()
     const auto look = std::make_shared<sublook::Look>(sublook::load());
     preview->show(*look);
     auto *font = new QComboBox;
-    font->addItem("Default", QString());
+    font->addItem(T("Default"), QString());
     const QStringList installed = QFontDatabase::families();
     for (const char *family : {"Arial", "Roboto", "Segoe UI", "Verdana", "Tahoma", "Trebuchet MS", "Calibri", "Georgia",
                                "Times New Roman", "Comic Sans MS", "Consolas", "Courier New", "Impact"})
@@ -872,23 +873,23 @@ QWidget *SettingsPage::buildSubtitles()
              {"White", QColor(255, 255, 255)}, {"Yellow", QColor(255, 255, 0)}, {"Green", QColor(0, 255, 0)},
              {"Cyan", QColor(0, 255, 255)}, {"Blue", QColor(0, 0, 255)}, {"Magenta", QColor(255, 0, 255)},
              {"Red", QColor(255, 0, 0)}, {"Black", QColor(0, 0, 0)}})
-        color->addItem(QString::fromLatin1(label), value.name());
-    color->addItem("Custom...", QStringLiteral("custom"));
+        color->addItem(T(label), value.name());
+    color->addItem(T("Custom..."), QStringLiteral("custom"));
     auto *opacity = new QComboBox;
     for (int percent : {25, 50, 75, 100})
         opacity->addItem(QStringLiteral("%1%").arg(percent), percent);
     auto *back = new QComboBox;
-    back->addItem("None", 0);
+    back->addItem(T("None"), 0);
     for (int percent : {25, 50, 75, 100})
         back->addItem(QStringLiteral("%1%").arg(percent), percent);
     auto *place = new QComboBox;
     for (const auto &[label, at] : std::initializer_list<std::pair<const char *, int>>{
              {"Bottom", 100}, {"A little higher", 90}, {"Middle", 55}, {"Top", 0}, {"Custom", -1}})
-        place->addItem(QString::fromLatin1(label), at);
+        place->addItem(T(label), at);
     auto *outline = new QComboBox;
-    outline->addItem("None", 0);
-    outline->addItem("Thin", 1);
-    outline->addItem("Normal", 2);
+    outline->addItem(T("None"), 0);
+    outline->addItem(T("Thin"), 1);
+    outline->addItem(T("Normal"), 2);
     // The box says what is set, a value written into mpv.conf by hand too.
     const auto pick = [](QComboBox *box, const QVariant &value, const QString &label) {
         int at = box->findData(value);
@@ -941,7 +942,7 @@ QWidget *SettingsPage::buildSubtitles()
     connect(color, &QComboBox::activated, this, [=] {
         QColor chosen(color->currentData().toString());
         if (color->currentData().toString() == QLatin1String("custom"))
-            chosen = ghost::getColor(look->color, this, "Subtitle colour");
+            chosen = ghost::getColor(look->color, this, T("Subtitle colour"));
         if (chosen.isValid())
             look->color = chosen;
         apply();
@@ -949,8 +950,8 @@ QWidget *SettingsPage::buildSubtitles()
     auto *ready = new QWidget;
     auto *readyBox = new QHBoxLayout(ready);
     readyBox->setContentsMargins(0, 0, 0, 0);
-    auto *asYouTube = new QPushButton("YouTube's look");
-    auto *reset = new QPushButton("Reset");
+    auto *asYouTube = new QPushButton(T("YouTube's look"));
+    auto *reset = new QPushButton(T("Reset"));
     for (QPushButton *b : {asYouTube, reset}) {
         b->setObjectName("link");
         b->setCursor(Qt::PointingHandCursor);
@@ -964,36 +965,36 @@ QWidget *SettingsPage::buildSubtitles()
     });
     connect(reset, &QPushButton::clicked, this, [=] { *look = sublook::Look(); apply(); });
     subs->addSpacing(8);
-    addRow(subs, "Subtitle look", "Applied at once, to the video that is open too.", ready);
+    addRow(subs, T("Subtitle look"), T("Applied at once, to the video that is open too."), ready);
     subs->addWidget(preview);
-    addRow(subs, "Subtitle font", "The letters subtitles are written in.", font);
-    addRow(subs, "Subtitle size", "They also grow and shrink with the video.", size);
-    addRow(subs, "Subtitle colour", "Custom takes any RGB or hex.", color);
-    addRow(subs, "Subtitle opacity", "How solid the words are.", opacity);
-    addRow(subs, "Subtitle background", "A black box behind the words, and how dark it is.", back);
-    addRow(subs, "Subtitle outline", "The dark edge around the letters.", outline);
-    addRow(subs, "Subtitle position", "Or drag the words in the picture to where you want them.", place);
+    addRow(subs, T("Subtitle font"), T("The letters subtitles are written in."), font);
+    addRow(subs, T("Subtitle size"), T("They also grow and shrink with the video."), size);
+    addRow(subs, T("Subtitle colour"), T("Custom takes any RGB or hex."), color);
+    addRow(subs, T("Subtitle opacity"), T("How solid the words are."), opacity);
+    addRow(subs, T("Subtitle background"), T("A black box behind the words, and how dark it is."), back);
+    addRow(subs, T("Subtitle outline"), T("The dark edge around the letters."), outline);
+    addRow(subs, T("Subtitle position"), T("Or drag the words in the picture to where you want them."), place);
     return subsCard;
 }
 
 SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
 {
-    auto *title = new QLabel("Settings");
+    auto *title = new QLabel(T("Settings"));
     title->setObjectName("pageTitle");
 
     // Playback: what mpv asks YouTube for. These live in mpv.conf, so an mpv
     // opened from Explorer or Discord follows them too.
     QVBoxLayout *playback;
-    auto *playbackCard = card("Playback", playback);
+    auto *playbackCard = card(T("Playback"), playback);
     m_video = new QComboBox;
     for (int h : kHeights)
-        m_video->addItem(h > 0 ? QStringLiteral("Up to %1p").arg(h) : QStringLiteral("Best available"), h);
+        m_video->addItem(h > 0 ? T("Up to %1p").arg(h) : T("Best available"), h);
     m_video->setMinimumWidth(190);
-    addRow(playback, "Video quality",
-           "The highest resolution a video plays at. Lower uses less data and stalls less on a slow connection.", m_video);
+    addRow(playback, T("Video quality"),
+           T("The highest resolution a video plays at. Lower uses less data and stalls less on a slow connection."), m_video);
     m_autoQuality = new ToggleSwitch;
-    addRow(playback, "Lower quality on a slow connection",
-           "When a video keeps stopping to load, step down to 720p, then 480p. After ten minutes without a stop, the next video goes back up a step.", m_autoQuality);
+    addRow(playback, T("Lower quality on a slow connection"),
+           T("When a video keeps stopping to load, step down to 720p, then 480p. After ten minutes without a stop, the next video goes back up a step."), m_autoQuality);
     // For those who don't want it at all (Batin, 2026-12-05).
     auto *recommended = m_recommended = new ToggleSwitch;
     recommended->setChecked(QSettings().value("recommended/shown", true).toBool());
@@ -1002,8 +1003,8 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         if (onRecommendedChanged)
             onRecommendedChanged();
     });
-    addRow(playback, "Recommended under playlists",
-           "Songs like the ones at the end of a playlist, in a sheet under it. Off: no sheet, and nothing is asked for.", recommended);
+    addRow(playback, T("Recommended under playlists"),
+           T("Songs like the ones at the end of a playlist, in a sheet under it. Off: no sheet, and nothing is asked for."), recommended);
     // SponsorBlock (1.8.0): asked once at the first video; here to change.
     m_sbOn = new ToggleSwitch;
     m_sbMore = new ToggleSwitch;
@@ -1020,20 +1021,20 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     sponsorKey(m_sbOn, "sponsorblock/on");
     sponsorKey(m_sbMore, "sponsorblock/more");
     sponsorKey(m_sbMusic, "sponsorblock/music");
-    addRow(playback, "Skip sponsors in videos",
-           "SponsorBlock's community marks the sponsored parts of videos, and they are skipped (Undo plays them). "
-           "Only the first 4 characters of a code made from the video's ID are sent, never the ID.", m_sbOn);
-    addRow(playback, "Also skip intros, outros and reminders",
-           "SponsorBlock's other marks in videos: intros, end screens, previews, self-promotion and asks to subscribe.", m_sbMore);
-    addRow(playback, "Skip the non-music parts of songs",
-           "Talking, skits and silence at the start or end of a song's video, as SponsorBlock marks them.", m_sbMusic);
+    addRow(playback, T("Skip sponsors in videos"),
+           T("SponsorBlock's community marks the sponsored parts of videos, and they are skipped (Undo plays them). "
+           "Only the first 4 characters of a code made from the video's ID are sent, never the ID."), m_sbOn);
+    addRow(playback, T("Also skip intros, outros and reminders"),
+           T("SponsorBlock's other marks in videos: intros, end screens, previews, self-promotion and asks to subscribe."), m_sbMore);
+    addRow(playback, T("Skip the non-music parts of songs"),
+           T("Talking, skits and silence at the start or end of a song's video, as SponsorBlock marks them."), m_sbMusic);
     m_audio = new QComboBox;
-    m_audio->addItem("Best", QString());
-    m_audio->addItem("Standard", QStringLiteral("standard"));
-    m_audio->addItem("Data saver", QStringLiteral("saver"));
+    m_audio->addItem(T("Best"), QString());
+    m_audio->addItem(T("Standard"), QStringLiteral("standard"));
+    m_audio->addItem(T("Data saver"), QStringLiteral("saver"));
     m_audio->setMinimumWidth(190);
-    addRow(playback, "Song quality",
-           "The sound of song lists. Standard is about 128 kbps, Data saver about 64 kbps; Best is YouTube's highest.", m_audio);
+    addRow(playback, T("Song quality"),
+           T("The sound of song lists. Standard is about 128 kbps, Data saver about 64 kbps; Best is YouTube's highest."), m_audio);
     m_volume = new QSlider(Qt::Horizontal);
     m_volume->setRange(0, volumescale::most());
     m_volume->setFixedWidth(150);
@@ -1041,8 +1042,8 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     m_volumeValue->setObjectName("statLabel");
     m_volumeValue->setFixedWidth(34);
     m_volumeStart = new QComboBox;
-    m_volumeStart->addItem("Where you left it", true);
-    m_volumeStart->addItem("Always the same", false);
+    m_volumeStart->addItem(T("Where you left it"), true);
+    m_volumeStart->addItem(T("Always the same"), false);
     m_volumeStart->setMinimumWidth(190);
     auto *volumeBox = new QWidget;
     auto *volumeRow = new QHBoxLayout(volumeBox);
@@ -1050,11 +1051,11 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     volumeRow->addWidget(m_volume);
     volumeRow->addWidget(m_volumeValue);
     volumeRow->addWidget(m_volumeStart);
-    addRow(playback, "Starting volume",
-           "How loud music is when it starts. A video always goes on at the volume the last one had.", volumeBox);
+    addRow(playback, T("Starting volume"),
+           T("How loud music is when it starts. A video always goes on at the volume the last one had."), volumeBox);
     m_louder = new ToggleSwitch;
-    addRow(playback, "Louder than 100%",
-           "The volume bars go on to 130%, for what is too quiet even at 100%. Loud songs may distort there.", m_louder);
+    addRow(playback, T("Louder than 100%"),
+           T("The volume bars go on to 130%, for what is too quiet even at 100%. Loud songs may distort there."), m_louder);
     connect(m_louder, &QAbstractButton::toggled, this, [this](bool on) {
         if (m_loading)
             return;
@@ -1065,9 +1066,9 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     });
     // How far Left and Right (and the video's arrows) jump.
     {
-        auto *name = new QLabel("Seek step");
+        auto *name = new QLabel(T("Seek step"));
         name->setObjectName("settingName");
-        auto *about = new QLabel("How far the seek keys (Left and Right) and the video's jump buttons go.");
+        auto *about = new QLabel(T("How far the seek keys (Left and Right) and the video's jump buttons go."));
         about->setObjectName("statLabel");
         about->setWordWrap(true);
         auto *bar = new StepBar({5, 10, 15, 20, 30, 60}, 10, QStringLiteral(" s"));
@@ -1087,8 +1088,8 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         playback->addLayout(words);
     }
     m_resume = new ToggleSwitch;
-    addRow(playback, "Pick up where you left off",
-           "When the app opens, what played last waits in the player bar: a video goes on from where it stopped, a song starts from the top.",
+    addRow(playback, T("Pick up where you left off"),
+           T("When the app opens, what played last waits in the player bar: a video goes on from where it stopped, a song starts from the top."),
            m_resume);
     connect(m_resume, &QAbstractButton::toggled, this, [this](bool on) {
         if (m_loading)
@@ -1100,8 +1101,8 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
 
     // When a list ends, songs like its last one (Spotify's Autoplay).
     m_autoplay = new ToggleSwitch;
-    addRow(playback, "Autoplay",
-           "When a song list ends and repeat is off, songs like its last one play on, from YouTube Music's radio.",
+    addRow(playback, T("Autoplay"),
+           T("When a song list ends and repeat is off, songs like its last one play on, from YouTube Music's radio."),
            m_autoplay);
     connect(m_autoplay, &QAbstractButton::toggled, this, [this](bool on) {
         if (!m_loading)
@@ -1109,15 +1110,15 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     });
     // "Don't play this song" in a song's menu; a radio's song is hard to
     // find again, so they are listed here.
-    auto *never = new QPushButton("Show");
+    auto *never = new QPushButton(T("Show"));
     connect(never, &QPushButton::clicked, this, [this, never] {
         FadingMenu menu(never);
         const QList<taste::Hidden> songs = taste::hiddenSongs();
         const QStringList artists = taste::hiddenArtists();
         // A line of its own: the menu's look leaves a section's title out.
-        menu.addAction(songs.isEmpty() && artists.isEmpty() ? QStringLiteral("None yet") : QStringLiteral("Click one to play it again:"))->setEnabled(false);
+        menu.addAction(songs.isEmpty() && artists.isEmpty() ? T("None yet") : T("Click one to play it again:"))->setEnabled(false);
         for (const QString &artist : artists.mid(0, 25))
-            menu.addAction(QStringLiteral("Everything by ") + QString(artist).replace('&', QStringLiteral("&&")), this, [this, artist] {
+            menu.addAction(T("Everything by ") + QString(artist).replace('&', QStringLiteral("&&")), this, [this, artist] {
                 taste::unhideArtist(artist);
                 if (onNeverChanged)
                     onNeverChanged();
@@ -1132,7 +1133,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
             });
         if (songs.size() + artists.size() > 1) {
             menu.addSeparator();
-            menu.addAction(QStringLiteral("Play all %1 again").arg(songs.size() + artists.size()), this, [this, songs, artists] {
+            menu.addAction(T("Play all %1 again").arg(songs.size() + artists.size()), this, [this, songs, artists] {
                 for (const QString &artist : artists)
                     taste::unhideArtist(artist);
                 for (const taste::Hidden &h : songs)
@@ -1143,11 +1144,11 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         }
         menu.exec(never->mapToGlobal(QPoint(0, never->height() + 4)));
     });
-    addRow(playback, "Songs and artists you don't play",
-           "Passed over in lists, shuffles and radios. Right-click a song and choose Don't play this song, or Don't play this artist.", never);
+    addRow(playback, T("Songs and artists you don't play"),
+           T("Passed over in lists, shuffles and radios. Right-click a song and choose Don't play this song, or Don't play this artist."), never);
     m_skipSilence = new ToggleSwitch;
-    addRow(playback, "Skip silence at the end",
-           "When a song ends in silence, the next one starts. Pauses inside a song stay.", m_skipSilence);
+    addRow(playback, T("Skip silence at the end"),
+           T("When a song ends in silence, the next one starts. Pauses inside a song stay."), m_skipSilence);
     connect(m_skipSilence, &QAbstractButton::toggled, this, [this](bool on) {
         if (m_loading)
             return;
@@ -1160,9 +1161,9 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     m_audioDevice = new QComboBox;
     m_audioDevice->setMinimumWidth(190);
     m_audioDevice->setMaximumWidth(240);
-    addRow(playback, "Sound output",
-           "Where songs and videos play: Windows' default, or one device of your own. If that one is unplugged, "
-           "the default plays instead.", m_audioDevice);
+    addRow(playback, T("Sound output"),
+           T("Where songs and videos play: Windows' default, or one device of your own. If that one is unplugged, "
+           "the default plays instead."), m_audioDevice);
     connect(m_audioDevice, &QComboBox::activated, this, [this] {
         const QString device = m_audioDevice->currentData().toString();
         QSettings().setValue("playback/audioDevice", device);
@@ -1170,8 +1171,8 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
             onAudioDeviceChanged(device);
     });
     m_normalize = new ToggleSwitch;
-    addRow(playback, "Normalize volume",
-           "Brings loud and quiet songs closer to one level. Slow and gentle, so a song's own quiet and loud parts stay.",
+    addRow(playback, T("Normalize volume"),
+           T("Brings loud and quiet songs closer to one level. Slow and gentle, so a song's own quiet and loud parts stay."),
            m_normalize);
     connect(m_normalize, &QAbstractButton::toggled, this, [this](bool on) {
         if (m_loading)
@@ -1184,18 +1185,18 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     // A ten-band equalizer, as Spotify's: on and off, presets, and a
     // slider a band, applied while it plays.
     m_eqOn = new ToggleSwitch;
-    addRow(playback, "Equalizer", "Bass, mids and treble, ten bands from 31 Hz to 16 kHz. Changes are heard at once.", m_eqOn);
+    addRow(playback, T("Equalizer"), T("Bass, mids and treble, ten bands from 31 Hz to 16 kHz. Changes are heard at once."), m_eqOn);
     m_eqPanel = new QWidget;
     auto *eqColumn = new QVBoxLayout(m_eqPanel);
     eqColumn->setContentsMargins(0, 0, 0, 0);
     eqColumn->setSpacing(10);
     auto *presetRow = new QHBoxLayout;
-    auto *presetLabel = new QLabel("Preset");
+    auto *presetLabel = new QLabel(T("Preset"));
     presetLabel->setObjectName("statLabel");
     m_eqPreset = new QComboBox;
     for (const equalizer::Preset &preset : equalizer::presets())
-        m_eqPreset->addItem(preset.name);
-    m_eqPreset->addItem("Custom");
+        m_eqPreset->addItem(T(preset.name), preset.name);
+    m_eqPreset->addItem(T("Custom"));
     presetRow->addWidget(presetLabel);
     presetRow->addWidget(m_eqPreset);
     presetRow->addStretch();
@@ -1231,7 +1232,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
             equalizer::setGains(gains);
             const QString preset = equalizer::presetFor(gains);
             m_eqPreset->blockSignals(true);
-            m_eqPreset->setCurrentText(preset.isEmpty() ? QStringLiteral("Custom") : preset);
+            m_eqPreset->setCurrentText(preset.isEmpty() ? T("Custom") : preset);
             m_eqPreset->blockSignals(false);
             if (onEqualizerChanged)
                 onEqualizerChanged(i);
@@ -1266,9 +1267,9 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     // whatever that list says (Task Manager's Startup apps can turn it off
     // too).
     m_startup = new ToggleSwitch;
-    addRow(playback, "Open Ghost Engine when Windows starts",
-           "It opens minimised, or only in the tray when \"Keep running in the tray\" is on, "
-           "with what played last waiting in the player bar.", m_startup);
+    addRow(playback, T("Open Ghost Engine when Windows starts"),
+           T("It opens minimised, or only in the tray when \"Keep running in the tray\" is on, "
+           "with what played last waiting in the player bar."), m_startup);
     connect(m_startup, &QAbstractButton::toggled, this, [this](bool on) {
         if (m_loading)
             return;
@@ -1281,15 +1282,15 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
 
     // The player window (Batın's "app only / mpv only").
     QVBoxLayout *window;
-    auto *windowCard = card("Player", window);
+    auto *windowCard = card(T("Player"), window);
     m_window = new ToggleSwitch;
-    addRow(window, "Show the mpv window for song lists",
-           "Off: songs play inside Ghost Engine with no extra window, and closing Ghost Engine stops them. "
-           "Video lists follow the setting below.", m_window);
+    addRow(window, T("Show the mpv window for song lists"),
+           T("Off: songs play inside Ghost Engine with no extra window, and closing Ghost Engine stops them. "
+           "Video lists follow the setting below."), m_window);
     m_embedVideo = new ToggleSwitch;
-    addRow(window, "Play videos inside Ghost Engine",
-           "Video lists play on a page of the app, with the list beside the video. "
-           "Off: they open in mpv's own window. Either way it is mpv playing.", m_embedVideo);
+    addRow(window, T("Play videos inside Ghost Engine"),
+           T("Video lists play on a page of the app, with the list beside the video. "
+           "Off: they open in mpv's own window. Either way it is mpv playing."), m_embedVideo);
     connect(m_embedVideo, &QAbstractButton::toggled, this, [this](bool on) {
         if (!m_loading)
             QSettings().setValue("player/embedVideo", on);
@@ -1301,12 +1302,12 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     auto *comments = new ToggleSwitch;
     comments->setChecked(QSettings().value("video/comments", true).toBool());
     connect(comments, &QAbstractButton::toggled, this, [](bool on) { QSettings().setValue("video/comments", on); });
-    addRow(window, "Comments under videos",
-           "The top comments under a video's description, loaded when you scroll to them. Read only: nothing is written "
-           "or liked. Takes effect from the next video.", comments);
-    addRow(window, "Corner player when you leave a video",
-           "On: going to another page keeps the video playing in a small window in the corner. "
-           "Off: it goes on with its sound, and the mini player button on the video's page still opens one.",
+    addRow(window, T("Comments under videos"),
+           T("The top comments under a video's description, loaded when you scroll to them. Read only: nothing is written "
+           "or liked. Takes effect from the next video."), comments);
+    addRow(window, T("Corner player when you leave a video"),
+           T("On: going to another page keeps the video playing in a small window in the corner. "
+           "Off: it goes on with its sound, and the mini player button on the video's page still opens one."),
            m_miniOnLeave);
     connect(m_miniOnLeave, &QAbstractButton::toggled, this, [this](bool on) {
         if (!m_loading)
@@ -1314,9 +1315,9 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     });
     // One click on a video's card plays it, as on YouTube (Batin, 2026-12-18).
     m_singleClick = new ToggleSwitch;
-    addRow(window, "Open videos with one click",
-           "On the YouTube side: one click on a video's card or row plays it, as on YouTube. "
-           "Off: a double-click, as on the music side. Tabs have their own setting below.",
+    addRow(window, T("Open videos with one click"),
+           T("On the YouTube side: one click on a video's card or row plays it, as on YouTube. "
+           "Off: a double-click, as on the music side. Tabs have their own setting below."),
            m_singleClick);
     connect(m_singleClick, &QAbstractButton::toggled, this, [this](bool on) {
         if (!m_loading)
@@ -1324,17 +1325,17 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     });
     // Tabs (Batin, 2026-11-20).
     m_instantPlay = new ToggleSwitch;
-    addRow(window, "Instant Play for tabs",
-           "On: clicking a tab plays its video at once. "
-           "Off: the tab opens with its cover and a play button, and plays when you press it.",
+    addRow(window, T("Instant Play for tabs"),
+           T("On: clicking a tab plays its video at once. "
+           "Off: the tab opens with its cover and a play button, and plays when you press it."),
            m_instantPlay);
     connect(m_instantPlay, &QAbstractButton::toggled, this, [this](bool on) {
         if (!m_loading)
             QSettings().setValue("video/instantPlay", on);
     });
     m_rememberTabs = new ToggleSwitch;
-    addRow(window, "Remember last tabs",
-           "Your video tabs are kept when you close Ghost Engine, and are there the next time it starts.",
+    addRow(window, T("Remember last tabs"),
+           T("Your video tabs are kept when you close Ghost Engine, and are there the next time it starts."),
            m_rememberTabs);
     connect(m_rememberTabs, &QAbstractButton::toggled, this, [this](bool on) {
         if (m_loading)
@@ -1344,8 +1345,8 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
             onTabsChanged();   // kept, or forgotten, at once
     });
     m_collapsedTabs = new ToggleSwitch;
-    addRow(window, "Collapsed tabs",
-           "All your video tabs behind one button in the top bar; rest the mouse on it or click it to see them.",
+    addRow(window, T("Collapsed tabs"),
+           T("All your video tabs behind one button in the top bar; rest the mouse on it or click it to see them."),
            m_collapsedTabs);
     connect(m_collapsedTabs, &QAbstractButton::toggled, this, [this](bool on) {
         if (m_loading)
@@ -1356,15 +1357,15 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     });
 
     QVBoxLayout *downloads;
-    auto *downloadsCard = card("Downloads", downloads);
+    auto *downloadsCard = card(T("Downloads"), downloads);
     m_offlineQuality = new QComboBox;
-    m_offlineQuality->addItem("Best", QString());
-    m_offlineQuality->addItem("Standard", QStringLiteral("standard"));
-    m_offlineQuality->addItem("Data saver", QStringLiteral("saver"));
+    m_offlineQuality->addItem(T("Best"), QString());
+    m_offlineQuality->addItem(T("Standard"), QStringLiteral("standard"));
+    m_offlineQuality->addItem(T("Data saver"), QStringLiteral("saver"));
     m_offlineQuality->setMinimumWidth(190);
-    addRow(downloads, "Download quality",
-           "The sound of songs downloaded from now on. Only songs are downloaded, as YouTube serves them; "
-           "they play from your disk, at once and without the internet.", m_offlineQuality);
+    addRow(downloads, T("Download quality"),
+           T("The sound of songs downloaded from now on. Only songs are downloaded, as YouTube serves them; "
+           "they play from your disk, at once and without the internet."), m_offlineQuality);
     // One row per downloaded list, between the quality and the total.
     m_listsBox = new QWidget;
     auto *listsLayout = new QVBoxLayout(m_listsBox);
@@ -1373,18 +1374,18 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     downloads->addWidget(m_listsBox);
     m_offlineUsed = new QLabel;
     m_offlineUsed->setObjectName("statLabel");
-    auto *clear = new QPushButton("Remove all downloads");
+    auto *clear = new QPushButton(T("Remove all downloads"));
     clear->setObjectName("chip");
     clear->setCursor(Qt::PointingHandCursor);
     connect(clear, &QPushButton::clicked, this, [this] {
-        if (ghost::Box::question(this, "Remove all downloads",
-                "Delete every downloaded song? The playlists stay; their songs play from YouTube again.") != QMessageBox::Yes)
+        if (ghost::Box::question(this, T("Remove all downloads"),
+                T("Delete every downloaded song? The playlists stay; their songs play from YouTube again.")) != QMessageBox::Yes)
             return;
         if (onRemoveDownloads)
             onRemoveDownloads();
         load();
     });
-    addRow(downloads, "On this computer", QString(), clear);
+    addRow(downloads, T("On this computer"), QString(), clear);
     // The summary sits under "On this computer", where the description goes.
     {
         auto *row = downloads->itemAt(downloads->count() - 1)->layout();
@@ -1398,12 +1399,12 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     });
 
     QVBoxLayout *look;
-    auto *lookCard = card("Appearance", look);
+    auto *lookCard = card(T("Appearance"), look);
     // The zoom bar takes the card's whole width under its name.
     {
-        auto *name = new QLabel("Zoom");
+        auto *name = new QLabel(T("Zoom"));
         name->setObjectName("settingName");
-        auto *about = new QLabel("The size of everything in the app. Ctrl + and Ctrl -, or Ctrl and the mouse wheel, change it too.");
+        auto *about = new QLabel(T("The size of everything in the app. Ctrl + and Ctrl -, or Ctrl and the mouse wheel, change it too."));
         about->setObjectName("statLabel");
         about->setWordWrap(true);
         m_zoom = new ZoomBar;
@@ -1420,17 +1421,36 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         look->addLayout(words);
     }
     // The built-in themes; more come with the marketplace.
+    // Read as the app starts, so it opens again for it.
+    auto *language = new QComboBox;
+    language->addItem(QStringLiteral("English"), QStringLiteral("en"));
+    language->addItem(QStringLiteral("T\u00fcrk\u00e7e"), QStringLiteral("tr"));
+    language->setMinimumWidth(190);
+    language->setCurrentIndex(qMax(0, language->findData(lang::chosen())));
+    addRow(look, T("Language"), T("Ghost Engine closes and opens again in the language you pick. What comes from YouTube stays as it is there."), language);
+    connect(language, &QComboBox::activated, this, [this, language] {
+        const QString code = language->currentData().toString();
+        if (code == lang::chosen())
+            return;
+        if (ghost::Box::question(this, T("Language"), T("Ghost Engine closes and opens again in the new language. Now?")) != QMessageBox::Yes) {
+            language->setCurrentIndex(qMax(0, language->findData(lang::chosen())));
+            return;
+        }
+        lang::choose(code);
+        openAgain();
+    });
+
     m_theme = new QComboBox;
-    m_theme->addItem("Purple (default)", int(theme::Kind::Default));
-    m_theme->addItem("Black", int(theme::Kind::Black));
-    m_theme->addItem("Light", int(theme::Kind::Light));
-    m_theme->addItem("Match Windows", int(theme::Kind::System));
+    m_theme->addItem(T("Purple (default)"), int(theme::Kind::Default));
+    m_theme->addItem(T("Black"), int(theme::Kind::Black));
+    m_theme->addItem(T("Light"), int(theme::Kind::Light));
+    m_theme->addItem(T("Match Windows"), int(theme::Kind::System));
     m_theme->setMinimumWidth(190);
-    addRow(look, "Theme", "Black is all greys. Match Windows is Light when Windows is light and Purple when it is dark.", m_theme);
+    addRow(look, T("Theme"), T("Black is all greys. Match Windows is Light when Windows is light and Purple when it is dark."), m_theme);
     m_searchMiddle = new ToggleSwitch;
-    addRow(look, "Search in the middle of the window",
-           "On: a search button in the top bar opens the box over the page, with what you searched before and "
-           "suggestions. Off: the box stays in the top bar. The Search shortcut (Ctrl+K) opens the middle one either way.", m_searchMiddle);
+    addRow(look, T("Search in the middle of the window"),
+           T("On: a search button in the top bar opens the box over the page, with what you searched before and "
+           "suggestions. Off: the box stays in the top bar. The Search shortcut (Ctrl+K) opens the middle one either way."), m_searchMiddle);
     connect(m_searchMiddle, &QAbstractButton::toggled, this, [this](bool on) {
         if (m_loading)
             return;
@@ -1463,25 +1483,25 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         m_region->setMinimumWidth(190);
     }
     m_layoutSwitch = new QComboBox;
-    m_layoutSwitch->addItem("Ghost intro", "ghost");
-    m_layoutSwitch->addItem("Slide", "slide");
-    m_layoutSwitch->addItem("Instant", "instant");
+    m_layoutSwitch->addItem(T("Ghost intro"), "ghost");
+    m_layoutSwitch->addItem(T("Slide"), "slide");
+    m_layoutSwitch->addItem(T("Instant"), "instant");
     m_layoutSwitch->setMinimumWidth(190);
-    addRow(look, "Music and YouTube switch",
-           "How the video button changes the layout. Ghost intro: the ghost comes up for a moment. "
-           "Slide: the new layout slides in. Instant: no animation at all.", m_layoutSwitch);
+    addRow(look, T("Music and YouTube switch"),
+           T("How the video button changes the layout. Ghost intro: the ghost comes up for a moment. "
+           "Slide: the new layout slides in. Instant: no animation at all."), m_layoutSwitch);
     connect(m_layoutSwitch, &QComboBox::currentIndexChanged, this, [this] {
         if (!m_loading)
             QSettings().setValue("look/layoutSwitch", m_layoutSwitch->currentData().toString());
     });
     // What the app is used for, and the island (Batın, 2026-11-12).
     m_usage = new QComboBox;
-    m_usage->addItem("Music and YouTube", "both");
-    m_usage->addItem("Music only", "music");
-    m_usage->addItem("YouTube only", "youtube");
+    m_usage->addItem(T("Music and YouTube"), "both");
+    m_usage->addItem(T("Music only"), "music");
+    m_usage->addItem(T("YouTube only"), "youtube");
     m_usage->setMinimumWidth(190);
-    addRow(look, "Use Ghost Engine for",
-           "Music only or YouTube only hides the video button in the top bar and keeps the app on that side.",
+    addRow(look, T("Use Ghost Engine for"),
+           T("Music only or YouTube only hides the video button in the top bar and keeps the app on that side."),
            m_usage);
     connect(m_usage, &QComboBox::currentIndexChanged, this, [this] {
         if (m_loading)
@@ -1491,9 +1511,9 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
             onUsageChanged();
     });
     m_island = new ToggleSwitch;
-    addRow(look, "Floating island",
-           "The pill in the middle of the top bar saying what plays, on the music and the YouTube side. "
-           "Off: it never shows.", m_island);
+    addRow(look, T("Floating island"),
+           T("The pill in the middle of the top bar saying what plays, on the music and the YouTube side. "
+           "Off: it never shows."), m_island);
     connect(m_island, &QAbstractButton::toggled, this, [this](bool on) {
         if (m_loading)
             return;
@@ -1501,9 +1521,9 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         if (onIslandChanged)
             onIslandChanged();
     });
-    addRow(look, "Search region",
-           "The country YouTube ranks searches and the YouTube home page for. What you type matters more, "
-           "so it shows most in short or English searches.", m_region);
+    addRow(look, T("Search region"),
+           T("The country YouTube ranks searches and the YouTube home page for. What you type matters more, "
+           "so it shows most in short or English searches."), m_region);
     connect(m_region, &QComboBox::currentIndexChanged, this, [this] {
         if (m_loading)
             return;
@@ -1535,11 +1555,11 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
                                            "QPushButton:checked { border-color: @text; }").arg(color.name()));
             return b;
         };
-        auto *own = new QPushButton("Theme");
+        auto *own = new QPushButton(T("Theme"));
         own->setObjectName("chip");
         own->setCheckable(true);
         own->setCursor(Qt::PointingHandCursor);
-        own->setToolTip("The theme's own accent");
+        own->setToolTip(T("The theme's own accent"));
         group->addButton(own);
         row->addWidget(own);
         static const std::pair<const char *, QColor> ready[] = {
@@ -1549,20 +1569,20 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         };
         QList<QPushButton *> swatches;
         for (const auto &[name, color] : ready) {
-            QPushButton *b = swatch(color, QString::fromLatin1(name));
+            QPushButton *b = swatch(color, T(name));
             b->setProperty("accent", color);
             group->addButton(b);
             row->addWidget(b);
             swatches << b;
         }
         // The one picked by hand, shown once there is one.
-        QPushButton *mine = swatch(Qt::black, "Your colour");
+        QPushButton *mine = swatch(Qt::black, T("Your colour"));
         group->addButton(mine);
         row->addWidget(mine);
-        auto *pick = new QPushButton("Custom...");
+        auto *pick = new QPushButton(T("Custom..."));
         pick->setObjectName("link");
         pick->setCursor(Qt::PointingHandCursor);
-        pick->setToolTip("Any colour, by RGB or hex");
+        pick->setToolTip(T("Any colour, by RGB or hex"));
         row->addWidget(pick);
         auto *app = static_cast<QApplication *>(QCoreApplication::instance());
         const auto show = [=] {
@@ -1590,30 +1610,30 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
             const QColor start = theme::customAccent().isValid() ? theme::customAccent() : theme::accent();
             // Applied on OK only: restyling the app while picking froze it
             // for a moment each time (Batin, 2026-12-06).
-            const QColor chosen = ghost::getColor(start, this, "Accent colour");
+            const QColor chosen = ghost::getColor(start, this, T("Accent colour"));
             if (chosen.isValid()) {
                 theme::setAccent(*app, chosen);
                 show();
             }
         });
         row->addStretch();
-        addRow(look, "Accent colour", "Buttons, the playing song, bars and links. Theme keeps the theme's own; Custom takes any RGB or hex.", box);
+        addRow(look, T("Accent colour"), T("Buttons, the playing song, bars and links. Theme keeps the theme's own; Custom takes any RGB or hex."), box);
     }
     m_covers = new QComboBox;
-    m_covers->addItem("Rounded corners", false);
-    m_covers->addItem("Circles", true);
+    m_covers->addItem(T("Rounded corners"), false);
+    m_covers->addItem(T("Circles"), true);
     m_covers->setMinimumWidth(190);
-    addRow(look, "Playlist covers", "The shape of playlist covers in the library, on Home and on a playlist's page.", m_covers);
+    addRow(look, T("Playlist covers"), T("The shape of playlist covers in the library, on Home and on a playlist's page."), m_covers);
     m_volumeNumber = new ToggleSwitch;
-    addRow(look, "Show the volume as a number", "A percentage next to the volume bar.", m_volumeNumber);
+    addRow(look, T("Show the volume as a number"), T("A percentage next to the volume bar."), m_volumeNumber);
     m_cardSize = new QComboBox;
-    m_cardSize->addItem("Small", 0);
-    m_cardSize->addItem("Medium", 1);
-    m_cardSize->addItem("Large", 2);
+    m_cardSize->addItem(T("Small"), 0);
+    m_cardSize->addItem(T("Medium"), 1);
+    m_cardSize->addItem(T("Large"), 2);
     m_cardSize->setMinimumWidth(190);
-    addRow(look, "Video card size",
-           "How big the video cards and their pictures are on YouTube's Home, a channel's page and video lists. "
-           "Bigger cards, fewer in a row.", m_cardSize);
+    addRow(look, T("Video card size"),
+           T("How big the video cards and their pictures are on YouTube's Home, a channel's page and video lists. "
+           "Bigger cards, fewer in a row."), m_cardSize);
     connect(m_cardSize, &QComboBox::currentIndexChanged, this, [this] {
         if (m_loading)
             return;
@@ -1623,19 +1643,19 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     });
 
     QVBoxLayout *speed;
-    auto *speedCard = card("Performance", speed);
+    auto *speedCard = card(T("Performance"), speed);
     m_memory = new QComboBox;
     for (int i = 0; i < performance::kLevels; ++i)
-        m_memory->addItem(performance::level(i).name, i);
+        m_memory->addItem(T(performance::level(i).name), i);
     m_memory->setMinimumWidth(190);
-    addRow(speed, "Memory use",
-           "How much of a video is kept around where it plays, and how many covers the app keeps ready. "
+    addRow(speed, T("Memory use"),
+           T("How much of a video is kept around where it plays, and how many covers the app keeps ready. "
            "High seeks a few minutes either way at once, Highest twice as far; Low uses the least memory and loads again "
-           "when you seek further.", m_memory);
+           "when you seek further."), m_memory);
     m_memoryNow = new QLabel;
     m_memoryNow->setObjectName("statLabel");
     m_memoryNow->setWordWrap(true);
-    addRow(speed, "Right now", QString(), new QWidget);
+    addRow(speed, T("Right now"), QString(), new QWidget);
     {
         // The figures stand where the description goes.
         auto *row = speed->itemAt(speed->count() - 1)->layout();
@@ -1666,18 +1686,18 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     // the cookies stay where they are, and the browser is read only once the
     // user turned it on.
     QVBoxLayout *signIn;
-    auto *signInCard = card("YouTube sign-in", signIn);
+    auto *signInCard = card(T("YouTube sign-in"), signIn);
     m_cookiesFile = new QLabel;
     m_cookiesFile->setObjectName("statLabel");
     m_cookiesFile->setWordWrap(true);
-    auto *openFolder = new QPushButton("Open the mpv folder");
+    auto *openFolder = new QPushButton(T("Open the mpv folder"));
     openFolder->setObjectName("link");
     openFolder->setCursor(Qt::PointingHandCursor);
     connect(openFolder, &QPushButton::clicked, this, [] {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(mpvconf::path()).absolutePath()));
     });
     addRow(signIn, "cookies.txt",
-           "Put next to mpv.exe, it lets a song through when YouTube asks to confirm you're not a bot.",
+           T("Put next to mpv.exe, it lets a song through when YouTube asks to confirm you're not a bot."),
            openFolder);
     signIn->addWidget(m_cookiesFile);
     m_browser = new QComboBox;
@@ -1689,12 +1709,12 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     browserRow->setSpacing(12);
     browserRow->addWidget(m_browser);
     browserRow->addWidget(m_cookiesBrowser);
-    addRow(signIn, "Use my browser's cookies instead",
-           "When a song fails, yt-dlp reads your YouTube sign-in from the browser, so it never goes "
+    addRow(signIn, T("Use my browser's cookies instead"),
+           T("When a song fails, yt-dlp reads your YouTube sign-in from the browser, so it never goes "
            "stale, and Following imports your subscriptions from it. Firefox, Zen, the other Firefox builds and "
-           "Opera GX work; Chrome and Edge lock theirs away. Other browser... takes any profile folder.",
+           "Opera GX work; Chrome and Edge lock theirs away. Other browser... takes any profile folder."),
            browserBox);
-    auto *guide = new QPushButton("When do I need this, and how? In three pictures");
+    auto *guide = new QPushButton(T("When do I need this, and how? In three pictures"));
     guide->setObjectName("link");
     guide->setCursor(Qt::PointingHandCursor);
     connect(guide, &QPushButton::clicked, this, &SettingsPage::showSignInGuide);
@@ -1706,14 +1726,14 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         if (m_loading)
             return;
         if (on) {
-            ghost::Box ask(QMessageBox::Question, "Use your browser's cookies?",
-                "When a song fails, yt-dlp will read your YouTube sign-in from " + m_browser->currentText() +
-                    " on this computer and send it to YouTube, the way the browser itself does.\n\n"
+            ghost::Box ask(QMessageBox::Question, T("Use your browser's cookies?"),
+                T("When a song fails, yt-dlp will read your YouTube sign-in from ") + m_browser->currentText() +
+                    T(" on this computer and send it to YouTube, the way the browser itself does.\n\n"
                     "Nothing leaves your computer otherwise, and you can turn this off at any time. "
                     "A separate Google account is the safe choice: YouTube may restrict an account it "
-                    "takes for a bot.",
+                    "takes for a bot."),
                 QMessageBox::NoButton, this);
-            QPushButton *yes = ask.addButton("Turn on", QMessageBox::AcceptRole);
+            QPushButton *yes = ask.addButton(T("Turn on"), QMessageBox::AcceptRole);
             ask.setDefaultButton(ask.addButton(QMessageBox::Cancel));
             ask.exec();
             if (ask.clickedButton() != yes) {
@@ -1742,42 +1762,42 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     QVBoxLayout *discord;
     auto *discordCard = card("Discord", discord);
     m_presenceSongs = new ToggleSwitch;
-    addRow(discord, "Show songs on Discord", "What you listen to, on your Discord profile (Ghost RPC).", m_presenceSongs);
+    addRow(discord, T("Show songs on Discord"), T("What you listen to, on your Discord profile (Ghost RPC)."), m_presenceSongs);
     m_presenceVideos = new ToggleSwitch;
-    addRow(discord, "Show videos on Discord", "What you watch, on your Discord profile (Ghost RPC).", m_presenceVideos);
+    addRow(discord, T("Show videos on Discord"), T("What you watch, on your Discord profile (Ghost RPC)."), m_presenceVideos);
 
     // The listening history, kept on this PC only (PRIVACY.md).
     QVBoxLayout *privacyRows;
-    auto *privacyCard = card("Privacy", privacyRows);
+    auto *privacyCard = card(T("Privacy"), privacyRows);
     m_history = new ToggleSwitch;
-    addRow(privacyRows, "Keep a listening history",
-           "The last songs and videos you played, on your profile. Turning it off deletes it.", m_history);
-    auto *clearHistory = new QPushButton("Clear history");
+    addRow(privacyRows, T("Keep a listening history"),
+           T("The last songs and videos you played, on your profile. Turning it off deletes it."), m_history);
+    auto *clearHistory = new QPushButton(T("Clear history"));
     connect(clearHistory, &QPushButton::clicked, this, [this] {
-        if (ghost::Box::question(this, "Clear history", "Delete your listening history? Your top songs and artists stay.",
+        if (ghost::Box::question(this, T("Clear history"), T("Delete your listening history? Your top songs and artists stay."),
                                   QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes &&
             onClearHistory)
             onClearHistory();
     });
-    addRow(privacyRows, "Your history", QString(), clearHistory);
-    auto *resetHome = new QPushButton("Start over");
+    addRow(privacyRows, T("Your history"), QString(), clearHistory);
+    auto *resetHome = new QPushButton(T("Start over"));
     connect(resetHome, &QPushButton::clicked, this, [this] {
-        if (ghost::Box::question(this, "YouTube's Home", "Forget what your YouTube home has learned? Your history, playlists and the "
-                                 "channels you follow stay.", QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes &&
+        if (ghost::Box::question(this, T("YouTube's Home"), T("Forget what your YouTube home has learned? Your history, playlists and the "
+                                 "channels you follow stay."), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes &&
             onResetHome)
             onResetHome();
     });
-    addRow(privacyRows, "YouTube's Home",
-           "Made on this PC from the videos you watch and how long. Start over to have it forget them.", resetHome);
+    addRow(privacyRows, T("YouTube's Home"),
+           T("Made on this PC from the videos you watch and how long. Start over to have it forget them."), resetHome);
     m_private = new ToggleSwitch;
-    addRow(privacyRows, "Private session",
-           "Until you turn it off or close Ghost Engine: nothing goes to your history or top songs, and Discord shows nothing.",
+    addRow(privacyRows, T("Private session"),
+           T("Until you turn it off or close Ghost Engine: nothing goes to your history or top songs, and Discord shows nothing."),
            m_private);
     // Shared lists say who shared them ("Shared by srew"); off, they go
     // without a name (Batin, 2026-12-05).
     m_shareName = new ToggleSwitch;
-    addRow(privacyRows, "Show your name on lists you share",
-           "Off: a list you share arrives without \"Shared by\", your picture or the artists you play most.", m_shareName);
+    addRow(privacyRows, T("Show your name on lists you share"),
+           T("Off: a list you share arrives without \"Shared by\", your picture or the artists you play most."), m_shareName);
     connect(m_shareName, &QAbstractButton::toggled, this, [this](bool on) {
         if (!m_loading)
             QSettings().setValue("share/showName", on);
@@ -1794,17 +1814,17 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     m_confPath = new QLabel;
     m_confPath->setObjectName("statLabel");
     m_confPath->setWordWrap(true);
-    auto *openConf = new QPushButton("Open mpv.conf");
+    auto *openConf = new QPushButton(T("Open mpv.conf"));
     openConf->setObjectName("link");
     openConf->setCursor(Qt::PointingHandCursor);
     connect(openConf, &QPushButton::clicked, this, [] {
         QDesktopServices::openUrl(QUrl::fromLocalFile(mpvconf::path()));
     });
     // What the app keeps and who it talks to, written out on GitHub.
-    auto *privacy = new QPushButton("Privacy");
+    auto *privacy = new QPushButton(T("Privacy"));
     privacy->setObjectName("link");
     privacy->setCursor(Qt::PointingHandCursor);
-    privacy->setToolTip("What Ghost Engine keeps on your PC and who it talks to.");
+    privacy->setToolTip(T("What Ghost Engine keeps on your PC and who it talks to."));
     connect(privacy, &QPushButton::clicked, this, [] {
         QDesktopServices::openUrl(QUrl(QStringLiteral(
             "https://github.com/TheTakanosu/Ghost-Engine/blob/main/PRIVACY.md")));
@@ -1824,7 +1844,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     // choices hold every word typed stay, with their cards.
     auto *find = new QLineEdit;
     m_find = find;
-    find->setPlaceholderText(QStringLiteral("Search settings"));
+    find->setPlaceholderText(T("Search settings"));
     find->setClearButtonEnabled(true);
     // As small as Search in playlist (Batin: "why is it so big?").
     find->setObjectName("songSearch");
@@ -1833,7 +1853,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     top->addWidget(title);
     top->addStretch(1);
     top->addWidget(find, 0, Qt::AlignVCenter);
-    auto *nothing = new QLabel(QStringLiteral("No setting matches that."));
+    auto *nothing = new QLabel(T("No setting matches that."));
     nothing->setObjectName("statLabel");
     nothing->hide();
     box->addLayout(top);
@@ -1846,42 +1866,42 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     box->addWidget(buildSubtitles());
     {
         QVBoxLayout *keys;
-        auto *keysCard = card("Help and shortcuts", keys);
-        auto *open = new QPushButton("Change keys");
+        auto *keysCard = card(T("Help and shortcuts"), keys);
+        auto *open = new QPushButton(T("Change keys"));
         open->setObjectName("primary");
         open->setCursor(Qt::PointingHandCursor);
         connect(open, &QPushButton::clicked, this, [this] { if (onShowShortcuts) onShowShortcuts(); });
-        auto *tour = new QPushButton("Show the tour");
+        auto *tour = new QPushButton(T("Show the tour"));
         tour->setObjectName("primary");
         tour->setCursor(Qt::PointingHandCursor);
         connect(tour, &QPushButton::clicked, this, [this] { if (onShowTour) onShowTour(); });
-        addRow(keys, "A tour of Ghost Engine",
-               "The five places to know, one at a time, as on the first start.", tour);
-        addRow(keys, "Keys for playing, video and getting around",
-               "Next, volume, seeking, search and more, each on a key you choose; a mouse's side buttons too. "
-               "Ctrl + / opens them from anywhere.", open);
+        addRow(keys, T("A tour of Ghost Engine"),
+               T("The five places to know, one at a time, as on the first start."), tour);
+        addRow(keys, T("Keys for playing, video and getting around"),
+               T("Next, volume, seeking, search and more, each on a key you choose; a mouse's side buttons too. "
+               "Ctrl + / opens them from anywhere."), open);
         box->addWidget(keysCard);
     }
     {
         // Found by "update" in the search (Batin, 2026-12-11), and where the
         // top bar's update button is said to be once it is hidden.
         QVBoxLayout *rows;
-        auto *updatesCard = card("Updates", rows);
-        auto *check = new QPushButton("Check for updates");
+        auto *updatesCard = card(T("Updates"), rows);
+        auto *check = new QPushButton(T("Check for updates"));
         check->setObjectName("primary");
         check->setCursor(Qt::PointingHandCursor);
         connect(check, &QPushButton::clicked, this, [this] { if (onCheckUpdates) onCheckUpdates(); });
-        auto *notes = new QPushButton("Release notes");
+        auto *notes = new QPushButton(T("Release notes"));
         notes->setObjectName("primary");
         notes->setCursor(Qt::PointingHandCursor);
         connect(notes, &QPushButton::clicked, this, [this] { if (onReleaseNotes) onReleaseNotes(); });
-        addRow(rows, "Check for updates",
-               "Ghost Engine, mpv, yt-dlp and Node: what is installed and what is newer. The app also checks by itself "
-               "once a day and shows a button in the top bar; a right click on it hides it until a newer version comes.",
+        addRow(rows, T("Check for updates"),
+               T("Ghost Engine, mpv, yt-dlp and Node: what is installed and what is newer. The app also checks by itself "
+               "once a day and shows a button in the top bar; a right click on it hides it until a newer version comes."),
                check);
-        addRow(rows, "What's new", "The notes of this version, as shown after an update.", notes);
+        addRow(rows, T("What's new"), T("The notes of this version, as shown after an update."), notes);
         m_tips = new ToggleSwitch;
-        addRow(rows, "Tips", "One line, once, at the moment a feature could help. One a day at most.", m_tips);
+        addRow(rows, T("Tips"), T("One line, once, at the moment a feature could help. One a day at most."), m_tips);
         connect(m_tips, &QAbstractButton::toggled, this, [this](bool on) {
             if (!m_loading)
                 QSettings().setValue("hints/on", on);
@@ -1890,12 +1910,12 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         m_goBackRow = new QWidget;
         auto *backRow = new QVBoxLayout(m_goBackRow);
         backRow->setContentsMargins(0, 0, 0, 0);
-        m_goBack = new QPushButton("Go back");
+        m_goBack = new QPushButton(T("Go back"));
         m_goBack->setObjectName("primary");
         m_goBack->setCursor(Qt::PointingHandCursor);
         connect(m_goBack, &QPushButton::clicked, this, [this] { if (onGoBack) onGoBack(); });
-        addRow(backRow, "Go back to the version before",
-               "If the last update gives you trouble. Your playlists and settings stay as they are.", m_goBack);
+        addRow(backRow, T("Go back to the version before"),
+               T("If the last update gives you trouble. Your playlists and settings stay as they are."), m_goBack);
         rows->addWidget(m_goBackRow);
         box->addWidget(updatesCard);
     }
@@ -1990,7 +2010,7 @@ QString SettingsPage::otherName(const QString &value)
     const int colon = value.indexOf(':');
     if (colon < 0 || colon == 1)
         return value;
-    return QStringLiteral("Other: ") + QFileInfo(value.mid(colon + 1)).fileName();
+    return T("Other: ") + QFileInfo(value.mid(colon + 1)).fileName();
 }
 
 bool SettingsPage::pickOtherBrowser()
@@ -2000,21 +2020,21 @@ bool SettingsPage::pickOtherBrowser()
     // Chromium one Network\Cookies (or Cookies), under the profile or under
     // "User Data\Default".
     const QString folder = QFileDialog::getExistingDirectory(this,
-        "Choose the browser's profile folder (the one with its cookies)", QDir::homePath());
+        T("Choose the browser's profile folder (the one with its cookies)"), QDir::homePath());
     if (folder.isEmpty())
         return false;
     QString value;
     const QDir dir(folder);
     if (dir.exists(QStringLiteral("cookies.sqlite")))
         value = QStringLiteral("firefox:") + QDir::toNativeSeparators(folder);
-    else if (dir.exists(QStringLiteral("Network/Cookies")) || dir.exists(QStringLiteral("Cookies")) ||
+    else if (dir.exists(QStringLiteral("Network/Cookies")) || dir.exists(T("Cookies")) ||
              dir.exists(QStringLiteral("Default/Network/Cookies")))
         value = QStringLiteral("chromium:") + QDir::toNativeSeparators(folder);
     if (value.isEmpty()) {
-        ghost::Box::information(this, "Other browser",
-            "No cookies were found in that folder.\n\nPick the browser's profile folder: for a Firefox build "
+        ghost::Box::information(this, T("Other browser"),
+            T("No cookies were found in that folder.\n\nPick the browser's profile folder: for a Firefox build "
             "the one with cookies.sqlite in it, for a Chrome-like one its \"User Data\" folder. "
-            "Or put a cookies.txt next to mpv.exe instead.");
+            "Or put a cookies.txt next to mpv.exe instead."));
         return false;
     }
     const QSignalBlocker quiet(m_browser);
@@ -2064,7 +2084,7 @@ void SettingsPage::load()
     {
         const QString before = updates::previousVersion();
         m_goBackRow->setVisible(!before.isEmpty());
-        m_goBack->setText(QStringLiteral("Go back to %1").arg(before));
+        m_goBack->setText(T("Go back to %1").arg(before));
     }
     {
         // The sheet's own close button turns it off too (1.7.9).
@@ -2078,9 +2098,9 @@ void SettingsPage::load()
     }
     const QFileInfo jar(QFileInfo(mpvconf::path()).absolutePath() + QStringLiteral("/cookies.txt"));
     m_cookiesFile->setText(jar.exists()
-        ? QStringLiteral("Found, saved %1. mpv says so when it expires.")
+        ? T("Found, saved %1. mpv says so when it expires.")
               .arg(QLocale().toString(jar.lastModified().date(), QLocale::ShortFormat))
-        : QStringLiteral("None yet. Most songs play without it."));
+        : T("None yet. Most songs play without it."));
     // The browsers as found now; one saved but no longer found stays listed.
     const QString chosen = mpvconf::option("ghost-cookies-browser");
     m_browser->clear();
@@ -2089,7 +2109,7 @@ void SettingsPage::load()
     if (!chosen.isEmpty() && m_browser->findData(chosen) < 0)
         m_browser->addItem(otherName(chosen), chosen);
     // Any other browser: its profile folder, picked by hand.
-    m_browser->addItem(QStringLiteral("Other browser..."), QStringLiteral("?other"));
+    m_browser->addItem(T("Other browser..."), QStringLiteral("?other"));
     m_browser->setCurrentIndex(chosen.isEmpty() ? 0 : m_browser->findData(chosen));
     m_lastBrowser = m_browser->currentIndex();
     m_cookiesBrowser->setChecked(!chosen.isEmpty());
@@ -2106,7 +2126,7 @@ void SettingsPage::load()
     const int custom = m_video->findData(-1);
     if (index < 0) {
         if (custom < 0)
-            m_video->addItem("Custom (set in mpv.conf)", -1);
+            m_video->addItem(T("Custom (set in mpv.conf)"), -1);
         index = m_video->findData(-1);
     } else if (custom >= 0) {
         m_video->removeItem(custom);
@@ -2169,7 +2189,7 @@ void SettingsPage::load()
     }
     const int customMemory = m_memory->findData(-1);
     if (memory < 0 && customMemory < 0)
-        m_memory->addItem("Custom (set in mpv.conf)", -1);
+        m_memory->addItem(T("Custom (set in mpv.conf)"), -1);
     else if (memory >= 0 && customMemory >= 0)
         m_memory->removeItem(customMemory);
     m_memory->setCurrentIndex(m_memory->findData(memory));
@@ -2194,10 +2214,10 @@ void SettingsPage::load()
         cover->setPixmap(l.cover);
         auto *name = new QLabel(l.name);
         name->setObjectName("settingName");
-        QString detail = QStringLiteral("%1 %2 · %3 MB").arg(l.songs).arg(l.songs == 1 ? "song" : "songs")
+        QString detail = QStringLiteral("%1 %2 · %3 MB").arg(l.songs).arg(T(l.songs == 1 ? "song" : "songs"))
                              .arg(double(l.bytes) / (1024 * 1024), 0, 'f', 1);
         if (l.toGo > 0)
-            detail += QStringLiteral(" · downloading, %1 to go").arg(l.toGo);
+            detail += T(" · downloading, %1 to go").arg(l.toGo);
         auto *size = new QLabel(detail);
         size->setObjectName("statLabel");
         auto *words = new QVBoxLayout;
@@ -2206,12 +2226,12 @@ void SettingsPage::load()
         words->addWidget(size);
         auto *drop = new QPushButton(QString(QChar(0xE711)));   // a cross
         drop->setObjectName("glyph");
-        drop->setToolTip("Remove this list's download");
+        drop->setToolTip(T("Remove this list's download"));
         drop->setCursor(Qt::PointingHandCursor);
         const QString path = l.path, listName = l.name;
         connect(drop, &QPushButton::clicked, this, [this, path, listName] {
-            if (ghost::Box::question(this, "Remove download",
-                    QStringLiteral("Remove the downloaded songs of \"%1\"?").arg(listName)) != QMessageBox::Yes)
+            if (ghost::Box::question(this, T("Remove download"),
+                    T("Remove the downloaded songs of \"%1\"?").arg(listName)) != QMessageBox::Yes)
                 return;
             if (onRemoveListDownload)
                 onRemoveListDownload(path);
@@ -2223,9 +2243,21 @@ void SettingsPage::load()
         rows->addWidget(row);
     }
     m_listsBox->setVisible(!lists.isEmpty());
-    m_confPath->setText(QStringLiteral("Playback settings are kept in %1, and updates keep them.")
+    m_confPath->setText(T("Playback settings are kept in %1, and updates keep them.")
                             .arg(QDir::toNativeSeparators(mpvconf::path())));
     m_loading = false;
+}
+
+void SettingsPage::openAgain()
+{
+    // Opened again once this one is gone: a plain second start would only
+    // bring this one to the front and leave ("--relaunch" waits).
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), {QStringLiteral("--relaunch")},
+                            QFileInfo(QCoreApplication::applicationFilePath()).absolutePath());
+    if (onQuit)
+        onQuit();
+    else
+        qApp->quit();
 }
 
 void SettingsPage::search(const QString &words)
@@ -2269,7 +2301,7 @@ void SettingsPage::showEqualizer()
     for (int i = 0; i < m_eqSliders.size(); ++i)
         m_eqSliders[i]->setValue(gains.value(i));
     const QString preset = equalizer::presetFor(gains);
-    m_eqPreset->setCurrentText(preset.isEmpty() ? QStringLiteral("Custom") : preset);
+    m_eqPreset->setCurrentText(preset.isEmpty() ? T("Custom") : preset);
     m_loading = was;
 }
 
@@ -2278,11 +2310,11 @@ QWidget *SettingsPage::buildBackup()
     // Your lists, history, pictures and settings in one zip, to keep or to
     // bring to another PC (Batin, 2026-12-05). Nothing is sent anywhere.
     QVBoxLayout *rows;
-    auto *backupCard = card("Backup", rows);
-    auto *make = new QPushButton("Back up...");
+    auto *backupCard = card(T("Backup"), rows);
+    auto *make = new QPushButton(T("Back up..."));
     make->setCursor(Qt::PointingHandCursor);
     connect(make, &QPushButton::clicked, this, [this] {
-        const QString path = QFileDialog::getSaveFileName(this, "Back up Ghost Engine", backup::suggestedPath(),
+        const QString path = QFileDialog::getSaveFileName(this, T("Back up Ghost Engine"), backup::suggestedPath(),
                                                           "Zip (*.zip)");
         if (path.isEmpty())
             return;
@@ -2291,32 +2323,32 @@ QWidget *SettingsPage::buildBackup()
         const bool ok = backup::create(path, &error);
         QApplication::restoreOverrideCursor();
         if (!ok) {
-            ghost::Box::warning(this, "Back up", error);
+            ghost::Box::warning(this, T("Back up"), error);
             return;
         }
-        ghost::Box box(QMessageBox::Information, "Back up",
-                        QStringLiteral("Backed up to %1.").arg(QDir::toNativeSeparators(path)), QMessageBox::Ok, this);
-        QPushButton *show = box.addButton("Show in folder", QMessageBox::ActionRole);
+        ghost::Box box(QMessageBox::Information, T("Back up"),
+                        T("Backed up to %1.").arg(QDir::toNativeSeparators(path)), QMessageBox::Ok, this);
+        QPushButton *show = box.addButton(T("Show in folder"), QMessageBox::ActionRole);
         box.exec();
         if (box.clickedButton() == show)
             QProcess::startDetached(QStringLiteral("explorer.exe"),
                                     {QStringLiteral("/select,"), QDir::toNativeSeparators(path)});
     });
-    addRow(rows, "Back up your library",
-           "Your lists, listening history, profile pictures, playlist covers and settings, in one zip. "
-           "Songs kept for offline and your YouTube sign-in stay out.",
+    addRow(rows, T("Back up your library"),
+           T("Your lists, listening history, profile pictures, playlist covers and settings, in one zip. "
+           "Songs kept for offline and your YouTube sign-in stay out."),
            make);
-    auto *bring = new QPushButton("Restore...");
+    auto *bring = new QPushButton(T("Restore..."));
     bring->setCursor(Qt::PointingHandCursor);
     connect(bring, &QPushButton::clicked, this, [this] {
         const QString path = QFileDialog::getOpenFileName(
-            this, "Restore a backup", QFileInfo(backup::suggestedPath()).absolutePath(), "Ghost Engine backup (*.zip)");
+            this, T("Restore a backup"), QFileInfo(backup::suggestedPath()).absolutePath(), T("Ghost Engine backup (*.zip)"));
         if (path.isEmpty())
             return;
-        if (ghost::Box::question(this, "Restore",
-                                  "Put the backup's lists, history, pictures and settings in place? Lists with the same "
+        if (ghost::Box::question(this, T("Restore"),
+                                  T("Put the backup's lists, history, pictures and settings in place? Lists with the same "
                                   "name are replaced; the others stay. What you have now is backed up first, and "
-                                  "Ghost Engine opens again after.",
+                                  "Ghost Engine opens again after."),
                                   QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
             return;
         QApplication::setOverrideCursor(Qt::WaitCursor);
@@ -2324,22 +2356,15 @@ QWidget *SettingsPage::buildBackup()
         const bool ok = backup::restore(path, &error, &saved);
         QApplication::restoreOverrideCursor();
         if (!ok) {
-            ghost::Box::warning(this, "Restore", error);
+            ghost::Box::warning(this, T("Restore"), error);
             return;
         }
-        ghost::Box::information(this, "Restore",
-                                 QStringLiteral("Restored. What you had before is in %1.\n\nGhost Engine opens again now.")
+        ghost::Box::information(this, T("Restore"),
+                                 T("Restored. What you had before is in %1.\n\nGhost Engine opens again now.")
                                      .arg(QDir::toNativeSeparators(saved)));
-        // Opened again once this one is gone: a plain second start would only
-        // bring this one to the front and leave ("--relaunch" waits).
-        QProcess::startDetached(QCoreApplication::applicationFilePath(), {QStringLiteral("--relaunch")},
-                                QFileInfo(QCoreApplication::applicationFilePath()).absolutePath());
-        if (onQuit)
-            onQuit();
-        else
-            qApp->quit();
+        openAgain();
     });
-    addRow(rows, "Restore a backup", "From a zip made here, on this PC or another.", bring);
+    addRow(rows, T("Restore a backup"), T("From a zip made here, on this PC or another."), bring);
     return backupCard;
 }
 
@@ -2348,7 +2373,7 @@ void SettingsPage::fillAudioDevices()
     // Asked again each time Settings loads: a headset plugged in since shows.
     const QSignalBlocker quiet(m_audioDevice);
     m_audioDevice->clear();
-    m_audioDevice->addItem("System default", QString());
+    m_audioDevice->addItem(T("System default"), QString());
     const QString wanted = QSettings().value("playback/audioDevice").toString();
     bool found = wanted.isEmpty();
     for (const audiodevices::Device &d : audiodevices::list()) {
@@ -2356,6 +2381,6 @@ void SettingsPage::fillAudioDevices()
         found = found || d.mpvName == wanted;
     }
     if (!found)   // picked before, not plugged in now: kept, and said so
-        m_audioDevice->addItem(QStringLiteral("Your device (not connected)"), wanted);
+        m_audioDevice->addItem(T("Your device (not connected)"), wanted);
     m_audioDevice->setCurrentIndex(qMax(0, m_audioDevice->findData(wanted)));
 }

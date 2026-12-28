@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "searchpage.h"
 #include "searchpopup.h"
 #include "episodes.h"
@@ -168,7 +169,7 @@ public:
         // YouTube Music ends the biography with where it came from.
         QString body = about.trimmed();
         QString source;
-        const int from = body.lastIndexOf(QStringLiteral("From Wikipedia"));
+        const int from = body.lastIndexOf(T("From Wikipedia"));
         if (from > 0) {
             source = body.mid(from).simplified();
             body = body.left(from).trimmed();
@@ -230,7 +231,7 @@ private:
         const int full = m_body->heightForWidth(width);
         const bool longer = full > shut + 2;
         m_more->setVisible(longer);
-        m_more->setText(m_open ? QStringLiteral("Show less") : QStringLiteral("Show more"));
+        m_more->setText(m_open ? T("Show less") : T("Show more"));
         m_body->setMaximumHeight(longer && !m_open ? shut : QWIDGETSIZE_MAX);
     }
 
@@ -324,7 +325,7 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     // Music | YouTube: what the box searches. Remembered between runs.
     auto *modes = new QHBoxLayout;
     modes->setSpacing(8);
-    m_musicMode = new QPushButton("Music");
+    m_musicMode = new QPushButton(T("Music"));
     m_youtubeMode = new QPushButton("YouTube");
     for (QPushButton *b : {m_musicMode, m_youtubeMode}) {
         b->setObjectName("chip");
@@ -332,8 +333,8 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
         b->setCursor(Qt::PointingHandCursor);
         modes->addWidget(b);
     }
-    m_musicMode->setToolTip("Songs, music videos and playlists from YouTube Music");
-    m_youtubeMode->setToolTip("Every video on YouTube, played here instead of in a browser");
+    m_musicMode->setToolTip(T("Songs, music videos and playlists from YouTube Music"));
+    m_youtubeMode->setToolTip(T("Every video on YouTube, played here instead of in a browser"));
     modes->addStretch();
     column->addLayout(modes);
     // The layout decides what the box searches now (the video button in the
@@ -361,35 +362,35 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     auto *chips = new QHBoxLayout(m_libraryChips);
     chips->setContentsMargins(0, 0, 0, 0);
     chips->setSpacing(8);
-    m_librarySection = section("In your library", m_libraryChips);
+    m_librarySection = section(T("In your library"), m_libraryChips);
     column->addWidget(m_librarySection);
 
     m_songsList = makeList(false);
     tiles::SongDelegate::underlineArtists(m_songsList);
-    m_songsMore = linkButton("Show all");
-    m_songsSection = section("Songs", m_songsList, m_songsMore);
+    m_songsMore = linkButton(T("Show all"));
+    m_songsSection = section(T("Songs"), m_songsList, m_songsMore);
     column->addWidget(m_songsSection);
     connect(m_songsMore, &QPushButton::clicked, this, [this] {
         const bool all = m_songsList->count() <= kSongsShown;
         fill(m_songsList, m_songs, all ? m_songs.size() : kSongsShown);
-        m_songsMore->setText(all ? "Show less" : "Show all");
+        m_songsMore->setText(all ? T("Show less") : T("Show all"));
     });
 
     m_videosList = makeList(false);
-    m_videosMore = linkButton("Show all");
-    m_videosSection = section("Videos", m_videosList, m_videosMore);
+    m_videosMore = linkButton(T("Show all"));
+    m_videosSection = section(T("Videos"), m_videosList, m_videosMore);
     column->addWidget(m_videosSection);
     connect(m_videosMore, &QPushButton::clicked, this, [this] {
         const bool all = m_videosList->count() <= kVideosShown;
         fill(m_videosList, m_videos, all ? m_videos.size() : kVideosShown);
-        m_videosMore->setText(all ? "Show less" : "Show all");
+        m_videosMore->setText(all ? T("Show less") : T("Show all"));
     });
 
     m_artistsList = makeList(false);
-    m_artistsSection = section("Artists", m_artistsList);
+    m_artistsSection = section(T("Artists"), m_artistsList);
     column->insertWidget(column->indexOf(m_songsSection) + 1, m_artistsSection);
     m_albumsList = makeList(false);
-    m_albumsSection = section("Albums", m_albumsList);
+    m_albumsSection = section(T("Albums"), m_albumsList);
     column->addWidget(m_albumsSection);
     for (QListWidget *list : {m_artistsList, m_albumsList})
         connect(list, &QListWidget::itemClicked, this, [this, list](QListWidgetItem *item) {
@@ -402,11 +403,11 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
         });
 
     m_playlistsList = makeList(false);
-    m_playlistsSection = section("Playlists", m_playlistsList);
+    m_playlistsSection = section(T("Playlists"), m_playlistsList);
     column->addWidget(m_playlistsSection);
 
     m_youtubeList = makeList(false);
-    m_youtubeMore = linkButton("Show more");
+    m_youtubeMore = linkButton(T("Show more"));
     auto *moreRow = new QHBoxLayout;
     moreRow->addStretch();
     moreRow->addWidget(m_youtubeMore);
@@ -417,7 +418,7 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     youtubeColumn->setSpacing(10);
     youtubeColumn->addWidget(m_youtubeList);
     youtubeColumn->addLayout(moreRow);
-    m_youtubeSection = section("Videos on YouTube", youtubeBody);
+    m_youtubeSection = section(T("Videos on YouTube"), youtubeBody);
     column->addWidget(m_youtubeSection);
     connect(m_youtubeMore, &QPushButton::clicked, this, &SearchPage::moreYouTube);
     // Only the stretch grows: with few results the sections stay together
@@ -438,11 +439,11 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     });
     connect(m_videosList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
         if (onPlay)
-            onPlay(m_videos, QStringLiteral("Videos: %1").arg(m_query), item->data(tiles::kEntryRole).toInt(), false, false);
+            onPlay(m_videos, T("Videos: %1").arg(m_query), item->data(tiles::kEntryRole).toInt(), false, false);
     });
     connect(m_youtubeList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
         if (onPlay)
-            onPlay(m_ytVideos, QStringLiteral("YouTube: %1").arg(m_query), item->data(tiles::kEntryRole).toInt(), false, false);
+            onPlay(m_ytVideos, T("YouTube: %1").arg(m_query), item->data(tiles::kEntryRole).toInt(), false, false);
     });
     connect(m_playlistsList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
         const ytmusic::Item p = m_playlists.value(item->data(tiles::kEntryRole).toInt());
@@ -474,7 +475,7 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     auto *listColumn = new QVBoxLayout(listPage);
     listColumn->setContentsMargins(0, 0, 0, 6);
     listColumn->setSpacing(8);
-    auto *back = m_listBack = linkButton(QStringLiteral("‹  Back to results"));
+    auto *back = m_listBack = linkButton(T("‹  Back to results"));
     connect(back, &QPushButton::clicked, this, &SearchPage::goBack);
     auto *backRow = new QHBoxLayout;
     backRow->setContentsMargins(28, 10, 28, 0);
@@ -483,7 +484,7 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     listColumn->addLayout(backRow);
     m_listHeader = new PlaylistHeader([this] { return listCovers(); });
     m_listHeader->setFixedHeight(listheader::tall());
-    auto *kicker = m_listKicker = new QLabel("PLAYLIST ON YOUTUBE MUSIC");
+    auto *kicker = m_listKicker = new QLabel(T("PLAYLIST ON YOUTUBE MUSIC"));
     kicker->setObjectName("kicker");
     m_listTitle = new QLabel;
     m_listTitle->setObjectName("bigTitle");
@@ -501,14 +502,14 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     m_listHeadRow->addLayout(headingText, 1);
     listColumn->addWidget(m_listHeader);
 
-    auto *play = new icons::IconButton(icons::Icon::Play, 52, "Play");
+    auto *play = new icons::IconButton(icons::Icon::Play, 52, T("Play"));
     play->setRound(theme::accent(), theme::accentText(), theme::c().onAccent);
     theme::whenChanged(play, [play] { play->setRound(theme::accent(), theme::accentText(), theme::c().onAccent); });
-    auto *shuffle = new icons::IconButton(icons::Icon::Shuffle, 38, "Shuffle all of its songs");
-    m_saveButton = new QPushButton("Save to library");
+    auto *shuffle = new icons::IconButton(icons::Icon::Shuffle, 38, T("Shuffle all of its songs"));
+    m_saveButton = new QPushButton(T("Save to library"));
     m_saveButton->setObjectName("primary");
     m_saveButton->setCursor(Qt::PointingHandCursor);
-    m_saveButton->setToolTip("Adds this playlist to your library as a .m3u, to play any time");
+    m_saveButton->setToolTip(T("Adds this playlist to your library as a .m3u, to play any time"));
     auto *actions = new QHBoxLayout;
     actions->setContentsMargins(28, 4, 28, 4);
     actions->setSpacing(18);
@@ -595,12 +596,12 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
         auto *column = new QVBoxLayout(m_topicBox);
         column->setContentsMargins(8, 4, 0, 6);
         column->setSpacing(10);
-        auto *name = new QLabel(QStringLiteral("What do you like?"));
+        auto *name = new QLabel(T("What do you like?"));
         name->setObjectName("sectionTitle");
         auto *about = new QLabel;
         about->setObjectName("heroInfo");
         about->setWordWrap(true);
-        about->setText(QStringLiteral("Pick a few, or just search and watch: this page learns from what you watch, on this PC only. "
+        about->setText(T("Pick a few, or just search and watch: this page learns from what you watch, on this PC only. "
                                       "Coming from YouTube? <a href=\"import\" style=\"color: %1;\">Import your subscriptions</a>")
                            .arg(theme::accentText().name()));
         connect(about, &QLabel::linkActivated, this, [this] { if (onImportSubscriptions) onImportSubscriptions(); });
@@ -609,7 +610,7 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
         grid->setVerticalSpacing(8);
         const QStringList topics = Interests::topics();
         for (int i = 0; i < topics.size(); ++i) {
-            auto *chip = new QPushButton(topics[i]);
+            auto *chip = new QPushButton(T(topics[i]));
             chip->setObjectName("chip");
             chip->setCheckable(true);
             chip->setCursor(Qt::PointingHandCursor);
@@ -752,7 +753,7 @@ SearchPage::SearchPage(ThumbnailCache &covers, QWidget *parent) : QWidget(parent
     auto *tabRow = new QHBoxLayout(m_channelTabs);
     tabRow->setContentsMargins(8, 0, 8, 8);
     tabRow->setSpacing(8);
-    const QStringList tabNames{QStringLiteral("All"), QStringLiteral("Videos"), QStringLiteral("Live"), QStringLiteral("Playlists")};
+    const QStringList tabNames{T("All"), T("Videos"), T("Live"), T("Playlists")};
     for (int i = 0; i < tabNames.size(); ++i) {
         auto *tab = new QPushButton(tabNames[i]);
         tab->setObjectName("chip");
@@ -881,7 +882,7 @@ void SearchPage::fill(QListWidget *list, const QVector<ytmusic::Item> &items, in
         auto *row = new QListWidgetItem(it.title);
         QString byline = it.artist;
         if (it.kind == ytmusic::Kind::Video && !it.extra.isEmpty())
-            byline += QStringLiteral("  •  ") + it.extra;
+            byline += QStringLiteral("  •  ") + lang::fromYouTube(it.extra);
         row->setData(tiles::kArtistRole, byline);
         row->setData(tiles::kNumberRole, QString::number(i + 1));
         // A playlist has no length; a space keeps the row's dash away.
@@ -889,12 +890,12 @@ void SearchPage::fill(QListWidget *list, const QVector<ytmusic::Item> &items, in
                                           : !it.duration.isEmpty() ? it.duration
                                           // A song with no length given (an artist's top songs) shows
                                           // none; only a video without one is live.
-                                          : it.kind == ytmusic::Kind::Video ? QStringLiteral("LIVE") : QStringLiteral(" "));
-        row->setData(tiles::kAddedRole, it.kind == ytmusic::Kind::Song ? (it.album.isEmpty() ? it.extra : it.album) : ytmusic::opensPage(it.kind) ? it.extra : QString());
+                                          : it.kind == ytmusic::Kind::Video ? T("LIVE") : QStringLiteral(" "));
+        row->setData(tiles::kAddedRole, it.kind == ytmusic::Kind::Song ? (it.album.isEmpty() ? lang::fromYouTube(it.extra) : it.album) : ytmusic::opensPage(it.kind) ? it.extra : QString());
         row->setData(tiles::kEntryRole, i);
         row->setData(tiles::kLikedRole, it.kind == ytmusic::Kind::Song && liked.contains(it.id));
         row->setData(Qt::UserRole, coverKey(it));
-        row->setToolTip(ytmusic::opensPage(it.kind) ? QStringLiteral("Click to open") : QStringLiteral("Double-click to play"));
+        row->setToolTip(ytmusic::opensPage(it.kind) ? T("Click to open") : T("Double-click to play"));
         list->addItem(row);
     }
     if (list != m_listSongs)
@@ -932,19 +933,19 @@ void SearchPage::updateEmpty()
     // Nothing came because nothing answered: say so, with a way to ask again,
     // rather than "nothing found" (the computer had just started, 2026-11-09).
     if (nothing && m_client.unreachable()) {
-        setStatus(QStringLiteral("Can't reach %1 right now. Check your connection, then "
+        setStatus(T("Can't reach %1 right now. Check your connection, then "
                                  "<a href=\"retry\" style=\"color: %2;\">try again</a>.")
                       .arg(m_youtube ? QStringLiteral("YouTube") : QStringLiteral("YouTube Music"),
                            theme::accentText().name()));
         return;
     }
     if (m_youtube) {
-        setStatus(nothing ? QStringLiteral("Nothing found on YouTube for “%1”. If every search says this, "
+        setStatus(nothing ? T("Nothing found on YouTube for “%1”. If every search says this, "
                                            "YouTube may be out of reach from here.").arg(m_query)
                           : QString());
         return;
     }
-    setStatus(nothing ? QStringLiteral("Nothing found on YouTube Music for “%1”. If every search says this, "
+    setStatus(nothing ? T("Nothing found on YouTube Music for “%1”. If every search says this, "
                                        "YouTube Music may be out of reach from here.").arg(m_query)
                       : QString());
 }
@@ -1020,7 +1021,7 @@ void SearchPage::setQuery(const QString &text)
                 if (video.id.isEmpty()) {
                     video.kind = ytmusic::Kind::Video;
                     video.id = videoId;
-                    video.title = QStringLiteral("YouTube video");
+                    video.title = T("YouTube video");
                 }
                 video.at = at;
                 onPlay({video}, video.title, 0, false, false);
@@ -1050,12 +1051,12 @@ void SearchPage::setQuery(const QString &text)
         return;
     }
     if (query.contains(QLatin1String("open.spotify.com"))) {
-        setStatus("Spotify links can't be read here yet. Paste it to the Ghost Engine bot on Discord, then !export: "
-                  "the .m3u it gives you lands in your library.");
+        setStatus(T("Spotify links can't be read here yet. Paste it to the Ghost Engine bot on Discord, then !export: "
+                  "the .m3u it gives you lands in your library."));
         return;
     }
     if (!videoId.isEmpty()) {
-        setStatus("Finding the song...");
+        setStatus(T("Finding the song..."));
         m_pending = 1;
         m_client.radio(videoId, [this, serial](QVector<ytmusic::Item> items) {
             if (serial != m_serial)
@@ -1073,8 +1074,8 @@ void SearchPage::setQuery(const QString &text)
     }
     if (query.startsWith(QLatin1String("http"), Qt::CaseInsensitive)) {
         // A link with nothing to open here; searching its text finds nonsense.
-        setStatus("This link can't be opened here. Paste a YouTube or YouTube Music link to a song or a playlist. "
-                  "Mixes made for one viewer (“My mix”) can't be read.");
+        setStatus(T("This link can't be opened here. Paste a YouTube or YouTube Music link to a song or a playlist. "
+                  "Mixes made for one viewer (“My mix”) can't be read."));
         return;
     }
 
@@ -1100,7 +1101,7 @@ void SearchPage::setQuery(const QString &text)
     static_cast<QHBoxLayout *>(chips)->addStretch();
     m_librarySection->setVisible(!matches.isEmpty());
 
-    setStatus("Searching YouTube Music...");
+    setStatus(T("Searching YouTube Music..."));
     m_pending = 5;
     m_client.search(query, ytmusic::Kind::Song, [this, serial](QVector<ytmusic::Item> items) {
         if (serial != m_serial)
@@ -1108,7 +1109,7 @@ void SearchPage::setQuery(const QString &text)
         --m_pending;
         m_songs = items;
         fill(m_songsList, m_songs, kSongsShown);
-        m_songsMore->setText("Show all");
+        m_songsMore->setText(T("Show all"));
         m_songsMore->setVisible(m_songs.size() > kSongsShown);
         m_songsSection->setVisible(!m_songs.isEmpty());
         updateEmpty();
@@ -1119,7 +1120,7 @@ void SearchPage::setQuery(const QString &text)
         --m_pending;
         m_videos = items;
         fill(m_videosList, m_videos, kVideosShown);
-        m_videosMore->setText("Show all");
+        m_videosMore->setText(T("Show all"));
         m_videosMore->setVisible(m_videos.size() > kVideosShown);
         m_videosSection->setVisible(!m_videos.isEmpty());
         updateEmpty();
@@ -1213,7 +1214,7 @@ void SearchPage::showYouTubeHome()
     if (watchedChannels)
         names += watchedChannels().mid(0, 10);
     for (const QString &name : names) {
-        auto *chip = new QPushButton(name.isEmpty() ? QStringLiteral("All") : name);
+        auto *chip = new QPushButton(name.isEmpty() ? T("All") : name);
         chip->setObjectName("chip");
         chip->setCheckable(true);
         chip->setChecked(name == m_homeChannel);
@@ -1228,7 +1229,7 @@ void SearchPage::showYouTubeHome()
         m_homeChannelId.clear();
         m_homeChannel.clear();
         for (QPushButton *chip : m_homeChips->findChildren<QPushButton *>())
-            chip->setChecked(chip->text() == QLatin1String("All"));
+            chip->setChecked(chip->text() == T("All"));
         fillHome(true);
     } else if (m_home.isEmpty() && !m_homeLoading) {
         fillHome(true);
@@ -1376,9 +1377,9 @@ int SearchPage::appendHome(const QVector<ytmusic::Item> &items)
         auto *row = new QListWidgetItem(it.title);
         QString byline = it.artist;
         if (!it.extra.isEmpty())
-            byline += QStringLiteral("  \u00b7  ") + it.extra;
+            byline += QStringLiteral("  \u00b7  ") + lang::fromYouTube(it.extra);
         row->setData(tiles::kSubtitleRole, byline);
-        row->setData(tiles::kDurationRole, it.duration.isEmpty() && !m_homeFixed ? QStringLiteral("LIVE") : it.duration);
+        row->setData(tiles::kDurationRole, it.duration.isEmpty() && !m_homeFixed ? T("LIVE") : it.duration);
         row->setData(tiles::kEntryRole, i);
         row->setData(Qt::UserRole, it.kind == ytmusic::Kind::Playlist ? it.thumbnail : it.id);   // whose picture it wears
         if (progressFor)
@@ -1421,7 +1422,7 @@ void SearchPage::searchInGrid(const QString &query)
     m_homeChannel = query;
     for (QPushButton *chip : m_homeChips->findChildren<QPushButton *>())
         chip->setChecked(false);
-    m_homeStatus->setText(QStringLiteral("Results for \u201c%1\u201d").arg(query));
+    m_homeStatus->setText(T("Results for \u201c%1\u201d").arg(query));
     m_homeStatus->show();
     m_homeGrid->verticalScrollBar()->setValue(0);
     homeMore();
@@ -1450,8 +1451,8 @@ void SearchPage::showChannelOf(const ytmusic::Item &video)
         if (!channel.channelId.isEmpty())
             showChannel(channel.channelId, video.artist.isEmpty() ? channel.artist : video.artist);
         else if (onToast)
-            onToast(video.artist.isEmpty() ? QStringLiteral("Couldn't open the channel. Try again in a moment.")
-                                           : QStringLiteral("Couldn't open %1's channel. Try again in a moment.").arg(video.artist));
+            onToast(video.artist.isEmpty() ? T("Couldn't open the channel. Try again in a moment.")
+                                           : T("Couldn't open %1's channel. Try again in a moment.").arg(video.artist));
     });
 }
 
@@ -1560,7 +1561,7 @@ void SearchPage::openVideoPlaylist(const QString &id, const QString &title)
         if (!videos.isEmpty())
             showVideos(title, videos);
         else if (onToast)
-            onToast(QStringLiteral("This playlist couldn't be read. Try again in a moment."));
+            onToast(T("This playlist couldn't be read. Try again in a moment."));
     });
 }
 
@@ -1598,7 +1599,7 @@ void SearchPage::homeChip(const QString &channel)
     m_homeFixed = false;
     m_homeChannel = channel;
     for (QPushButton *chip : m_homeChips->findChildren<QPushButton *>())
-        chip->setChecked(chip->text() == (channel.isEmpty() ? QStringLiteral("All") : channel));
+        chip->setChecked(chip->text() == (channel.isEmpty() ? T("All") : channel));
     fillHome(true);
 }
 
@@ -1696,10 +1697,10 @@ void SearchPage::fillHome(bool reset)
         QString query = m_homeChannel;
         if (query.isEmpty()) {
             const QStringList channels = watchedChannels ? watchedChannels() : QStringList();
-            query = channels.isEmpty() ? QStringLiteral("popular videos") : channels.first();
+            query = channels.isEmpty() ? T("popular videos") : channels.first();
         }
         m_homeStatus->setText(reset && m_homeChannel.isEmpty() && m_homeSeeds.isEmpty() && m_home.isEmpty()
-                                  ? QStringLiteral("Watch a few videos here and this page fills with what YouTube "
+                                  ? T("Watch a few videos here and this page fills with what YouTube "
                                                    "shows beside them.")
                                   : QString());
         m_homeStatus->setVisible(!m_homeStatus->text().isEmpty());
@@ -1724,7 +1725,7 @@ void SearchPage::homeMore()
         // Nothing at all because nothing answered: said, and filled in by
         // itself once the network is back (ytmusic::Client::online).
         if (m_home.isEmpty() && m_client.unreachable()) {
-            m_homeStatus->setText(QStringLiteral("Can't reach YouTube right now. This page fills in by itself when the "
+            m_homeStatus->setText(T("Can't reach YouTube right now. This page fills in by itself when the "
                                                  "connection is back, or <a href=\"retry\" style=\"color: %1;\">try again</a>.")
                                       .arg(theme::accentText().name()));
             m_homeStatus->show();
@@ -1745,13 +1746,13 @@ void SearchPage::homeMore()
             if (page.videos.isEmpty() && m_home.isEmpty() && !page.name.isEmpty()) {
                 m_channelTabEmpty = true;   // it has none: not asked again and again
                 if (onToast && m_channelTab > 1)
-                    onToast(m_channelTab == 2 ? QStringLiteral("%1 has no streams.").arg(page.name)
-                                              : QStringLiteral("%1 has no playlists.").arg(page.name));
+                    onToast(m_channelTab == 2 ? T("%1 has no streams.").arg(page.name)
+                                              : T("%1 has no playlists.").arg(page.name));
             }
             m_homeNext = page.next;
             if (!page.name.isEmpty()) {
                 m_homeChannelName = page.name;
-                m_homeStatus->setText(page.about.isEmpty() ? page.name : page.name + QStringLiteral("  \u00b7  ") + page.about);
+                m_homeStatus->setText(page.about.isEmpty() ? page.name : page.name + QStringLiteral("  \u00b7  ") + lang::fromYouTube(page.about));
                 m_channelHeader->setPage(page);
                 const QString channel = m_homeChannelId;
                 m_client.channelAbout(page.aboutToken, [this, channel](const ytmusic::ChannelAbout &about) {
@@ -1777,7 +1778,7 @@ void SearchPage::homeMore()
         QString query = m_homeChannel;
         if (query.isEmpty()) {
             const QStringList channels = watchedChannels ? watchedChannels() : QStringList();
-            query = channels.isEmpty() ? QStringLiteral("popular videos") : channels.first();
+            query = channels.isEmpty() ? T("popular videos") : channels.first();
         }
         m_homeLoading = true;
         m_client.searchYouTube(query, m_homeNext, [this, add, serial](QVector<ytmusic::Item> items, QString next) {
@@ -1793,7 +1794,8 @@ void SearchPage::homeMore()
 
 namespace {
 
-// "951K views • 2d ago", as YouTube's own lists have it.
+// "951K views • 2d ago", as YouTube's own lists have it. In English: it is
+// kept, and its age read again (daysOld); translated where it is drawn.
 QString viewsAndDay(const ytmusic::Client::Watching &now)
 {
     QStringList out;
@@ -1974,7 +1976,7 @@ void SearchPage::homeRound()
         const bool added = appendHome(picked) > 0;
         m_inSight.start();
         if (m_home.isEmpty() && m_client.unreachable()) {
-            m_homeStatus->setText(QStringLiteral("Can't reach YouTube right now. This page fills in by itself when the "
+            m_homeStatus->setText(T("Can't reach YouTube right now. This page fills in by itself when the "
                                                  "connection is back, or <a href=\"retry\" style=\"color: %1;\">try again</a>.")
                                       .arg(theme::accentText().name()));
             m_homeStatus->show();
@@ -2241,7 +2243,7 @@ void SearchPage::moreYouTube()
 {
     if (m_ytNext.isEmpty())
         return;
-    m_youtubeMore->setText("Loading...");
+    m_youtubeMore->setText(T("Loading..."));
     m_youtubeMore->setEnabled(false);
     const int serial = m_serial;
     m_client.searchYouTube(m_query, m_ytNext, [this, serial](QVector<ytmusic::Item> items, QString next) {
@@ -2256,7 +2258,7 @@ void SearchPage::moreYouTube()
                 m_ytVideos << it;
         m_ytNext = next;
         fill(m_youtubeList, m_ytVideos, m_ytVideos.size());
-        m_youtubeMore->setText("Show more");
+        m_youtubeMore->setText(T("Show more"));
         m_youtubeMore->setEnabled(true);
         m_youtubeMore->setVisible(!next.isEmpty());
     });
@@ -2268,18 +2270,18 @@ void SearchPage::playRadio(const ytmusic::Item &song)
         return;
     if (song.id.isEmpty()) {
         if (onToast)
-            onToast(QStringLiteral("Couldn't play %1: YouTube Music gave no id for it.").arg(song.title));
+            onToast(T("Couldn't play %1: YouTube Music gave no id for it.").arg(song.title));
         return;
     }
     if (onToast)
-        onToast(QStringLiteral("Starting %1 radio...").arg(song.title));
+        onToast(T("Starting %1 radio...").arg(song.title));
     m_client.radio(song.id, [this, song](QVector<ytmusic::Item> items) {
         // The song itself leads, whatever the radio put first.
         QVector<ytmusic::Item> queue{song};
         for (const ytmusic::Item &it : items)
             if (it.id != song.id && !taste::hidden(it.id, it.target(), it.lineTitle()))
                 queue << it;
-        onPlay(queue, QStringLiteral("%1 radio").arg(song.title), 0, false, true);
+        onPlay(queue, T("%1 radio").arg(song.title), 0, false, true);
     });
 }
 
@@ -2292,13 +2294,13 @@ void SearchPage::showLocalList(const QString &title, const QString &info, const 
     m_list.songs = songs;
     m_list.ok = true;
     setOrigin(true);
-    m_listKicker->setText("RADIO");
+    m_listKicker->setText(T("RADIO"));
     m_listIsRadio = true;
     m_listCoverUrl.clear();
     setListTitle(title);
     m_listInfo->setText(info);
     fill(m_listSongs, songs, songs.size());
-    m_saveButton->setText("Save to library");
+    m_saveButton->setText(T("Save to library"));
     m_saveButton->setEnabled(!songs.isEmpty());
     m_views->setCurrentIndex(1);
     if (playing >= 0 && playing < m_listSongs->count()) {
@@ -2312,7 +2314,7 @@ void SearchPage::showLocalList(const QString &title, const QString &info, const 
 
 void SearchPage::markSaved()
 {
-    m_saveButton->setText("Saved");
+    m_saveButton->setText(T("Saved"));
     m_saveButton->setEnabled(false);
 }
 
@@ -2352,7 +2354,7 @@ void SearchPage::backToResults()
     m_query.clear();
     setQuery(query);
     if (query.isEmpty())
-        setStatus("Nothing searched yet. Type a song, an artist or a link in the box at the top.");
+        setStatus(T("Nothing searched yet. Type a song, an artist or a link in the box at the top."));
     if (onQueryShown)
         onQueryShown(query);
 }
@@ -2362,13 +2364,13 @@ void SearchPage::openPlaylist(const QString &id, const QString &title)
     setOrigin(true);
     m_list = {};
     m_list.id = id;
-    m_listKicker->setText("PLAYLIST ON YOUTUBE MUSIC");
+    m_listKicker->setText(T("PLAYLIST ON YOUTUBE MUSIC"));
     m_listIsRadio = false;
     m_listCoverUrl.clear();
-    setListTitle(title.isEmpty() ? QStringLiteral("Loading...") : title);
-    m_listInfo->setText("Loading the songs...");
+    setListTitle(title.isEmpty() ? T("Loading...") : title);
+    m_listInfo->setText(T("Loading the songs..."));
     m_listSongs->clear();
-    m_saveButton->setText("Save to library");
+    m_saveButton->setText(T("Save to library"));
     m_saveButton->setEnabled(false);
     m_views->setCurrentIndex(1);
     noteView(QStringLiteral("ytlist:") + id, [this, id, title] { openPlaylist(id, title); }, title);
@@ -2377,14 +2379,14 @@ void SearchPage::openPlaylist(const QString &id, const QString &title)
         if (serial != m_serial || page.id != m_list.id)
             return;
         if (page.title.isEmpty())
-            page.title = title.isEmpty() ? QStringLiteral("YouTube playlist") : title;
+            page.title = title.isEmpty() ? T("YouTube playlist") : title;
         m_list = page;
         setListTitle(page.title);
         if (!page.ok) {
-            m_listInfo->setText("This playlist couldn't be read. It may be private, or a mix made for one viewer.");
+            m_listInfo->setText(T("This playlist couldn't be read. It may be private, or a mix made for one viewer."));
             return;
         }
-        m_listInfo->setText(page.subtitle.isEmpty() ? QStringLiteral("%1 songs").arg(page.songs.size()) : page.subtitle);
+        m_listInfo->setText(page.subtitle.isEmpty() ? T("%1 songs").arg(page.songs.size()) : page.subtitle);
         fill(m_listSongs, page.songs, page.songs.size());
         m_saveButton->setEnabled(true);
     });
@@ -2561,9 +2563,9 @@ void SearchPage::noteView(const QString &key, std::function<void()> go, const QS
     if (!title.isEmpty())
         m_viewTitle = title;
     else if (key.startsWith(QLatin1String("results:")) || key.startsWith(QLatin1String("grid:")))
-        m_viewTitle = QStringLiteral("Search: ") + key.section(QLatin1Char(':'), 1);
+        m_viewTitle = T("Search: ") + key.section(QLatin1Char(':'), 1);
     else if (key == QLatin1String("ythome"))
-        m_viewTitle = QStringLiteral("YouTube Home");
+        m_viewTitle = T("YouTube Home");
     else if (key.startsWith(QLatin1String("videos:")))
         m_viewTitle = key.section(QLatin1Char(':'), 1);
     else
@@ -2665,7 +2667,7 @@ void SearchPage::buildArtistView()
         return photo.isNull() ? QVector<QPixmap>() : QVector<QPixmap>{photo};
     });
     m_artistHeader->setFixedHeight(listheader::tall());
-    m_artistKicker = new QLabel("ARTIST");
+    m_artistKicker = new QLabel(T("ARTIST"));
     m_artistKicker->setObjectName("kicker");
     m_artistName = new QLabel;
     m_artistName->setObjectName("bigTitle");
@@ -2684,21 +2686,21 @@ void SearchPage::buildArtistView()
     column->addWidget(m_artistHeader);
     // Back sits in the header's top left corner, over its wash, instead of a
     // strip of its own above it (2026-11-12).
-    m_artistBack = linkButton(QStringLiteral("\u2039  Back to results"));
+    m_artistBack = linkButton(T("\u2039  Back to results"));
     m_artistBack->setParent(m_artistHeader);
     m_artistBack->adjustSize();
     m_artistBack->move(10, 3);
     m_artistBack->raise();
     connect(m_artistBack, &QPushButton::clicked, this, &SearchPage::goBack);
 
-    auto *play = new icons::IconButton(icons::Icon::Play, 52, "Play its most played songs");
+    auto *play = new icons::IconButton(icons::Icon::Play, 52, T("Play its most played songs"));
     play->setRound(theme::accent(), theme::accentText(), theme::c().onAccent);
     theme::whenChanged(play, [play] { play->setRound(theme::accent(), theme::accentText(), theme::c().onAccent); });
-    auto *shuffle = new icons::IconButton(icons::Icon::Shuffle, 38, "Play shuffled");
-    auto *radio = new QPushButton("Radio");
+    auto *shuffle = new icons::IconButton(icons::Icon::Shuffle, 38, T("Play shuffled"));
+    auto *radio = new QPushButton(T("Radio"));
     radio->setObjectName("primary");
     radio->setCursor(Qt::PointingHandCursor);
-    radio->setToolTip("Songs like this artist's, from YouTube Music, after its most played");
+    radio->setToolTip(T("Songs like this artist's, from YouTube Music, after its most played"));
     auto *actions = new QHBoxLayout;
     actions->setContentsMargins(28, 0, 28, 0);
     actions->setSpacing(18);
@@ -2724,7 +2726,7 @@ void SearchPage::buildArtistView()
         }
         const QString artistId = m_artist.id;
         if (onToast)
-            onToast(QStringLiteral("Shuffling %1's songs...").arg(m_artist.name));
+            onToast(T("Shuffling %1's songs...").arg(m_artist.name));
         m_client.playlist(m_artist.songsList, [this, artistId](ytmusic::PlaylistPage page) {
             if (artistId != m_artist.id || !onPlay)
                 return;
@@ -2742,7 +2744,7 @@ void SearchPage::buildArtistView()
     sections->setSpacing(26);
     m_artistSongs = makeList(false);
     tiles::SongDelegate::underlineArtists(m_artistSongs);
-    m_artistSongsSection = section("Popular", m_artistSongs);
+    m_artistSongsSection = section(T("Popular"), m_artistSongs);
     sections->addWidget(m_artistSongsSection);
     connect(m_artistSongs, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
         if (onPlay)
@@ -2761,8 +2763,8 @@ void SearchPage::buildArtistView()
             onMenu(picked(m_artistSongs, m_artist.songs), m_artistSongs->viewport()->mapToGlobal(pos));
     });
     m_artistLiked = makeList(false);
-    m_artistLikedMore = linkButton(QStringLiteral("Show all"));
-    m_artistLikedSection = section("Your liked songs", m_artistLiked, m_artistLikedMore);
+    m_artistLikedMore = linkButton(T("Show all"));
+    m_artistLikedSection = section(T("Your liked songs"), m_artistLiked, m_artistLikedMore);
     m_artistLikedSection->hide();
     sections->addWidget(m_artistLikedSection);
     connect(m_artistLikedMore, &QPushButton::clicked, this, [this] {
@@ -2771,7 +2773,7 @@ void SearchPage::buildArtistView()
     });
     connect(m_artistLiked, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item) {
         if (onPlay)
-            onPlay(m_artistLikedItems, QStringLiteral("%1 · Liked songs").arg(m_artist.name),
+            onPlay(m_artistLikedItems, T("%1 · Liked songs").arg(m_artist.name),
                    item->data(tiles::kEntryRole).toInt(), false, true);
     });
     m_artistLiked->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -2787,10 +2789,10 @@ void SearchPage::buildArtistView()
             onMenu(picked(m_artistLiked, m_artistLikedItems), m_artistLiked->viewport()->mapToGlobal(pos));
     });
     m_artistAlbums = makeList(false);
-    m_artistAlbumsSection = section("Albums", m_artistAlbums);
+    m_artistAlbumsSection = section(T("Albums"), m_artistAlbums);
     sections->addWidget(m_artistAlbumsSection);
     m_artistSingles = makeList(false);
-    m_artistSinglesSection = section("Singles & EPs", m_artistSingles);
+    m_artistSinglesSection = section(T("Singles & EPs"), m_artistSingles);
     sections->addWidget(m_artistSinglesSection);
     for (QListWidget *list : {m_artistAlbums, m_artistSingles})
         connect(list, &QListWidget::itemClicked, this, [this, list](QListWidgetItem *item) {
@@ -2801,7 +2803,7 @@ void SearchPage::buildArtistView()
     m_artistAbout = new AboutCard([this] {
         return m_artist.photo.isEmpty() ? QPixmap() : m_covers.get(m_artist.photo, ThumbnailCache::Size::Card);
     });
-    m_artistAboutSection = section("About", m_artistAbout);
+    m_artistAboutSection = section(T("About"), m_artistAbout);
     sections->addWidget(m_artistAboutSection);
     column->addLayout(sections);
     column->addStretch(1);
@@ -2853,7 +2855,7 @@ void SearchPage::fillArtistLiked()
     constexpr int kShown = 5;
     fill(m_artistLiked, m_artistLikedItems, m_artistLikedAll ? count : kShown);
     m_artistLikedMore->setVisible(count > kShown);
-    m_artistLikedMore->setText(m_artistLikedAll ? QStringLiteral("Show less") : QStringLiteral("Show all %1").arg(count));
+    m_artistLikedMore->setText(m_artistLikedAll ? T("Show less") : T("Show all %1").arg(count));
     m_artistLikedSection->setVisible(count > 0);
 }
 
@@ -2866,7 +2868,7 @@ void SearchPage::openArtistNamed(const QString &name, const QString &videoId)
     ++m_serial;
     m_artist = {};
     m_artist.name = name.trimmed();
-    m_artistInfo->setText("Looking for the artist...");
+    m_artistInfo->setText(T("Looking for the artist..."));
     for (QListWidget *list : {m_artistSongs, m_artistAlbums, m_artistSingles})
         list->clear();
     for (QWidget *w : {m_artistSongsSection, m_artistLikedSection, m_artistAlbumsSection, m_artistSinglesSection, m_artistAboutSection})
@@ -2878,7 +2880,7 @@ void SearchPage::openArtistNamed(const QString &name, const QString &videoId)
         if (serial != m_serial)
             return;
         if (id.isEmpty()) {
-            m_artistInfo->setText(QStringLiteral("YouTube Music has no artist page for %1.").arg(name));
+            m_artistInfo->setText(T("YouTube Music has no artist page for %1.").arg(name));
             return;
         }
         openArtist(id, name);
@@ -2898,7 +2900,7 @@ void SearchPage::openArtist(const QString &id, const QString &name)
     m_artistLikedItems.clear();
     m_artistLiked->clear();
     m_artistLikedSection->hide();
-    m_artistInfo->setText("Loading...");
+    m_artistInfo->setText(T("Loading..."));
     for (QListWidget *list : {m_artistSongs, m_artistAlbums, m_artistSingles})
         list->clear();
     for (QWidget *w : {m_artistSongsSection, m_artistAlbumsSection, m_artistSinglesSection, m_artistAboutSection})
@@ -2912,7 +2914,7 @@ void SearchPage::openArtist(const QString &id, const QString &name)
         if (serial != m_serial)
             return;
         if (!page.ok) {
-            m_artistInfo->setText("This artist's page couldn't be read.");
+            m_artistInfo->setText(T("This artist's page couldn't be read."));
             return;
         }
         m_artist = page;
@@ -2938,13 +2940,13 @@ void SearchPage::openAlbum(const QString &id, const QString &title, const QStrin
     ++m_serial;
     m_list = {};
     m_list.id = id;
-    m_listKicker->setText("ALBUM");
+    m_listKicker->setText(T("ALBUM"));
     m_listIsRadio = false;
     m_listCoverUrl = cover;
-    setListTitle(title.isEmpty() ? QStringLiteral("Loading...") : title);
-    m_listInfo->setText("Loading the songs...");
+    setListTitle(title.isEmpty() ? T("Loading...") : title);
+    m_listInfo->setText(T("Loading the songs..."));
     m_listSongs->clear();
-    m_saveButton->setText("Save to library");
+    m_saveButton->setText(T("Save to library"));
     m_saveButton->setEnabled(false);
     m_views->setCurrentIndex(1);
     noteView(QStringLiteral("album:") + id, [this, id, title, cover] { openAlbum(id, title, cover); }, title);
@@ -2959,7 +2961,7 @@ void SearchPage::openAlbum(const QString &id, const QString &title, const QStrin
             m_listCoverUrl = page.thumbnail;
         setListTitle(page.title);
         if (!page.ok) {
-            m_listInfo->setText("This album couldn't be read.");
+            m_listInfo->setText(T("This album couldn't be read."));
             return;
         }
         m_listInfo->setText(page.subtitle);
@@ -2980,7 +2982,7 @@ void SearchPage::noteOrigin()
 void SearchPage::setOrigin(bool fromResults)
 {
     m_fromResults = fromResults;
-    const QString text = fromResults ? QStringLiteral("\u2039  Back to results") : QStringLiteral("\u2039  Back");
+    const QString text = fromResults ? T("\u2039  Back to results") : T("\u2039  Back");
     for (QPushButton *b : {m_listBack, m_artistBack})
         if (b) {
             b->setText(text);

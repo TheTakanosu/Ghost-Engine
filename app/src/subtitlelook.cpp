@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "subtitlelook.h"
 
 #include "settings.h"
@@ -113,7 +114,7 @@ namespace {
 
 const QStringList &sample()
 {
-    static const QStringList lines{QStringLiteral("This is how subtitles look."), QStringLiteral("Altyazılar böyle görünür.")};
+    static const QStringList lines{T("This is how subtitles look."), QStringLiteral("Altyazılar böyle görünür.")};
     return lines;
 }
 

@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "nowplaying.h"
 
 #include <QSettings>
@@ -126,7 +127,7 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
     m_cover = new QLabel;
     m_cover->setFixedSize(58, 58);
     m_cover->setCursor(Qt::PointingHandCursor);
-    m_cover->setToolTip("Show the playlist");
+    m_cover->setToolTip(T("Show the playlist"));
     m_cover->installEventFilter(this);
     m_title = new QLabel;
     m_title->setObjectName("npTitle");
@@ -157,8 +158,8 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
     titleRow->setSpacing(8);
     titleRow->addWidget(m_title);
     titleRow->addWidget(m_like, 0, Qt::AlignVCenter);
-    m_private = new QLabel("Private");
-    m_private->setToolTip("Private session: nothing goes to your history, top songs or Discord");
+    m_private = new QLabel(T("Private"));
+    m_private->setToolTip(T("Private session: nothing goes to your history, top songs or Discord"));
     theme::style(m_private, "color: @accentText; border: 1px solid @accent; border-radius: 8px; padding: 0 6px; "
                             "font-size: 8pt; font-weight: 700;");
     m_private->hide();
@@ -184,14 +185,14 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
     left->addWidget(m_cover);
     left->addLayout(info, 1);
 
-    auto *prev = new icons::IconButton(icons::Icon::Previous, 32, "Previous");
-    m_playPause = new icons::IconButton(icons::Icon::Play, 40, "Play / pause (right-click: sleep timer)");
+    auto *prev = new icons::IconButton(icons::Icon::Previous, 32, T("Previous"));
+    m_playPause = new icons::IconButton(icons::Icon::Play, 40, T("Play / pause (right-click: sleep timer)"));
     m_playPause->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_playPause, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
         if (onSleepMenu)
             onSleepMenu(m_playPause->mapToGlobal(pos));
     });
-    auto *next = new icons::IconButton(icons::Icon::Next, 32, "Next");
+    auto *next = new icons::IconButton(icons::Icon::Next, 32, T("Next"));
     const auto colour = [this, prev, next] {
         m_playPause->setRound(theme::text(), theme::c().strong, theme::window());
         for (auto *b : {prev, next})
@@ -201,8 +202,8 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
     };
     // Shuffle and repeat act on what is playing, as in Spotify; the shuffle
     // on a playlist page starts that list shuffled instead.
-    m_shuffle = new icons::IconButton(icons::Icon::Shuffle, 32, "Shuffle what is playing");
-    m_repeat = new icons::IconButton(icons::Icon::Repeat, 32, "Repeat");
+    m_shuffle = new icons::IconButton(icons::Icon::Shuffle, 32, T("Shuffle what is playing"));
+    m_repeat = new icons::IconButton(icons::Icon::Repeat, 32, T("Repeat"));
     colour();
     theme::whenChanged(this, colour);
     auto *buttons = new QHBoxLayout;
@@ -248,19 +249,19 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
     right->addStretch();
     m_panel = new QPushButton(QString(QChar(0xE8A0)));   // a pane opening at the right
     m_panel->setObjectName("glyph");
-    m_panel->setToolTip("Now playing view");
+    m_panel->setToolTip(T("Now playing view"));
     m_panel->setCursor(Qt::PointingHandCursor);
     connect(m_panel, &QPushButton::clicked, this, &NowPlayingBar::togglePanel);
     right->addWidget(m_panel);
     m_queue = new QPushButton(QString(QChar(0xE8FD)));   // lines of a list
     m_queue->setObjectName("glyph");
-    m_queue->setToolTip("Queue");
+    m_queue->setToolTip(T("Queue"));
     m_queue->setCursor(Qt::PointingHandCursor);
     connect(m_queue, &QPushButton::clicked, this, &NowPlayingBar::toggleQueue);
     right->addWidget(m_queue);
     m_lyrics = new QPushButton(QString(QChar(0xE720)));   // a microphone
     m_lyrics->setObjectName("glyph");
-    m_lyrics->setToolTip("Lyrics");
+    m_lyrics->setToolTip(T("Lyrics"));
     m_lyrics->setCursor(Qt::PointingHandCursor);
     connect(m_lyrics, &QPushButton::clicked, this, &NowPlayingBar::toggleLyrics);
     right->addWidget(m_lyrics);
@@ -450,7 +451,7 @@ void NowPlayingBar::setSubtitle(const QString &artist, const QString &where)
             auto *name = new QLabel(names[i].trimmed());
             name->setObjectName("npSubtitle");
             name->setProperty("artist", names[i].trimmed());
-            name->setToolTip(QStringLiteral("Go to %1").arg(names[i].trimmed()));
+            name->setToolTip(T("Go to %1").arg(names[i].trimmed()));
             theme::hoverLink(name);
             name->installEventFilter(this);
             row->addWidget(name);
@@ -492,8 +493,8 @@ void NowPlayingBar::showIdle()
         showRepeat();
         return;
     }
-    m_title->setText("Nothing playing");
-    setSubtitle(QString(), "Pick a playlist and press play");
+    m_title->setText(T("Nothing playing"));
+    setSubtitle(QString(), T("Pick a playlist and press play"));
     m_elapsed->setText("--:--");
     m_total->setText("--:--");
     m_position->setValue(0);
@@ -547,7 +548,7 @@ void NowPlayingBar::showShuffle()
     const QColor on = theme::accentText();
     m_shuffle->setColors(m_shuffled ? on : theme::c().dim, m_shuffled ? on.lighter(120) : theme::c().strong);
     m_shuffle->setDot(m_shuffled);
-    m_shuffle->setToolTip(m_shuffled ? "Shuffle is on: back to the list's order" : "Shuffle what is playing");
+    m_shuffle->setToolTip(m_shuffled ? T("Shuffle is on: back to the list's order") : T("Shuffle what is playing"));
 }
 
 void NowPlayingBar::showRepeat()
@@ -559,7 +560,7 @@ void NowPlayingBar::showRepeat()
     m_repeat->setIcon(one ? icons::Icon::RepeatOne : icons::Icon::Repeat);
     m_repeat->setColors(one || all ? on : theme::c().dim, one || all ? on.lighter(120) : theme::c().strong);
     m_repeat->setDot(one || all);
-    m_repeat->setToolTip(one ? "Repeating this song" : all ? "Repeating the list" : "Repeat is off");
+    m_repeat->setToolTip(one ? T("Repeating this song") : all ? T("Repeating the list") : T("Repeat is off"));
 }
 
 void NowPlayingBar::refreshCover()
@@ -595,7 +596,7 @@ void NowPlayingBar::onProperty(const QString &name)
         const int count = m_mpv->property("playlist-count").toInt();
         const int number = numberFor ? numberFor() : 0;
         const int pos = number > 0 ? number : m_mpv->property("playlist-pos").toInt() + 1;
-        QString sub = count > 0 ? QStringLiteral("%1 of %2").arg(pos).arg(count) : QString();
+        QString sub = count > 0 ? T("%1 of %2").arg(pos).arg(count) : QString();
         if (positionText) {
             const QString given = positionText();
             if (!given.isEmpty())
@@ -650,7 +651,7 @@ void NowPlayingBar::refreshLike()
         return;
     const bool liked = isLiked && isLiked();
     static_cast<LikeButton *>(m_like)->liked = liked;
-    m_like->setToolTip(liked ? "Remove from Liked songs" : "Add to Liked songs");
+    m_like->setToolTip(liked ? T("Remove from Liked songs") : T("Add to Liked songs"));
     m_like->update();
 }
 

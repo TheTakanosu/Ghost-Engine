@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "shortcuts.h"
 
 #include "theme.h"
@@ -29,32 +30,32 @@ const QVector<Action> &actions()
 {
     // Spotify's keys where it has one, so most hands already know them.
     static const QVector<Action> table = {
-        {"playPause", "Play / pause", "Playback", "Space"},
-        {"next", "Next", "Playback", "Ctrl+Right"},
-        {"previous", "Previous", "Playback", "Ctrl+Left"},
-        {"forward", "Seek forward", "Playback", "Right", false, true},
-        {"back", "Seek back", "Playback", "Left", false, true},
-        {"volumeUp", "Volume up", "Playback", "Ctrl+Up", false, true},
-        {"volumeDown", "Volume down", "Playback", "Ctrl+Down", false, true},
-        {"mute", "Mute", "Playback", "M"},
-        {"shuffle", "Shuffle", "Playback", "Ctrl+S"},
-        {"repeat", "Repeat", "Playback", "Ctrl+R"},
-        {"fullScreen", "Full screen", "Video", "F"},
-        {"cinema", "Cinema / normal view", "Video", "T"},
-        {"mini", "Mini player", "Video", "I"},
-        {"subtitles", "Subtitles on / off", "Video", "C"},
+        {"playPause", T("Play / pause"), T("Playback"), "Space"},
+        {"next", T("Next"), T("Playback"), "Ctrl+Right"},
+        {"previous", T("Previous"), T("Playback"), "Ctrl+Left"},
+        {"forward", T("Seek forward"), T("Playback"), "Right", false, true},
+        {"back", T("Seek back"), T("Playback"), "Left", false, true},
+        {"volumeUp", T("Volume up"), T("Playback"), "Ctrl+Up", false, true},
+        {"volumeDown", T("Volume down"), T("Playback"), "Ctrl+Down", false, true},
+        {"mute", T("Mute"), T("Playback"), "M"},
+        {"shuffle", T("Shuffle"), T("Playback"), "Ctrl+S"},
+        {"repeat", T("Repeat"), T("Playback"), "Ctrl+R"},
+        {"fullScreen", T("Full screen"), T("Video"), "F"},
+        {"cinema", T("Cinema / normal view"), T("Video"), "T"},
+        {"mini", T("Mini player"), T("Video"), "I"},
+        {"subtitles", T("Subtitles on / off"), T("Video"), "C"},
         // As YouTube's own page in a browser; two ways, as there (Batin and
         // a friend of his, 2026-12-19).
-        {"newTab", "Open a video in a new tab", "Video", "Middle click", false, false, true},
-        {"newTab2", "Open a video in a new tab, another way", "Video", "Ctrl+Click", false, false, true},
-        {"search", "Search", "Go to", "Ctrl+K", true},
-        {"librarySearch", "Search in Your Library", "Go to", "Ctrl+Shift+F", true},
-        {"goBack", "Back", "Go to", "Alt+Left"},
-        {"goForward", "Forward", "Go to", "Alt+Right"},
-        {"home", "Home", "Go to", "Alt+H"},
-        {"lyrics", "Lyrics", "Go to", "Alt+L"},
-        {"settings", "Settings", "Go to", "Ctrl+,"},
-        {"shortcuts", "Keyboard shortcuts", "Go to", "Ctrl+/", true},
+        {"newTab", T("Open a video in a new tab"), T("Video"), "Middle click", false, false, true},
+        {"newTab2", T("Open a video in a new tab, another way"), T("Video"), "Ctrl+Click", false, false, true},
+        {"search", T("Search"), T("Go to"), "Ctrl+K", true},
+        {"librarySearch", T("Search in Your Library"), T("Go to"), "Ctrl+Shift+F", true},
+        {"goBack", T("Back"), T("Go to"), "Alt+Left"},
+        {"goForward", T("Forward"), T("Go to"), "Alt+Right"},
+        {"home", T("Home"), T("Go to"), "Alt+H"},
+        {"lyrics", T("Lyrics"), T("Go to"), "Alt+L"},
+        {"settings", T("Settings"), T("Go to"), "Ctrl+,"},
+        {"shortcuts", T("Keyboard shortcuts"), T("Go to"), "Ctrl+/", true},
     };
     return table;
 }
@@ -159,14 +160,18 @@ QString actionFor(const QString &key)
 QString display(const QString &key)
 {
     if (key.isEmpty())
-        return QStringLiteral("None");
+        return T("None");
     if (key.startsWith(QLatin1String("Mouse")))
-        return key;
-    if (key.endsWith(QLatin1String("lick")))
-        return QString(key).replace('+', QStringLiteral(" + "));
+        return QString(key).replace(QLatin1String("Mouse"), T("Mouse"));
+    if (key.endsWith(QLatin1String("lick"))) {
+        // "Ctrl+Click", "Middle click": the last word is the click.
+        const int plus = key.lastIndexOf('+');
+        return key.left(plus + 1).replace('+', QStringLiteral(" + ")) + T(key.mid(plus + 1));
+    }
     QString text = QKeySequence::fromString(key, QKeySequence::PortableText).toString(QKeySequence::NativeText);
     if (text.isEmpty())
         text = key;
+    text.replace(QLatin1String("Space"), T("Space"));
     // The arrows as arrows; "+" between keys with room around it.
     text.replace(QLatin1String("Right"), QStringLiteral("→")).replace(QLatin1String("Left"), QStringLiteral("←"))
         .replace(QLatin1String("Up"), QStringLiteral("↑")).replace(QLatin1String("Down"), QStringLiteral("↓"));
@@ -261,7 +266,7 @@ private:
         m_picking = true;
         g_capturing = true;
         setChecked(true);
-        setText(byClick() ? QStringLiteral("Ctrl, Shift or Alt + click, or the wheel...") : QStringLiteral("Press a key..."));
+        setText(byClick() ? T("Ctrl, Shift or Alt + click, or the wheel...") : T("Press a key..."));
         grabKeyboard();
         grabMouse();
     }
@@ -577,12 +582,12 @@ ShortcutsPage::ShortcutsPage(QWidget *parent) : QWidget(parent)
     auto *column = new QVBoxLayout(this);
     column->setContentsMargins(28, 22, 28, 28);
     column->setSpacing(14);
-    auto *title = new QLabel("Keyboard shortcuts");
+    auto *title = new QLabel(T("Keyboard shortcuts"));
     title->setObjectName("pageTitle");
-    auto *about = new QLabel("Click a key on the right of an action, then press the key you want. A mouse's side buttons "
+    auto *about = new QLabel(T("Click a key on the right of an action, then press the key you want. A mouse's side buttons "
                              "work too, and a video's new tab takes a click: the wheel, or Ctrl, Shift or Alt with the left button. "
                              "Esc leaves it as it was, Backspace leaves it with none. Lit keys do something; "
-                             "point at one to see what.");
+                             "point at one to see what."));
     about->setObjectName("statLabel");
     about->setWordWrap(true);
     column->addWidget(title);
@@ -615,18 +620,18 @@ ShortcutsPage::ShortcutsPage(QWidget *parent) : QWidget(parent)
         button->onPicked = [this, id](const QString &key) {
             const QString taken = shortcuts::setKey(id, key);
             if (!taken.isEmpty() && onToast)
-                onToast(QStringLiteral("%1 was %2's key; %2 has none now").arg(shortcuts::display(key), taken));
+                onToast(T("%1 was %2's key; %2 has none now").arg(shortcuts::display(key), taken));
             refresh();
         };
         auto *reset = new QPushButton(QString(QChar(0xE777)));   // undo arrow
         reset->setObjectName("glyph");
         reset->setCursor(Qt::PointingHandCursor);
-        reset->setToolTip(QStringLiteral("Back to %1").arg(shortcuts::display(a.defaultKey)));
+        reset->setToolTip(T("Back to %1").arg(shortcuts::display(a.defaultKey)));
         const QString defaultKey = a.defaultKey;
         connect(reset, &QPushButton::clicked, this, [this, id, defaultKey] {
             const QString taken = shortcuts::setKey(id, defaultKey);
             if (!taken.isEmpty() && onToast)
-                onToast(QStringLiteral("%1 was %2's key; %2 has none now").arg(shortcuts::display(defaultKey), taken));
+                onToast(T("%1 was %2's key; %2 has none now").arg(shortcuts::display(defaultKey), taken));
             refresh();
         });
         row->addWidget(name, 1);
@@ -635,14 +640,14 @@ ShortcutsPage::ShortcutsPage(QWidget *parent) : QWidget(parent)
         rows->addLayout(row);
         m_buttons << button;
     }
-    auto *all = new QPushButton("Reset all to default");
+    auto *all = new QPushButton(T("Reset all to default"));
     all->setObjectName("link");
     all->setCursor(Qt::PointingHandCursor);
     connect(all, &QPushButton::clicked, this, [this] {
         shortcuts::resetAll();
         refresh();
         if (onToast)
-            onToast("Every shortcut is back to its default");
+            onToast(T("Every shortcut is back to its default"));
     });
     auto *bottom = new QHBoxLayout;
     bottom->addWidget(all);

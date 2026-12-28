@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "fadingmenu.h"
 #include "mainwindow.h"
 
@@ -130,8 +131,8 @@ namespace {
 QString sponsorName(const QString &category)
 {
     static const QHash<QString, QString> names{
-        {"sponsor", "sponsor"}, {"selfpromo", "self-promotion"}, {"interaction", "reminder to subscribe"},
-        {"intro", "intro"}, {"outro", "outro"}, {"preview", "preview"}, {"music_offtopic", "non-music part"},
+        {"sponsor", "sponsor"}, {"selfpromo", "self-promotion"}, {"interaction", T("reminder to subscribe")},
+        {"intro", "intro"}, {"outro", "outro"}, {"preview", "preview"}, {"music_offtopic", T("non-music part")},
     };
     return names.value(category, category);
 }
@@ -166,9 +167,9 @@ QString lengthText(int seconds)
 
 QString subtitleFor(const Playlist &p)
 {
-    return QStringLiteral("%1 · %2 %3").arg(p.audio ? "Songs" : "Videos").arg(p.count)
-                                       .arg(p.audio ? (p.count == 1 ? "song" : "songs")
-                                                    : (p.count == 1 ? "video" : "videos"));
+    return QStringLiteral("%1 · %2 %3").arg(p.audio ? T("Songs") : T("Videos")).arg(p.count)
+                                       .arg(T(p.audio ? (p.count == 1 ? "song" : "songs")
+                                                      : (p.count == 1 ? "video" : "videos")));
 }
 
 QPushButton *glyphButton(QChar glyph, const QString &tip, const char *name = "glyph")
@@ -209,10 +210,10 @@ QLabel *sectionTitle(const QString &text)
 
 QString greetingFor(const QTime &now)
 {
-    if (now.hour() < 5)  return "Good night";
-    if (now.hour() < 12) return "Good morning";
-    if (now.hour() < 18) return "Good afternoon";
-    return "Good evening";
+    if (now.hour() < 5)  return T("Good night");
+    if (now.hour() < 12) return T("Good morning");
+    if (now.hour() < 18) return T("Good afternoon");
+    return T("Good evening");
 }
 
 // "#EXTINF:-1, Artist - Track": the bot's titles are artist first.
@@ -538,63 +539,63 @@ MainWindow::MainWindow()
     m_profilePage->setBanner(QPixmap(dataFile(QStringLiteral("profile-banner.jpg"))));
     m_profilePage->onBannerMenu = [this](const QPoint &global) {
         FadingMenu menu(this);
-        menu.addAction("Change banner...", this, [this] {
-            const QString file = QFileDialog::getOpenFileName(this, "Choose a banner",
+        menu.addAction(T("Change banner..."), this, [this] {
+            const QString file = QFileDialog::getOpenFileName(this, T("Choose a banner"),
                 QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
-                "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif)");
+                T("Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"));
             if (file.isEmpty())
                 return;
             QImage image(file);
             if (image.isNull()) {
-                toast("That picture couldn't be read.");
+                toast(T("That picture couldn't be read."));
                 return;
             }
             // Placed as the playlists' covers are (Batin, 2026-12-05): moved
             // and zoomed in a frame of the banner's own shape.
-            CoverCropDialog crop(image, this, m_profilePage->bannerAspect(), false, QStringLiteral("Choose a banner"));
+            CoverCropDialog crop(image, this, m_profilePage->bannerAspect(), false, T("Choose a banner"));
             if (crop.exec() != QDialog::Accepted)
                 return;
             image = crop.cropped();
             if (image.width() > 1920)
                 image = image.scaledToWidth(1920, Qt::SmoothTransformation);
             if (!image.save(dataFile(QStringLiteral("profile-banner.jpg")), "JPG", 90)) {
-                toast("The banner couldn't be saved.");
+                toast(T("The banner couldn't be saved."));
                 return;
             }
             m_profilePage->setBanner(QPixmap::fromImage(image));
         });
         if (QFileInfo::exists(dataFile(QStringLiteral("profile-banner.jpg"))))
-            menu.addAction("Remove banner", this, [this] {
+            menu.addAction(T("Remove banner"), this, [this] {
                 QFile::remove(dataFile(QStringLiteral("profile-banner.jpg")));
                 m_profilePage->setBanner(QPixmap());
             });
         // The picture: Discord's unless one is chosen here (Batin, 2026-12-05).
         menu.addSeparator();
-        menu.addAction("Change picture...", this, [this] {
-            const QString file = QFileDialog::getOpenFileName(this, "Choose a picture",
+        menu.addAction(T("Change picture..."), this, [this] {
+            const QString file = QFileDialog::getOpenFileName(this, T("Choose a picture"),
                 QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
-                "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif)");
+                T("Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"));
             if (file.isEmpty())
                 return;
             const QImage image(file);
             if (image.isNull()) {
-                toast("That picture couldn't be read.");
+                toast(T("That picture couldn't be read."));
                 return;
             }
-            CoverCropDialog crop(image, this, 1, true, QStringLiteral("Choose a picture"));
+            CoverCropDialog crop(image, this, 1, true, T("Choose a picture"));
             if (crop.exec() != QDialog::Accepted)
                 return;
             QImage picked = crop.cropped();
             const int side = qMin(picked.width(), 512);
             picked = picked.scaled(side, side, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
             if (!picked.save(dataFile(QStringLiteral("profile-picture.png")), "PNG")) {
-                toast("The picture couldn't be saved.");
+                toast(T("The picture couldn't be saved."));
                 return;
             }
             refreshProfileUser();
         });
         if (!customAvatar().isNull())
-            menu.addAction("Use Discord picture", this, [this] {
+            menu.addAction(T("Use Discord picture"), this, [this] {
                 QFile::remove(dataFile(QStringLiteral("profile-picture.png")));
                 refreshProfileUser();
             });
@@ -613,12 +614,12 @@ MainWindow::MainWindow()
     m_profilePage->onFeaturedMenu = [this](const QPoint &global) {
         FadingMenu menu(this);
         if (!QSettings().value("profile/songLines").toString().isEmpty())
-            menu.addAction("Remove the lines", this, [this] {
+            menu.addAction(T("Remove the lines"), this, [this] {
                 QSettings settings;
                 setProfileSong(settings.value("profile/songTarget").toString(), settings.value("profile/songTitle").toString(),
                                settings.value("profile/songArtist").toString(), QString());
             });
-        menu.addAction("Remove from my profile", this, [this] { setProfileSong(QString(), QString(), QString(), QString()); });
+        menu.addAction(T("Remove from my profile"), this, [this] { setProfileSong(QString(), QString(), QString(), QString()); });
         menu.exec(global);
     };
     m_profilePage->onWrapped = [this] {
@@ -784,7 +785,7 @@ MainWindow::MainWindow()
         out.topics = Interests::picked();
         if (out.early) {
             // Those picked twice as often as the usual ones.
-            QStringList usual{"Gaming", "Series", "Comedy", "Music", "Technology", "Football", "Movies", "Documentaries"};
+            QStringList usual{T("Gaming"), T("Series"), T("Comedy"), T("Music"), T("Technology"), T("Football"), T("Movies"), T("Documentaries")};
             if (!out.topics.isEmpty())
                 usual = usual.mid(0, 0);
             out.topics += usual;
@@ -849,7 +850,7 @@ MainWindow::MainWindow()
         auto *box = new QVBoxLayout(page);
         box->setContentsMargins(24, 20, 16, 8);
         box->setSpacing(12);
-        auto *title = new QLabel(QStringLiteral("Playlists"));
+        auto *title = new QLabel(T("Playlists"));
         title->setObjectName("videoTitle");
         box->addWidget(title);
         m_ytPlaylistsGrid = makeShelf();
@@ -876,7 +877,7 @@ MainWindow::MainWindow()
     m_videoPage->lengthFor = [this](const QString &target) {
         const QString id = idForTarget(target);
         if (m_onAir.contains(id))
-            return QStringLiteral("LIVE");   // its hour of timeline is no length
+            return T("LIVE");   // its hour of timeline is no length
         const int seconds = m_resolver.durationFor(id);
         if (seconds <= 0) {
             m_resolver.requestDuration(id);
@@ -906,16 +907,16 @@ MainWindow::MainWindow()
         bool inList = false;
         for (const QVariant &e : m_mpv.property("playlist").toList())
             inList = inList || e.toMap().value("filename").toString() == target;
-        menu.addAction("Play", this, [this, target, title, inList] {
+        menu.addAction(T("Play"), this, [this, target, title, inList] {
             if (inList)
                 m_videoPage->onPick(target);
             else
                 m_videoPage->onPickRelated(target, title);
         });
         // Kept with the list it is in, so its tab goes on from there.
-        menu.addAction("Open in new tab", this, [this, target, title] { openRowInTab(target, title); });
+        menu.addAction(T("Open in new tab"), this, [this, target, title] { openRowInTab(target, title); });
         if (!id.isEmpty())
-            menu.addAction("Copy video link", this, [this, id] { copyLink(id, false); });
+            menu.addAction(T("Copy video link"), this, [this, id] { copyLink(id, false); });
         menu.exec(at);
     };
     m_videoPage->onPopOut = [this] {
@@ -1104,8 +1105,8 @@ MainWindow::MainWindow()
         m_mpv.setProperty("start", QString::number(m_mpv.property("time-pos").toDouble(), 'f', 1));
         armStartReset(m_mpv.property("playlist-pos").toInt());
         m_mpv.command({"playlist-play-index", m_mpv.property("playlist-pos").toInt()});
-        toast(lang.isEmpty() ? QStringLiteral("Audio: original") : QStringLiteral("Audio: %1 (when a video has it)").arg(
-                                   QLocale::languageToString(QLocale(lang).language())));
+        toast(lang.isEmpty() ? T("Audio: original") : T("Audio: %1 (when a video has it)").arg(
+                                   T(QLocale::languageToString(QLocale(lang).language()))));
     };
     m_videoPage->onQuality = [this](int height) {
         // The cap for this and the next videos, this one reopened at the
@@ -1128,7 +1129,7 @@ MainWindow::MainWindow()
         bool kept = false;
         for (const ytmusic::Item &w : watchLater())
             kept = kept || w.id == it.id;
-        menu.addAction(kept ? QStringLiteral("Remove from Watch later") : QStringLiteral("Save to Watch later"), this,
+        menu.addAction(kept ? T("Remove from Watch later") : T("Save to Watch later"), this,
                        [this, it, kept] { setWatchLater({it}, !kept); });
         menu.addSeparator();
         fillAddTo(&menu, {PlaylistEntry{it.lineTitle(), it.target(), {}}}, QString(), true);
@@ -1161,8 +1162,8 @@ MainWindow::MainWindow()
         if (m_ytNav.size() > 4 && m_ytNav[4]->isChecked())
             showLikedVideos();
         m_videoPage->setRating(r);
-        toast(r == 1 ? QStringLiteral("Liked: more like this on your home")
-                     : r == -1 ? QStringLiteral("Disliked: it won't be on your home") : QStringLiteral("Rating removed"));
+        toast(r == 1 ? T("Liked: more like this on your home")
+                     : r == -1 ? T("Disliked: it won't be on your home") : T("Rating removed"));
     };
     // Cinema or the normal view (Batin, 2026-11-21): the bar's button and T,
     // kept for the next video.
@@ -1248,7 +1249,7 @@ MainWindow::MainWindow()
     m_lyricsView->onSeek = [this](double seconds) { m_mpv.seekTo(seconds); };
     // A few lines as a picture to share (Batin, 2026-12-05).
     m_lyricsView->onCopied = [this] {
-        tip(QStringLiteral("share"), QStringLiteral("Lyrics copied. They can be a picture too"), QStringLiteral("Share as picture"),
+        tip(QStringLiteral("share"), T("Lyrics copied. They can be a picture too"), T("Share as picture"),
             [this] { m_lyricsView->shareLines(); });
     };
     m_lyricsView->onShareLines = [this](const QString &lines) {
@@ -1273,7 +1274,7 @@ MainWindow::MainWindow()
         const auto [artist, track] = playingSong();
         const QString target = playingTarget();
         if (track.isEmpty() || target.isEmpty()) {
-            toast("Play the song to put its lines on your profile.");
+            toast(T("Play the song to put its lines on your profile."));
             return;
         }
         setProfileSong(target, track, artist, lines);
@@ -1368,7 +1369,7 @@ MainWindow::MainWindow()
             if (i != pos)
                 m_mpv.command({"playlist-remove", i});
         if (sorted.size() > 1)
-            toast(QStringLiteral("%1 removed from queue").arg(sorted.size()));
+            toast(T("%1 removed from queue").arg(sorted.size()));
     };
     m_queuePanel->onMove = [this](const QList<int> &indices, int before, bool queued) {
         // Dragged rows go, in the order shown, before the entry `before`
@@ -1411,7 +1412,7 @@ MainWindow::MainWindow()
         for (int i = int(entries.size()) - 1; i > pos; --i)
             if (m_queueIds.contains(entries[i].toMap().value("id").toLongLong()))
                 m_mpv.command({"playlist-remove", i});
-        toast("Queue cleared");
+        toast(T("Queue cleared"));
     };
     const auto recentEntry = [this](int index) -> std::optional<PlaylistEntry> {
         const QList<ListeningStats::Entry> history = m_stats.history();
@@ -1633,7 +1634,7 @@ MainWindow::MainWindow()
             showShortcuts();
         } else if (where.startsWith(QLatin1String("settings:"))) {
             showSettings();
-            m_settings->search(where.mid(9));
+            m_settings->search(T(where.mid(9)));
         }
     };
     // Or, its own update having stopped short, the way on (1.6).
@@ -1649,7 +1650,7 @@ MainWindow::MainWindow()
             QSettings settings;
             QJsonArray news = QJsonDocument::fromJson(settings.value("youtube/notifications").toByteArray()).array();
             news.prepend(QJsonObject{{"kind", "release"}, {"version", QStringLiteral(GHOST_VERSION)},
-                                     {"title", QStringLiteral("New release notes: Ghost Engine %1").arg(QStringLiteral(GHOST_VERSION))},
+                                     {"title", T("New release notes: Ghost Engine %1").arg(QStringLiteral(GHOST_VERSION))},
                                      {"channel", "Ghost Engine"},
                                      {"published", double(QDateTime::currentSecsSinceEpoch())}, {"unread", true}});
             settings.setValue("youtube/notifications", QJsonDocument(news).toJson(QJsonDocument::Compact));
@@ -1682,13 +1683,13 @@ MainWindow::MainWindow()
     m_settings->onGoBack = [this] {
         const QString before = updates::previousVersion();
         if (before.isEmpty() ||
-            ghost::Box::question(this, "Go back", QStringLiteral("Go back to Ghost Engine %1? The app closes and opens again. "
+            ghost::Box::question(this, T("Go back"), T("Go back to Ghost Engine %1? The app closes and opens again. "
                                                                  "Your playlists and settings stay as they are.").arg(before)) != QMessageBox::Yes)
             return;
         if (updates::goBack())
             quitForReal();
         else
-            toast("It couldn't be started. Run update.bat -Back in the mpv folder instead.");
+            toast(T("It couldn't be started. Run update.bat -Back in the mpv folder instead."));
     };
     m_settings->onReleaseNotes = [this] {
         WhatsNewDialog::showLatest(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); });
@@ -1731,7 +1732,7 @@ MainWindow::MainWindow()
     m_settings->onNeverChanged = [this] { markNeverRows(); };
     m_nowPlaying->onShuffle = [this] {
         shufflePlaying();
-        tip(QStringLiteral("shuffle"), QStringLiteral("Shuffle plays what you haven't heard lately first"));
+        tip(QStringLiteral("shuffle"), T("Shuffle plays what you haven't heard lately first"));
     };
     // At once, while it plays: mpv moves the sound over without stopping.
     m_settings->onAudioDeviceChanged = [this](const QString &) {
@@ -1752,14 +1753,14 @@ MainWindow::MainWindow()
     m_settings->onResetHome = [this] {
         m_interests.clear();
         Interests::setPicked({});
-        toast("Your YouTube home starts over");
+        toast(T("Your YouTube home starts over"));
     };
     m_settings->onClearHistory = [this] {
         m_stats.clearHistory();
         forgetWatched(QString());   // the red lines on the cards are history too
         m_interests.clear();
         refreshProfile();
-        toast("History cleared");
+        toast(T("History cleared"));
     };
     m_settings->onZoomChanged = [this](qreal zoom) { changeZoom(zoom - theme::zoom()); };
     // Settings > Performance: mpv takes the new cache at once (the file
@@ -1816,8 +1817,8 @@ MainWindow::MainWindow()
     applyPresence();   // an mpv that was there before the app: connected already, and it said so to nobody
     m_settings->downloadsSummary = [this] {
         const int n = m_offline.songCount();
-        return n == 0 ? QStringLiteral("Nothing downloaded yet.")
-                      : QStringLiteral("%1 %2, %3 MB").arg(n).arg(n == 1 ? "song" : "songs")
+        return n == 0 ? T("Nothing downloaded yet.")
+                      : QStringLiteral("%1 %2, %3 MB").arg(n).arg(T(n == 1 ? "song" : "songs"))
                             .arg(double(m_offline.bytesUsed()) / (1024 * 1024), 0, 'f', 1);
     };
     m_settings->onRemoveDownloads = [this] { m_offline.removeAll(); };
@@ -1908,7 +1909,7 @@ MainWindow::MainWindow()
     m_sleep.setSingleShot(true);
     connect(&m_sleep, &QTimer::timeout, this, [this] {
         m_mpv.setProperty("pause", true);
-        toast("Sleep timer: paused");
+        toast(T("Sleep timer: paused"));
     });
     // "End of this song": paused as the next one starts.
     // SponsorBlock: the parts of each new video, and the note when one is skipped.
@@ -1922,7 +1923,7 @@ MainWindow::MainWindow()
             // by its artist was found; it was skipped (2026-12-18).
             const QString gone = m_mpv.property("user-data/ghost/gone").toString().trimmed();
             if (!gone.isEmpty()) {
-                toast(QStringLiteral("No longer on YouTube, skipped: %1").arg(gone), 6000);
+                toast(T("No longer on YouTube, skipped: %1").arg(gone), 6000);
                 m_mpv.setProperty("user-data/ghost/gone", QString());
             }
         } else if (name == "user-data/ghost/wants-login") {
@@ -1944,18 +1945,18 @@ MainWindow::MainWindow()
                     m_mpv.command({"stop", "keep-playlist"});
             }
             if (why == QLatin1String("private"))
-                toast(QStringLiteral("This video is private: its owner has hidden it."), 8000);
+                toast(T("This video is private: its owner has hidden it."), 8000);
             else if (why == QLatin1String("removed"))
-                toast(QStringLiteral("This video is no longer on YouTube."), 8000);
+                toast(T("This video is no longer on YouTube."), 8000);
             else if (why == QLatin1String("country"))
-                toast(QStringLiteral("This video isn't shown in your country."), 8000);
+                toast(T("This video isn't shown in your country."), 8000);
             else if (why == QLatin1String("unavailable"))
-                toast(QStringLiteral("YouTube says this video is unavailable. It may have been taken down."), 8000);
+                toast(T("YouTube says this video is unavailable. It may have been taken down."), 8000);
             else if (!why.isEmpty())
                 toastWithAction(why == QLatin1String("age")
-                                    ? QStringLiteral("YouTube shows this one only signed in: it is age-restricted.")
-                                    : QStringLiteral("YouTube takes you for a bot and wants a sign-in for this one."),
-                                QStringLiteral("Show me how"), [this] { m_settings->showSignInGuide(); }, 15000);
+                                    ? T("YouTube shows this one only signed in: it is age-restricted.")
+                                    : T("YouTube takes you for a bot and wants a sign-in for this one."),
+                                T("Show me how"), [this] { m_settings->showSignInGuide(); }, 15000);
         } else if (name == "user-data/ghost/card") {
             m_card.setPlaying(m_mpv.property("user-data/ghost/card").toMap());
         } else if (name == "user-data/ghost/skipped") {
@@ -1964,7 +1965,7 @@ MainWindow::MainWindow()
                 return;
             const double start = s.value("start").toDouble();
             const int n = s.value("n").toInt();
-            toastWithAction(QStringLiteral("Skipped ") + sponsorName(s.value("category").toString()), QStringLiteral("Undo"),
+            toastWithAction(T("Skipped ") + sponsorName(s.value("category").toString()), T("Undo"),
                             [this, start, n] {
                                 m_mpv.setProperty("user-data/ghost/skip-undo",
                                                   QString::number(start, 'f', 3) + QLatin1Char('|') + QString::number(n));
@@ -1979,7 +1980,7 @@ MainWindow::MainWindow()
             return;
         m_sleepAtSongEnd = false;
         m_mpv.setProperty("pause", true);
-        toast("Sleep timer: paused");
+        toast(T("Sleep timer: paused"));
     });
     m_nowPlaying->onArtist = [this](const QString &name) {
         // No mpv yet (the app just opened, the bar waiting where it left
@@ -2054,7 +2055,7 @@ MainWindow::MainWindow()
         if (m_panelOpen)
             refreshPanel();
         if (m_panelOpen && !panelFits())
-            toast("Make the window wider to see the now playing view");
+            toast(T("Make the window wider to see the now playing view"));
     });
 
     auto *root = new QVBoxLayout;
@@ -2099,7 +2100,7 @@ MainWindow::MainWindow()
             for (const ytmusic::Item &w : watchLater())
                 kept = kept || w.id == it.id;
             setWatchLater({it}, !kept);
-            toast(kept ? QStringLiteral("Removed from Watch later") : QStringLiteral("Saved to Watch later"));
+            toast(kept ? T("Removed from Watch later") : T("Saved to Watch later"));
         }
         m_mediaShown.clear();
         updateMedia();
@@ -2209,7 +2210,7 @@ MainWindow::MainWindow()
             const bool closeBy = m_mpv.property("user-data/ghost/live-near").toBool();
             if (name == "time-pos" && end > 0 && end - at < (closeBy ? 5 : 10) && m_mpv.property("speed").toDouble() > 1.001) {
                 m_mpv.setProperty("speed", 1.0);
-                toast("Caught up with the stream: back to normal speed.");
+                toast(T("Caught up with the stream: back to normal speed."));
             }
             const bool behind = end > 0 && end - at > kLiveBehind;
             if (behind != m_liveBehind) {
@@ -2732,14 +2733,14 @@ MainWindow::MainWindow()
         // hidden for good, videos would one day stop opening for no reason
         // the user could see.
         m_updateButton->setVisible(behind > 0 && updateSignature() != QSettings().value("updates/hidden").toString());
-        m_updateButton->setToolTip(behind == 1 ? QStringLiteral("An update is available")
-                                               : QStringLiteral("%1 updates are available").arg(behind));
+        m_updateButton->setToolTip(behind == 1 ? T("An update is available")
+                                               : T("%1 updates are available").arg(behind));
         if (!m_updateAsked)
             return;
         m_updateAsked = false;
         if (!ok)
-            ghost::Box::information(this, "Updates", "Couldn't check for updates. Check your connection, "
-                                                      "or run update.bat in the mpv folder.");
+            ghost::Box::information(this, T("Updates"), T("Couldn't check for updates. Check your connection, "
+                                                      "or run update.bat in the mpv folder."));
         else
             showUpdates();
     });
@@ -2754,7 +2755,7 @@ MainWindow::MainWindow()
     // day of videos that would not open (Batin, 2026-12-05). Said once a run.
     QTimer::singleShot(12000, this, [this] {
         if (mpvconf::option("ghost-cookies-browser").isEmpty() && cookiesSignedOut())
-            toast(QStringLiteral("Your cookies.txt is signed out of YouTube: YouTube ended that session.\n"
+            toast(T("Your cookies.txt is signed out of YouTube: YouTube ended that session.\n"
                                  "Settings > YouTube sign-in can use your browser's sign-in instead, which doesn't run out."),
                   20000);
     });
@@ -2773,7 +2774,7 @@ MainWindow::MainWindow()
                 return;
             m_dnsWarned = true;
             playLog(QStringLiteral("music.youtube.com not resolved: %1").arg(info.errorString()));
-            toast(QStringLiteral("YouTube can't be reached: this connection can't find its address.\n"
+            toast(T("YouTube can't be reached: this connection can't find its address.\n"
                                  "A VPN, or a tool that changes DNS for YouTube, is probably in the way."), 20000);
         });
     });
@@ -3010,8 +3011,8 @@ void MainWindow::changeEvent(QEvent *event)
 
 QWidget *MainWindow::buildTopBar()
 {
-    m_backButton = glyphButton(QChar(0xE76B), "Go back (Alt+Left)", "pill");
-    m_forwardButton = glyphButton(QChar(0xE76C), "Go forward (Alt+Right)", "pill");
+    m_backButton = glyphButton(QChar(0xE76B), T("Go back (Alt+Left)"), "pill");
+    m_forwardButton = glyphButton(QChar(0xE76C), T("Go forward (Alt+Right)"), "pill");
     connect(m_backButton, &QPushButton::clicked, this, [this] { goHistory(false); });
     // Right-click: the places before (or after), newest first, as a
     // browser's Back and Forward (Batin, 2026-12-11).
@@ -3023,15 +3024,15 @@ QWidget *MainWindow::buildTopBar()
     connect(m_forwardButton, &QPushButton::clicked, this, [this] { goHistory(true); });
     m_backButton->setEnabled(false);
     m_forwardButton->setEnabled(false);
-    auto *home = glyphButton(kIconHome, "Home", "pill");
+    auto *home = glyphButton(kIconHome, T("Home"), "pill");
     connect(home, &QPushButton::clicked, this, &MainWindow::showHome);
     // YouTube: its own home and search, every video and not only music.
-    auto *youtube = glyphButton(QChar(0xE714), "YouTube layout (click again for music)", "pill");
+    auto *youtube = glyphButton(QChar(0xE714), T("YouTube layout (click again for music)"), "pill");
     m_youtubeButton = youtube;
     connect(youtube, &QPushButton::clicked, this, [this] { setYouTubeLayout(!m_youtubeLayout, true); });
     m_profileButton = new QPushButton;
     m_profileButton->setObjectName("profileButton");
-    m_profileButton->setToolTip("Profile");
+    m_profileButton->setToolTip(T("Profile"));
     m_profileButton->setCursor(Qt::PointingHandCursor);
     m_profileButton->setFixedSize(36, 36);
     m_profileButton->setIconSize(QSize(28, 28));
@@ -3040,17 +3041,17 @@ QWidget *MainWindow::buildTopBar()
     m_profileButton->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_profileButton, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
         FadingMenu menu(this);
-        menu.addAction("Profile", this, &MainWindow::showProfile);
-        QAction *priv = menu.addAction("Private session", this, [this](bool on) { setPrivateSession(on); });
+        menu.addAction(T("Profile"), this, &MainWindow::showProfile);
+        QAction *priv = menu.addAction(T("Private session"), this, [this](bool on) { setPrivateSession(on); });
         priv->setCheckable(true);
         priv->setChecked(m_private);
-        priv->setToolTip("Nothing goes to your history, top songs or Discord until you turn it off or close the app");
+        priv->setToolTip(T("Nothing goes to your history, top songs or Discord until you turn it off or close the app"));
         menu.exec(m_profileButton->mapToGlobal(pos));
     });
 
     m_search = new QLineEdit;
     m_search->setObjectName("topSearch");
-    m_search->setPlaceholderText("What do you want to play?");
+    m_search->setPlaceholderText(T("What do you want to play?"));
     // A magnifier at the start, as Spotify's box has: without it the box
     // read as an empty strip and the search went unnoticed.
     {
@@ -3070,8 +3071,8 @@ QWidget *MainWindow::buildTopBar()
         paintGlass();
         theme::whenChanged(m_search, paintGlass);
     }
-    m_search->setToolTip("Songs, videos and playlists on YouTube Music, with your own lists that match on top. "
-                         "A YouTube playlist link opens that playlist.");
+    m_search->setToolTip(T("Songs, videos and playlists on YouTube Music, with your own lists that match on top. "
+                         "A YouTube playlist link opens that playlist."));
     m_search->setClearButtonEnabled(true);
     m_search->setFixedWidth(360);
     // YouTube Music is asked once typing pauses, or at once with Enter.
@@ -3089,29 +3090,29 @@ QWidget *MainWindow::buildTopBar()
         runSearch();
     });
 
-    auto *minimize = glyphButton(kIconMin, "Minimize", "chrome");
-    m_maxButton = glyphButton(kIconMax, "Maximize", "chrome");
-    auto *close = glyphButton(kIconClose, "Close", "chromeClose");
-    auto *gear = glyphButton(QChar(0xE713), "Settings", "pill");
+    auto *minimize = glyphButton(kIconMin, T("Minimize"), "chrome");
+    m_maxButton = glyphButton(kIconMax, T("Maximize"), "chrome");
+    auto *close = glyphButton(kIconClose, T("Close"), "chromeClose");
+    auto *gear = glyphButton(QChar(0xE713), T("Settings"), "pill");
     m_gearButton = gear;
     connect(gear, &QPushButton::clicked, this, &MainWindow::showSettings);
     // Only there while something is behind, in the accent colour: noticed,
     // never in the way, and nothing opens by itself.
-    m_updateButton = glyphButton(QChar(0xE896), "Updates are available", "pill");
+    m_updateButton = glyphButton(QChar(0xE896), T("Updates are available"), "pill");
     theme::style(m_updateButton, QStringLiteral("color: @accentText;"));
     m_updateButton->hide();
     connect(m_updateButton, &QPushButton::clicked, this, &MainWindow::showUpdates);
     m_updateButton->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_updateButton, &QWidget::customContextMenuRequested, this, [this](const QPoint &at) {
         FadingMenu menu(this);
-        menu.addAction(QStringLiteral("Hide this update"), this, [this] {
+        menu.addAction(T("Hide this update"), this, [this] {
             QSettings().setValue("updates/hidden", updateSignature());
             m_updateButton->hide();
-            toast(QStringLiteral("Hidden until the next new version. Settings > Updates still has it."));
+            toast(T("Hidden until the next new version. Settings > Updates still has it."));
         });
         menu.addSeparator();
-        menu.addAction(QStringLiteral("You can always open it in Settings"))->setEnabled(false);
-        menu.addAction(QStringLiteral("The next new version shows this button again"))->setEnabled(false);
+        menu.addAction(T("You can always open it in Settings"))->setEnabled(false);
+        menu.addAction(T("The next new version shows this button again"))->setEnabled(false);
         menu.exec(m_updateButton->mapToGlobal(at));
     });
     connect(minimize, &QPushButton::clicked, this, &MainWindow::showMinimized);
@@ -3136,7 +3137,7 @@ QWidget *MainWindow::buildTopBar()
     row->addWidget(m_forwardButton);
     row->addWidget(home);
     row->addWidget(youtube);
-    m_searchButton = glyphButton(QChar(0xE721), "Search", "pill");
+    m_searchButton = glyphButton(QChar(0xE721), T("Search"), "pill");
     connect(m_searchButton, &QPushButton::clicked, this, &MainWindow::openSearch);
     m_chromeButtons << m_searchButton;   // clicked, not a place to drag the window by
     row->addWidget(m_searchButton);
@@ -3188,7 +3189,7 @@ QWidget *MainWindow::buildTopBar()
     row->addWidget(m_updateButton);
     // New videos of the channels whose bell is on (Batin, 2026-11-21), where
     // the profile was on the YouTube side; a red dot while some are unread.
-    m_bellButton = glyphButton(QChar(0xEA8F), "Notifications", "pill");
+    m_bellButton = glyphButton(QChar(0xEA8F), T("Notifications"), "pill");
     m_bellDot = new QLabel(m_bellButton);
     m_bellDot->setFixedSize(8, 8);
     m_bellDot->setStyleSheet(QStringLiteral("background: #ff4d4d; border-radius: 4px;"));
@@ -3211,12 +3212,12 @@ QWidget *MainWindow::buildTopBar()
 
 QWidget *MainWindow::buildLibrary()
 {
-    m_libraryTitle = new QLabel("Your Library");
+    m_libraryTitle = new QLabel(T("Your Library"));
     m_libraryTitle->setObjectName("panelTitle");
     // Cut short with "..." rather than running under the buttons beside it.
     m_libraryTitle->setMinimumWidth(0);
     m_libraryTitle->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    m_collapse = glyphButton(kIconCollapse, "Collapse library");
+    m_collapse = glyphButton(kIconCollapse, T("Collapse library"));
     connect(m_collapse, &QPushButton::clicked, this, [this] {
         const bool compact = !m_compact;
         m_unfoldTo = 0;
@@ -3240,27 +3241,27 @@ QWidget *MainWindow::buildLibrary()
                 // Still no room: back as it was, with a word why.
                 m_split->setSizes(before);
                 updatePanelVisibility();
-                toast("Make the window wider to open the library");
+                toast(T("Make the window wider to open the library"));
             } else {
                 setLibraryCompact(got < compactBelow());
             }
             setUpdatesEnabled(true);
         });
     });
-    auto *add = glyphButton(kIconAdd, "New folder, add a folder, refresh");
+    auto *add = glyphButton(kIconAdd, T("New folder, add a folder, refresh"));
     m_addButton = add;
     connect(add, &QPushButton::clicked, this, [this, add] { showLibraryMenu(add->mapToGlobal(QPoint(0, add->height()))); });
     // Covers or one line per list, as Spotify's "Compact" view.
-    m_viewToggle = glyphButton(kIconDense, "Compact list");
+    m_viewToggle = glyphButton(kIconDense, T("Compact list"));
     connect(m_viewToggle, &QPushButton::clicked, this, [this] { setLibraryDense(!m_rowDelegate->dense()); });
 
     // The library's own search, apart from the top box (Batın, 2026-11-06),
     // as Spotify's "Search in Your Library": a magnifier that opens a box
     // under the title; it filters only this panel.
-    m_libraryFind = glyphButton(QChar(0xE721), "Search in Your Library");
+    m_libraryFind = glyphButton(QChar(0xE721), T("Search in Your Library"));
     m_librarySearch = new QLineEdit;
     m_librarySearch->setObjectName("songSearch");
-    m_librarySearch->setPlaceholderText("Search in Your Library");
+    m_librarySearch->setPlaceholderText(T("Search in Your Library"));
     m_librarySearch->setClearButtonEnabled(true);
     m_librarySearch->hide();
     m_librarySearch->installEventFilter(this);
@@ -3288,7 +3289,7 @@ QWidget *MainWindow::buildLibrary()
     chips->setSpacing(6);
     int id = 0;
     for (const char *label : {"All", "Songs", "Downloaded", "Imported"}) {
-        auto *chip = new QPushButton(label);
+        auto *chip = new QPushButton(T(label));
         chip->setObjectName("chip");
         chip->setCheckable(true);
         chip->setChecked(id == 0);
@@ -3372,15 +3373,15 @@ QWidget *MainWindow::buildLibrary()
         if (!folder.isEmpty()) {
             FadingMenu menu(this);
             const QString folderKey = item->data(tiles::kKeyRole).toString();
-            menu.addAction(item->data(tiles::kPinnedRole).toBool() ? "Unpin folder" : "Pin folder", this,
+            menu.addAction(item->data(tiles::kPinnedRole).toBool() ? T("Unpin folder") : T("Pin folder"), this,
                            [this, folderKey] { togglePin(folderKey); });
-            menu.addAction("New playlist here...", this, [this, folder] { newPlaylist(folder); });
-            menu.addAction("Rename folder", this, [this, folder] { renameFolder(folder); });
-            menu.addAction("Show in folder", this, [folder] {
+            menu.addAction(T("New playlist here..."), this, [this, folder] { newPlaylist(folder); });
+            menu.addAction(T("Rename folder"), this, [this, folder] { renameFolder(folder); });
+            menu.addAction(T("Show in folder"), this, [folder] {
                 QProcess::startDetached("explorer.exe", {QDir::toNativeSeparators(Library::homeFolder() + '/' + folder)});
             });
             menu.addSeparator();
-            menu.addAction("Delete folder (keeps its playlists)", this, [this, folder] { deleteFolder(folder); });
+            menu.addAction(T("Delete folder (keeps its playlists)"), this, [this, folder] { deleteFolder(folder); });
             menu.exec(m_libraryList->viewport()->mapToGlobal(pos));
             return;
         }
@@ -3414,31 +3415,31 @@ void MainWindow::showPlaylistMenu(int index, const QPoint &at)
     const Playlist list = all[index];
     const QString path = list.path;
     FadingMenu menu(this);
-    menu.addAction("Play", this, [this, path] { play(path); });
-    menu.addAction("Shuffle", this, [this, path] { play(path, true); });
+    menu.addAction(T("Play"), this, [this, path] { play(path); });
+    menu.addAction(T("Shuffle"), this, [this, path] { play(path, true); });
     const QString listKey = QFileInfo(path).fileName();
     menu.addSeparator();
-    menu.addAction(QSettings().value("library/pinned").toStringList().contains(listKey) ? "Unpin playlist" : "Pin playlist", this,
+    menu.addAction(QSettings().value("library/pinned").toStringList().contains(listKey) ? T("Unpin playlist") : T("Pin playlist"), this,
                    [this, listKey] { togglePin(listKey); });
     // Only lists in the library proper go into its folders; one in
     // Downloads or an added folder is imported first.
     const QString home = Library::homeFolder();
     const QString dir = QDir::cleanPath(QFileInfo(path).absolutePath());
     if (dir.compare(home, Qt::CaseInsensitive) == 0 || dir.startsWith(home + '/', Qt::CaseInsensitive)) {
-        QMenu *into = menu.addFading("Move to folder");
+        QMenu *into = menu.addFading(T("Move to folder"));
         for (const QString &f : m_library.subfolders())
             if (f != list.folder)
                 into->addAction(f, this, [this, path, f] { moveToFolder(path, f); });
         if (!into->isEmpty())
             into->addSeparator();
-        into->addAction("New folder...", this, [this, path] { newFolder(path); });
+        into->addAction(T("New folder..."), this, [this, path] { newFolder(path); });
         if (!list.folder.isEmpty())
-            menu.addAction("Take out of \"" + list.folder + "\"", this, [this, path] { moveToFolder(path, QString()); });
+            menu.addAction(T("Take out of \"") + list.folder + "\"", this, [this, path] { moveToFolder(path, QString()); });
     }
-    menu.addAction("Rename", this, [this, index] { renamePlaylist(index); });
-    menu.addAction("Change cover...", this, [this, index] { chooseCover(index); });
+    menu.addAction(T("Rename"), this, [this, index] { renamePlaylist(index); });
+    menu.addAction(T("Change cover..."), this, [this, index] { chooseCover(index); });
     const QString colorKey = "headerColor/" + QFileInfo(path).fileName();
-    menu.addAction("Header colour...", this, [this, index, colorKey] {
+    menu.addAction(T("Header colour..."), this, [this, index, colorKey] {
         // From the colour the header shows (the cover's when none was chosen,
         // not the accent: Batin, 2026-12-06), and the open list's header
         // follows the pick as it is made; Cancel puts it back.
@@ -3447,7 +3448,7 @@ void MainWindow::showPlaylistMenu(int index, const QPoint &at)
                                              : listheader::coverTint(coversFor(index), m_library.playlists().value(index).name);
         auto *header = static_cast<PlaylistHeader *>(m_playlistCover);
         const bool live = index == m_open;
-        const QColor picked = ghost::getColor(start, this, "Header colour", [header, live](const QColor &c) {
+        const QColor picked = ghost::getColor(start, this, T("Header colour"), [header, live](const QColor &c) {
             if (live)
                 header->setTint(c);
         });
@@ -3461,25 +3462,25 @@ void MainWindow::showPlaylistMenu(int index, const QPoint &at)
             static_cast<PlaylistHeader *>(m_playlistCover)->setTint(picked);
     });
     if (QSettings().contains(colorKey))
-        menu.addAction("Header colour from the cover", this, [this, index, colorKey] {
+        menu.addAction(T("Header colour from the cover"), this, [this, index, colorKey] {
             QSettings().remove(colorKey);
             if (index == m_open)
                 static_cast<PlaylistHeader *>(m_playlistCover)->setTint(QColor());
         });
     if (QFileInfo::exists(customCoverPath(path)))
-        menu.addAction("Remove custom image", this, [this, index] { removeCover(index); });
+        menu.addAction(T("Remove custom image"), this, [this, index] { removeCover(index); });
     if (list.audio || m_offline.isMarked(path))
-        menu.addAction(m_offline.isMarked(path) ? "Remove download" : "Download", this, [this, index] { toggleDownload(index); });
-    menu.addAction(all[index].description.isEmpty() ? "Add a description..." : "Edit description...", this,
+        menu.addAction(m_offline.isMarked(path) ? T("Remove download") : T("Download"), this, [this, index] { toggleDownload(index); });
+    menu.addAction(all[index].description.isEmpty() ? T("Add a description...") : T("Edit description..."), this,
                    [this, index] { editDescription(index); });
-    menu.addAction("Share", this, [this, index] { shareList(index); });
-    menu.addAction("Export a copy...", this, [this, index] { exportPlaylist(index); });
-    menu.addAction("Export as text for Spotify...", this, [this, index] { exportPlaylistText(index); });
-    menu.addAction("Show in folder", this, [path] {
+    menu.addAction(T("Share"), this, [this, index] { shareList(index); });
+    menu.addAction(T("Export a copy..."), this, [this, index] { exportPlaylist(index); });
+    menu.addAction(T("Export as text for Spotify..."), this, [this, index] { exportPlaylistText(index); });
+    menu.addAction(T("Show in folder"), this, [path] {
         QProcess::startDetached("explorer.exe", {"/select,", QDir::toNativeSeparators(path)});
     });
     menu.addSeparator();
-    menu.addAction("Delete", this, [this, index] { deletePlaylist(index); });
+    menu.addAction(T("Delete"), this, [this, index] { deletePlaylist(index); });
     menu.exec(at);
 }
 
@@ -3496,7 +3497,7 @@ void MainWindow::setLibraryCompact(bool compact)
         m_librarySearch->hide();
     }
     m_collapse->setText(QString(compact ? kIconExpand : kIconCollapse));
-    m_collapse->setToolTip(compact ? "Expand library" : "Collapse library");
+    m_collapse->setToolTip(compact ? T("Expand library") : T("Collapse library"));
     m_rowDelegate->setCompact(compact);
     // The video page's cinema is its own button's now (Batin, 2026-11-21),
     // not the library's folding.
@@ -3512,14 +3513,14 @@ void MainWindow::setLibraryCompact(bool compact)
 void MainWindow::showLibraryMenu(const QPoint &at)
 {
     FadingMenu menu(this);
-    menu.addAction("New playlist...", this, [this] { newPlaylist(); });
-    menu.addAction("New folder...", this, [this] { newFolder(); });
-    menu.addAction("Import from Spotify...", this, &MainWindow::importSpotify);
+    menu.addAction(T("New playlist..."), this, [this] { newPlaylist(); });
+    menu.addAction(T("New folder..."), this, [this] { newFolder(); });
+    menu.addAction(T("Import from Spotify..."), this, &MainWindow::importSpotify);
     menu.addSeparator();
-    menu.addAction("Add a folder with playlists...", this, &MainWindow::addFolder);
-    menu.addAction("Refresh", this, &MainWindow::rescan);
+    menu.addAction(T("Add a folder with playlists..."), this, &MainWindow::addFolder);
+    menu.addAction(T("Refresh"), this, &MainWindow::rescan);
     menu.addSeparator();
-    menu.addAction("Open the library folder", this, [] {
+    menu.addAction(T("Open the library folder"), this, [] {
         QProcess::startDetached("explorer.exe", {QDir::toNativeSeparators(Library::homeFolder())});
     });
     menu.exec(at);
@@ -3530,7 +3531,7 @@ void MainWindow::setLibraryDense(bool dense)
     m_rowDelegate->setDense(dense);
     QSettings().setValue("library/dense", dense);
     m_viewToggle->setText(QString(dense ? kIconCovers : kIconDense));
-    m_viewToggle->setToolTip(dense ? "List with covers" : "Compact list");
+    m_viewToggle->setToolTip(dense ? T("List with covers") : T("Compact list"));
     refill();
     m_libraryList->doItemsLayout();
 }
@@ -3717,12 +3718,12 @@ void MainWindow::saveOpenFolders()
 void MainWindow::newFolder(const QString &thenMove)
 {
     bool ok = false;
-    const QString typed = ghost::getText(this, "New folder", "Folder name:", QLineEdit::Normal, QString(), &ok);
+    const QString typed = ghost::getText(this, T("New folder"), T("Folder name:"), QLineEdit::Normal, QString(), &ok);
     const QString name = Library::cleanFolderName(typed);
     if (!ok || name.isEmpty())
         return;
     if (!m_library.subfolders().contains(name, Qt::CaseInsensitive) && !m_library.createSubfolder(name)) {
-        ghost::Box::warning(this, "New folder", "The folder couldn't be made.");
+        ghost::Box::warning(this, T("New folder"), T("The folder couldn't be made."));
         return;
     }
     m_openFolders.insert(name);
@@ -3738,7 +3739,7 @@ void MainWindow::moveToFolder(const QString &path, const QString &folder)
     const bool wasOpen = m_open >= 0 && m_library.playlists()[m_open].path == path;
     const QString moved = m_library.moveToSubfolder(path, folder);
     if (moved.isEmpty()) {
-        ghost::Box::warning(this, "Move to folder", "The playlist couldn't be moved.");
+        ghost::Box::warning(this, T("Move to folder"), T("The playlist couldn't be moved."));
         return;
     }
     movedPlayed(path, moved);
@@ -3751,13 +3752,13 @@ void MainWindow::moveToFolder(const QString &path, const QString &folder)
 void MainWindow::renameFolder(const QString &folder)
 {
     bool ok = false;
-    const QString typed = ghost::getText(this, "Rename folder", "Folder name:", QLineEdit::Normal, folder, &ok);
+    const QString typed = ghost::getText(this, T("Rename folder"), T("Folder name:"), QLineEdit::Normal, folder, &ok);
     const QString name = Library::cleanFolderName(typed);
     if (!ok || name.isEmpty() || name == folder)
         return;
     const QString openPath = m_open >= 0 ? m_library.playlists()[m_open].path : QString();
     if (!m_library.renameSubfolder(folder, name)) {
-        ghost::Box::warning(this, "Rename folder", "The folder couldn't be renamed. Is a list in it playing?");
+        ghost::Box::warning(this, T("Rename folder"), T("The folder couldn't be renamed. Is a list in it playing?"));
         return;
     }
     const QString from = Library::homeFolder() + '/' + folder + '/';
@@ -3777,8 +3778,8 @@ void MainWindow::renameFolder(const QString &folder)
 
 void MainWindow::deleteFolder(const QString &folder)
 {
-    if (ghost::Box::question(this, "Delete folder",
-            QStringLiteral("Delete the folder \"%1\"?\n\nIts playlists stay in your library.").arg(folder)) != QMessageBox::Yes)
+    if (ghost::Box::question(this, T("Delete folder"),
+            T("Delete the folder \"%1\"?\n\nIts playlists stay in your library.").arg(folder)) != QMessageBox::Yes)
         return;
     const QString openPath = m_open >= 0 ? m_library.playlists()[m_open].path : QString();
     QString reopen;
@@ -3791,8 +3792,8 @@ void MainWindow::deleteFolder(const QString &folder)
             reopen = to;
     }
     if (!m_library.dissolveSubfolder(folder))
-        ghost::Box::warning(this, "Delete folder",
-            "Its playlists were moved out, but the folder has other files in it, so it was left in place.");
+        ghost::Box::warning(this, T("Delete folder"),
+            T("Its playlists were moved out, but the folder has other files in it, so it was left in place."));
     m_openFolders.remove(folder);
     saveOpenFolders();
     if (!reopen.isEmpty())
@@ -3812,14 +3813,14 @@ QWidget *MainWindow::buildHome()
     auto *stats = new QHBoxLayout(m_statsRow);
     stats->setContentsMargins(0, 0, 0, 0);
     stats->setSpacing(12);
-    stats->addWidget(statCard(m_statLists, "playlists"));
-    stats->addWidget(statCard(m_statSongs, "songs"));
-    stats->addWidget(statCard(m_statHours, "hours of music, roughly"));
-    stats->addWidget(statCard(m_statNew, "added this week"));
+    stats->addWidget(statCard(m_statLists, T("playlists")));
+    stats->addWidget(statCard(m_statSongs, T("songs")));
+    stats->addWidget(statCard(m_statHours, T("hours of music, roughly")));
+    stats->addWidget(statCard(m_statNew, T("added this week")));
 
     m_recentAdded = makeShelf();
     m_recentPlayed = makeShelf();
-    m_recentPlayedTitle = sectionTitle("Jump back in");
+    m_recentPlayedTitle = sectionTitle(T("Jump back in"));
 
     // A first start shows zeros and empty shelves, and nothing says where a
     // list comes from. The app makes them itself now (the Discord bot is
@@ -3828,26 +3829,26 @@ QWidget *MainWindow::buildHome()
     m_welcome = new QWidget;
     m_welcome->setObjectName("welcome");
     m_welcome->setAttribute(Qt::WA_StyledBackground);
-    auto *welcomeTitle = new QLabel("Begin your adventure");
+    auto *welcomeTitle = new QLabel(T("Begin your adventure"));
     welcomeTitle->setObjectName("welcomeTitle");
     auto *welcomeText = new QLabel(
-        "Bring your playlists over from Spotify, or search for a song and start a list of your own.");
+        T("Bring your playlists over from Spotify, or search for a song and start a list of your own."));
     welcomeText->setObjectName("welcomeText");
     welcomeText->setWordWrap(true);
-    auto *fromSpotify = new QPushButton("Import from Spotify");
+    auto *fromSpotify = new QPushButton(T("Import from Spotify"));
     fromSpotify->setObjectName("welcomeAction");
     fromSpotify->setCursor(Qt::PointingHandCursor);
     connect(fromSpotify, &QPushButton::clicked, this, &MainWindow::importSpotify);
-    auto *search = new QPushButton("Search");
+    auto *search = new QPushButton(T("Search"));
     search->setObjectName("videoAction");
     search->setCursor(Qt::PointingHandCursor);
     connect(search, &QPushButton::clicked, this, &MainWindow::openSearch);
-    auto *openFile = new QPushButton("Open a .m3u");
+    auto *openFile = new QPushButton(T("Open a .m3u"));
     openFile->setObjectName("welcomeLink");
     openFile->setCursor(Qt::PointingHandCursor);
     connect(openFile, &QPushButton::clicked, this, [this] {
-        const QStringList files = QFileDialog::getOpenFileNames(this, "Open a playlist",
-            QStandardPaths::writableLocation(QStandardPaths::DownloadLocation), "Playlists (*.m3u *.m3u8)");
+        const QStringList files = QFileDialog::getOpenFileNames(this, T("Open a playlist"),
+            QStandardPaths::writableLocation(QStandardPaths::DownloadLocation), T("Playlists (*.m3u *.m3u8)"));
         if (!files.isEmpty())
             importFiles(files);
     });
@@ -3876,13 +3877,13 @@ QWidget *MainWindow::buildHome()
     box->addWidget(m_welcome);
     box->addWidget(m_statsRow);
     box->addSpacing(10);
-    m_recentAddedTitle = sectionTitle("Recently added");
+    m_recentAddedTitle = sectionTitle(T("Recently added"));
     box->addWidget(m_recentAddedTitle);
     box->addWidget(m_recentAdded);
     box->addWidget(m_recentPlayedTitle);
     box->addWidget(m_recentPlayed);
     {
-        auto *title = sectionTitle("New from artists you follow");
+        auto *title = sectionTitle(T("New from artists you follow"));
         m_releasesTitle = title;
         m_releases = new QListWidget;
         m_releases->setObjectName("grid");
@@ -3996,7 +3997,7 @@ void MainWindow::askNextRelease()
                 while (fresh.size() > 20)
                     fresh.removeLast();
                 settings.setValue("music/newReleases", QJsonDocument(fresh).toJson(QJsonDocument::Compact));
-                toast(QStringLiteral("New from %1").arg(page.name));
+                toast(T("New from %1").arg(page.name));
             }
             showReleases();
         });
@@ -4084,7 +4085,7 @@ QWidget *MainWindow::buildPlaylistPage()
     m_playlistKind->setObjectName("kicker");
     m_playlistName = new QLabel;
     m_playlistName->setObjectName("bigTitle");
-    m_playlistName->setToolTip("Double-click to rename");
+    m_playlistName->setToolTip(T("Double-click to rename"));
     m_nameEdit = new QLineEdit(header);
     m_nameEdit->setObjectName("nameEdit");
     m_nameEdit->hide();
@@ -4093,7 +4094,7 @@ QWidget *MainWindow::buildPlaylistPage()
     m_playlistName->installEventFilter(this);
     header->installEventFilter(this);
     header->setMouseTracking(true);
-    header->setToolTip("Click the cover to choose your own picture");
+    header->setToolTip(T("Click the cover to choose your own picture"));
     m_playlistName->setMinimumWidth(10);
     m_playlistName->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_playlistInfo = new QLabel;
@@ -4106,7 +4107,7 @@ QWidget *MainWindow::buildPlaylistPage()
     m_playlistDesc = new QLabel;
     m_playlistDesc->setObjectName("heroInfo");
     m_playlistDesc->setCursor(Qt::PointingHandCursor);
-    m_playlistDesc->setToolTip("Click to edit the description");
+    m_playlistDesc->setToolTip(T("Click to edit the description"));
     m_playlistDesc->setMinimumWidth(10);
     m_playlistDesc->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_playlistDesc->installEventFilter(this);
@@ -4131,18 +4132,18 @@ QWidget *MainWindow::buildPlaylistPage()
     m_headRow = new QHBoxLayout(header);
     m_headRow->addLayout(text, 1);
 
-    auto *playButton = new icons::IconButton(icons::Icon::Play, 56, "Play");
+    auto *playButton = new icons::IconButton(icons::Icon::Play, 56, T("Play"));
     playButton->setRound(theme::accent(), theme::accentText(), theme::c().onAccent);
     theme::whenChanged(playButton, [playButton] {
         playButton->setRound(theme::accent(), theme::accentText(), theme::c().onAccent);
     });
-    auto *shuffleButton = new icons::IconButton(icons::Icon::Shuffle, 40, "Shuffle");
-    auto *folderButton = new icons::IconButton(icons::Icon::Folder, 40, "Show in folder");
+    auto *shuffleButton = new icons::IconButton(icons::Icon::Shuffle, 40, T("Shuffle"));
+    auto *folderButton = new icons::IconButton(icons::Icon::Folder, 40, T("Show in folder"));
     connect(playButton, &QAbstractButton::clicked, this, [this] {
         // The list's own Play with shuffle on begins anywhere, a song picked at itself.
         playOpen(-1, NowPlayingBar::shuffleMode() && m_library.playlists().value(m_open).audio);
     });
-    shuffleButton->setToolTip("Shuffle the order of this list");
+    shuffleButton->setToolTip(T("Shuffle the order of this list"));
     m_pageShuffle = shuffleButton;
     theme::whenChanged(shuffleButton, [this, shuffleButton] {
         const bool on = m_sortKey == SortKey::Shuffled;
@@ -4180,11 +4181,11 @@ QWidget *MainWindow::buildPlaylistPage()
     auto *shareButton = new QPushButton(QString(QChar(0xE72D)));
     shareButton->setObjectName("bigGlyph");
     shareButton->setCursor(Qt::PointingHandCursor);
-    shareButton->setToolTip("Share: copies the list to paste into a Discord chat");
+    shareButton->setToolTip(T("Share: copies the list to paste into a Discord chat"));
     connect(shareButton, &QPushButton::clicked, this, [this] { shareList(m_open); });
     actions->addWidget(shareButton);
     actions->addStretch();
-    m_videoSort = new QPushButton(QStringLiteral("Sort"));
+    m_videoSort = new QPushButton(T("Sort"));
     m_videoSort->setObjectName("chip");
     m_videoSort->setCursor(Qt::PointingHandCursor);
     m_videoSort->hide();
@@ -4195,17 +4196,17 @@ QWidget *MainWindow::buildPlaylistPage()
             a->setCheckable(true);
             a->setChecked(m_sortKey == key && (key == SortKey::Custom || m_sortDescending == down));
         };
-        add(QStringLiteral("Manual (drag the videos)"), SortKey::Custom, false);
+        add(T("Manual (drag the videos)"), SortKey::Custom, false);
         menu.addSeparator();
-        add(QStringLiteral("Date added (newest)"), SortKey::Added, true);
-        add(QStringLiteral("Date added (oldest)"), SortKey::Added, false);
-        add(QStringLiteral("Date published (newest)"), SortKey::Published, true);
-        add(QStringLiteral("Date published (oldest)"), SortKey::Published, false);
+        add(T("Date added (newest)"), SortKey::Added, true);
+        add(T("Date added (oldest)"), SortKey::Added, false);
+        add(T("Date published (newest)"), SortKey::Published, true);
+        add(T("Date published (oldest)"), SortKey::Published, false);
         menu.addSeparator();
-        add(QStringLiteral("Title (A to Z)"), SortKey::Title, false);
-        add(QStringLiteral("Title (Z to A)"), SortKey::Title, true);
-        add(QStringLiteral("Shortest first"), SortKey::Duration, false);
-        add(QStringLiteral("Longest first"), SortKey::Duration, true);
+        add(T("Title (A to Z)"), SortKey::Title, false);
+        add(T("Title (Z to A)"), SortKey::Title, true);
+        add(T("Shortest first"), SortKey::Duration, false);
+        add(T("Longest first"), SortKey::Duration, true);
         menu.exec(m_videoSort->mapToGlobal(QPoint(0, m_videoSort->height() + 4)));
     });
     actions->addWidget(m_videoSort);
@@ -4221,7 +4222,7 @@ QWidget *MainWindow::buildPlaylistPage()
     });
     m_songSearch = new QLineEdit;
     m_songSearch->setObjectName("songSearch");
-    m_songSearch->setPlaceholderText("Search in playlist");
+    m_songSearch->setPlaceholderText(T("Search in playlist"));
     m_songSearch->setClearButtonEnabled(true);
     m_songSearch->setFixedWidth(240);
     connect(m_songSearch, &QLineEdit::textChanged, this, &MainWindow::filterSongs);
@@ -4247,12 +4248,12 @@ QWidget *MainWindow::buildPlaylistPage()
         m_sortButtons.append({key, b});
         return b;
     };
-    auto *hash = sortButton("#", SortKey::Custom, "The list's own order");
+    auto *hash = sortButton("#", SortKey::Custom, T("The list's own order"));
     hash->setFixedWidth(44);
-    auto *titleButton = sortButton("Title", SortKey::Title, "Sort by title");
+    auto *titleButton = sortButton(T("Title"), SortKey::Title, T("Sort by title"));
     auto *dot = new QLabel(QStringLiteral("·"));
     dot->setObjectName("columnLabel");
-    auto *artistButton = sortButton("Artist", SortKey::Artist, "Sort by artist");
+    auto *artistButton = sortButton(T("Artist"), SortKey::Artist, T("Sort by artist"));
     colRow->addWidget(hash);
     colRow->addSpacing(4);
     colRow->addWidget(titleButton);
@@ -4261,10 +4262,10 @@ QWidget *MainWindow::buildPlaylistPage()
     colRow->addSpacing(6);
     colRow->addWidget(artistButton);
     colRow->addStretch(1);
-    m_addedHeader = sortButton("Date added", SortKey::Added, "Sort by when songs were added to the list");
+    m_addedHeader = sortButton(T("Date added"), SortKey::Added, T("Sort by when songs were added to the list"));
     m_addedHeader->setFixedWidth(tiles::kAddedColumn);
     colRow->addWidget(m_addedHeader);
-    auto *clock = sortButton(QString(), SortKey::Duration, "Sort by length");
+    auto *clock = sortButton(QString(), SortKey::Duration, T("Sort by length"));
     clock->setFixedSize(tiles::kDurationColumn, 18);
     clock->setObjectName("clockHeader");
     clock->installEventFilter(this);
@@ -4332,21 +4333,21 @@ QWidget *MainWindow::buildPlaylistPage()
         }
         const int count = m_songs->selectedItems().size();
         FadingMenu menu(this);
-        menu.addAction("Play", this, [this, item] { playOpen(m_songs->row(item)); });
+        menu.addAction(T("Play"), this, [this, item] { playOpen(m_songs->row(item)); });
         if (count == 1) {
             const QString target = item->data(Qt::UserRole).toString();
             const QString title = item->text();
             const QString artist = item->data(tiles::kArtistRole).toString();
-            menu.addAction(m_videoGrid ? "About this video" : "About this song", this, [this, target, title, artist] {
+            menu.addAction(m_videoGrid ? T("About this video") : T("About this song"), this, [this, target, title, artist] {
                 showSongInfo(target, title, artist, false, m_videoGrid);
             });
             if (!artist.isEmpty())
-                menu.addAction("Go to artist", this, [this, artist] { goToArtist(artist); });
+                menu.addAction(T("Go to artist"), this, [this, artist] { goToArtist(artist); });
             // As Spotify's: the song's radio, and a link to send (2026-11-11).
             const QString id = idForTarget(target);
             const bool audio = listIsAudio(m_library.playlists().value(m_open).path);
             if (!id.isEmpty() && audio)
-                menu.addAction("Go to song radio", this, [this, id, title, artist] {
+                menu.addAction(T("Go to song radio"), this, [this, id, title, artist] {
                     ytmusic::Item song;
                     song.kind = ytmusic::Kind::Song;
                     song.id = id;
@@ -4355,7 +4356,7 @@ QWidget *MainWindow::buildPlaylistPage()
                     m_searchPage->playRadio(song);
                 });
             if (!id.isEmpty())
-                menu.addAction(audio ? "Copy song link" : "Copy video link", this, [this, id, audio] { copyLink(id, audio); });
+                menu.addAction(audio ? T("Copy song link") : T("Copy video link"), this, [this, id, audio] { copyLink(id, audio); });
         }
         if (listIsAudio(m_library.playlists().value(m_open).path)) {
             // In the order the page shows them, not the order they were picked.
@@ -4368,13 +4369,13 @@ QWidget *MainWindow::buildPlaylistPage()
                 picked << PlaylistEntry{artist.isEmpty() ? row->text() : artist + QStringLiteral(" - ") + row->text(),
                                         row->data(Qt::UserRole).toString(), {}};
             }
-            menu.addAction("Add to queue", this, [this, picked] { queueSongs(picked, false); });
-            menu.addAction("Play next", this, [this, picked] { queueSongs(picked, true); });
+            menu.addAction(T("Add to queue"), this, [this, picked] { queueSongs(picked, false); });
+            menu.addAction(T("Play next"), this, [this, picked] { queueSongs(picked, true); });
             if (picked.size() == 1)
                 neverAction(&menu, picked.first().target, picked.first().title);
         }
-        QMenu *to = menu.addFading(count > 1 ? QStringLiteral("Add %1 %2 to playlist").arg(count).arg(m_videoGrid ? "videos" : "songs") : QStringLiteral("Add to playlist"));
-        to->addAction("New playlist...", this, [this] { newPlaylist(QString(), true, m_library.playlists().value(m_open).audio); });
+        QMenu *to = menu.addFading(count > 1 ? T("Add %1 %2 to playlist").arg(count).arg(T(m_videoGrid ? "videos" : "songs")) : T("Add to playlist"));
+        to->addAction(T("New playlist..."), this, [this] { newPlaylist(QString(), true, m_library.playlists().value(m_open).audio); });
         to->addSeparator();
         const QString here = m_library.playlists().value(m_open).path;
         const bool hereAudio = m_library.playlists().value(m_open).audio;
@@ -4391,7 +4392,7 @@ QWidget *MainWindow::buildPlaylistPage()
         if (count == 1 && m_library.playlists().value(m_open).audio) {
             QListWidgetItem *one = m_songs->selectedItems().value(0);
             if (one)
-                menu.addAction("Show on my profile", this, [this, target = one->data(Qt::UserRole).toString(),
+                menu.addAction(T("Show on my profile"), this, [this, target = one->data(Qt::UserRole).toString(),
                                                             title = one->text(), artist = one->data(tiles::kArtistRole).toString()] {
                     setProfileSong(target, title, artist, QString());
                 });
@@ -4399,16 +4400,16 @@ QWidget *MainWindow::buildPlaylistPage()
         if (m_videoGrid && count == 1 && m_sortKey == SortKey::Custom && m_songSearch->text().trimmed().isEmpty()) {
             const int row = m_songs->row(item), last = m_songs->count() - 1;
             if (row > 0)
-                menu.addAction("Move to top", this, [this, row] { moveCard(row, 0); });
+                menu.addAction(T("Move to top"), this, [this, row] { moveCard(row, 0); });
             if (row < last)
-                menu.addAction("Move to bottom", this, [this, row, last] { moveCard(row, last); });
+                menu.addAction(T("Move to bottom"), this, [this, row, last] { moveCard(row, last); });
         }
         menu.addSeparator();
-        menu.addAction(count > 1 ? QStringLiteral("Remove %1 %2 from this playlist").arg(count).arg(m_videoGrid ? "videos" : "songs")
-                                 : QStringLiteral("Remove from this playlist"),
+        menu.addAction(count > 1 ? T("Remove %1 %2 from this playlist").arg(count).arg(T(m_videoGrid ? "videos" : "songs"))
+                                 : T("Remove from this playlist"),
                        this, &MainWindow::removeSelectedSongs);
         if (m_undoPath == m_library.playlists().value(m_open).path)
-            menu.addAction("Undo last change\tCtrl+Z", this, &MainWindow::undoSongEdit);
+            menu.addAction(T("Undo last change\tCtrl+Z"), this, &MainWindow::undoSongEdit);
         menu.exec(m_songs->viewport()->mapToGlobal(pos));
     });
     auto *remove = new QShortcut(QKeySequence::Delete, m_songs);
@@ -4418,7 +4419,7 @@ QWidget *MainWindow::buildPlaylistPage()
     undo->setContext(Qt::WidgetWithChildrenShortcut);
     connect(undo, &QShortcut::activated, this, &MainWindow::undoSongEdit);
 
-    m_emptyHint = new QLabel("Nothing here yet.\nRight-click a song in any playlist and choose Add to playlist.");
+    m_emptyHint = new QLabel(T("Nothing here yet.\nRight-click a song in any playlist and choose Add to playlist."));
     m_emptyHint->setObjectName("statLabel");
     m_emptyHint->setAlignment(Qt::AlignCenter);
     m_emptyHint->hide();
@@ -4567,7 +4568,7 @@ void MainWindow::renameTo(int index, const QString &typed)
     if (typed.isEmpty() || typed == p.name)
         return;
     if (!Playlist::writeName(p.path, typed)) {
-        ghost::Box::warning(this, "Rename playlist", "The playlist file couldn't be written.");
+        ghost::Box::warning(this, T("Rename playlist"), T("The playlist file couldn't be written."));
         return;
     }
     reopenAfter(p.path);
@@ -4609,10 +4610,10 @@ void MainWindow::importStray(bool ask)
             return;   // asked once already
         const auto answer = ghost::Box::question(this, "Ghost Engine",
             stray.size() == 1
-                ? QStringLiteral("There is a playlist from the bot in your Downloads folder.\n\n"
+                ? T("There is a playlist from the bot in your Downloads folder.\n\n"
                                  "Move it into your library (Music\\Ghost Engine)? New ones will then "
                                  "move in by themselves while Ghost Engine is open.")
-                : QStringLiteral("There are %1 playlists from the bot in your Downloads folder.\n\n"
+                : T("There are %1 playlists from the bot in your Downloads folder.\n\n"
                                  "Move them into your library (Music\\Ghost Engine)? New ones will then "
                                  "move in by themselves while Ghost Engine is open.").arg(stray.size()));
         settings.setValue("library/autoImport", answer == QMessageBox::Yes);
@@ -4686,23 +4687,23 @@ QString MainWindow::videoByline(const QString &id)
     const QDate uploaded = m_resolver.uploadDateFor(id);
     const qint64 hours = m_cameAt.contains(id) ? (QDateTime::currentSecsSinceEpoch() - m_cameAt.value(id)) / 3600 : 24;
     if (m_onAir.contains(id)) {
-        parts << QStringLiteral("live now");
+        parts << T("live now");
     } else if (hours < 24) {   // the day alone made it "1 day ago" past midnight
-        parts << (hours < 1 ? QStringLiteral("less than an hour ago") : hours < 2 ? QStringLiteral("1 hour ago")
-                                                                      : QStringLiteral("%1 hours ago").arg(hours));
+        parts << (hours < 1 ? T("less than an hour ago") : hours < 2 ? T("1 hour ago")
+                                                                      : T("%1 hours ago").arg(hours));
     } else if (!uploaded.isValid()) {
         m_resolver.requestUploadDate(id);
     } else {
         const qint64 days = uploaded.daysTo(QDate::currentDate());
-        parts << (days < 1 ? QStringLiteral("today")
-                  : days < 2 ? QStringLiteral("1 day ago")
-                  : days < 7 ? QStringLiteral("%1 days ago").arg(days)
-                  : days < 14 ? QStringLiteral("1 week ago")
-                  : days < 31 ? QStringLiteral("%1 weeks ago").arg(days / 7)
-                  : days < 60 ? QStringLiteral("1 month ago")
-                  : days < 365 ? QStringLiteral("%1 months ago").arg(days / 30)
-                  : days < 730 ? QStringLiteral("1 year ago")
-                  : QStringLiteral("%1 years ago").arg(days / 365));
+        parts << (days < 1 ? T("today")
+                  : days < 2 ? T("1 day ago")
+                  : days < 7 ? T("%1 days ago").arg(days)
+                  : days < 14 ? T("1 week ago")
+                  : days < 31 ? T("%1 weeks ago").arg(days / 7)
+                  : days < 60 ? T("1 month ago")
+                  : days < 365 ? T("%1 months ago").arg(days / 30)
+                  : days < 730 ? T("1 year ago")
+                  : T("%1 years ago").arg(days / 365));
     }
     return parts.join(QStringLiteral("  ·  "));
 }
@@ -4710,13 +4711,13 @@ QString MainWindow::videoByline(const QString &id)
 QString MainWindow::relativeTime(const QDateTime &when)
 {
     const qint64 days = when.daysTo(QDateTime::currentDateTime());
-    if (days < 1) return "Today";
-    if (days < 2) return "Yesterday";
-    if (days < 7) return QStringLiteral("%1 days ago").arg(days);
-    if (days < 14) return "1 week ago";
-    if (days < 31) return QStringLiteral("%1 weeks ago").arg(days / 7);
-    if (days < 60) return "1 month ago";
-    if (days < 365) return QStringLiteral("%1 months ago").arg(days / 30);
+    if (days < 1) return T("Today");
+    if (days < 2) return T("Yesterday");
+    if (days < 7) return T("%1 days ago").arg(days);
+    if (days < 14) return T("1 week ago");
+    if (days < 31) return T("%1 weeks ago").arg(days / 7);
+    if (days < 60) return T("1 month ago");
+    if (days < 365) return T("%1 months ago").arg(days / 30);
     return QLocale().toString(when.date(), QLocale::ShortFormat);
 }
 
@@ -4726,11 +4727,11 @@ void MainWindow::deletePlaylist(int index)
     if (index < 0 || index >= all.size())
         return;
     const Playlist p = all[index];
-    if (ghost::Box::question(this, "Delete playlist",
-            QStringLiteral("Move \"%1\" to the Recycle Bin?").arg(p.name)) != QMessageBox::Yes)
+    if (ghost::Box::question(this, T("Delete playlist"),
+            T("Move \"%1\" to the Recycle Bin?").arg(p.name)) != QMessageBox::Yes)
         return;
     if (!QFile::moveToTrash(p.path)) {
-        ghost::Box::warning(this, "Delete playlist", "Windows wouldn't move it to the Recycle Bin.");
+        ghost::Box::warning(this, T("Delete playlist"), T("Windows wouldn't move it to the Recycle Bin."));
         return;
     }
     if (index == m_open)
@@ -5362,19 +5363,19 @@ void MainWindow::startTour()
         setYouTubeLayout(false, false);
     showHome();
     QList<Tour::Step> steps;
-    steps.append({m_libraryPanel, {}, QStringLiteral("Your library"),
-                  QStringLiteral("Your playlists and folders. The + button makes a new playlist or imports yours "
+    steps.append({m_libraryPanel, {}, T("Your library"),
+                  T("Your playlists and folders. The + button makes a new playlist or imports yours "
                                  "from Spotify; right-click a list for its colour, cover and more.")});
-    steps.append({m_searchButton, {}, QStringLiteral("Search"),
-                  QStringLiteral("Songs, artists, albums and YouTube videos. Paste a YouTube link to play it.")});
-    steps.append({m_youtubeButton, {}, QStringLiteral("Songs and videos"),
-                  QStringLiteral("This switches to the YouTube side: your home feed, the channels you follow, "
+    steps.append({m_searchButton, {}, T("Search"),
+                  T("Songs, artists, albums and YouTube videos. Paste a YouTube link to play it.")});
+    steps.append({m_youtubeButton, {}, T("Songs and videos"),
+                  T("This switches to the YouTube side: your home feed, the channels you follow, "
                                  "history, and videos that play right here.")});
-    steps.append({m_nowPlaying, {}, QStringLiteral("The player"),
-                  QStringLiteral("Play, shuffle and repeat. The microphone shows the lyrics, the list the queue; "
+    steps.append({m_nowPlaying, {}, T("The player"),
+                  T("Play, shuffle and repeat. The microphone shows the lyrics, the list the queue; "
                                  "click the cover to open what is playing.")});
-    steps.append({m_gearButton, {}, QStringLiteral("Settings"),
-                  QStringLiteral("Quality, themes and colours, Discord, skipping sponsors and more. "
+    steps.append({m_gearButton, {}, T("Settings"),
+                  T("Quality, themes and colours, Discord, skipping sponsors and more. "
                                  "The search at its top finds any setting.")});
     new Tour(this, steps);
 }
@@ -5440,15 +5441,15 @@ void MainWindow::fitLibraryHead()
     // Without their counts the chips are as narrow as they go; the panel
     // goes covers-only below that (they were squashed to "ong", "de").
     for (int i = 0; i < kChips; ++i)
-        m_chips->button(i)->setText(QString::fromLatin1(names[i]));
+        m_chips->button(i)->setText(T(names[i]));
     m_chips->button(Songs)->hide();   // the same as All since the video lists went to the YouTube side
     m_chipsWidth = m_chipRow->layout()->sizeHint().width() + m.left() + m.right() + 8;
     for (bool counts : {true, false}) {
         for (int i = 0; i < kChips; ++i) {
             QAbstractButton *chip = m_chips->button(i);
             const QVariant count = chip->property("count");
-            chip->setText(counts && count.isValid() ? QStringLiteral("%1 %2").arg(names[i]).arg(count.toInt())
-                                                    : QString::fromLatin1(names[i]));
+            chip->setText(counts && count.isValid() ? QStringLiteral("%1 %2").arg(T(names[i])).arg(count.toInt())
+                                                    : T(names[i]));
         }
         if (m_chipRow->layout()->sizeHint().width() <= room)
             break;
@@ -5456,7 +5457,7 @@ void MainWindow::fitLibraryHead()
     int buttons = 0;
     for (QWidget *w : std::initializer_list<QWidget *>{m_collapse, m_libraryFind, m_viewToggle, m_addButton})
         buttons += w->sizeHint().width() + m_libraryHead->layout()->spacing();
-    m_libraryTitle->setText(m_libraryTitle->fontMetrics().elidedText("Your Library", Qt::ElideRight, qMax(0, room - buttons)));
+    m_libraryTitle->setText(m_libraryTitle->fontMetrics().elidedText(T("Your Library"), Qt::ElideRight, qMax(0, room - buttons)));
 }
 
 int MainWindow::compactBelow() const
@@ -5611,13 +5612,13 @@ void MainWindow::setProfileSong(const QString &target, const QString &title, con
         for (const char *key : {"profile/songTarget", "profile/songTitle", "profile/songArtist", "profile/songLines"})
             settings.remove(QLatin1String(key));
         if (!title.isEmpty())
-            toast("Play the song once, then put it on your profile.");
+            toast(T("Play the song once, then put it on your profile."));
     } else {
         settings.setValue("profile/songTarget", QStringLiteral("https://www.youtube.com/watch?v=") + id);
         settings.setValue("profile/songTitle", title);
         settings.setValue("profile/songArtist", artist);
         settings.setValue("profile/songLines", lines);
-        toast(lines.isEmpty() ? QStringLiteral("On your profile") : QStringLiteral("On your profile, with those lines"));
+        toast(lines.isEmpty() ? T("On your profile") : T("On your profile, with those lines"));
     }
     showProfileSong();
 }
@@ -5660,13 +5661,13 @@ void MainWindow::toggleLiked(const QString &given, const QString &title)
     if (id.isEmpty())
         id = idForTarget(given);
     if (id.isEmpty()) {
-        toast("Play the song once, then like it.");
+        toast(T("Play the song once, then like it."));
         return;
     }
     const QString target = QStringLiteral("https://www.youtube.com/watch?v=") + id;
     const QString path = likedPath(true);
     if (path.isEmpty()) {
-        toast("Liked songs couldn't be made.");
+        toast(T("Liked songs couldn't be made."));
         return;
     }
     const QVector<PlaylistEntry> entries = Playlist::peek(path).readEntries();
@@ -5678,17 +5679,17 @@ void MainWindow::toggleLiked(const QString &given, const QString &title)
     if (keep.size() < entries.size()) {
         ok = Playlist::writeOrder(path, keep);
         if (ok)
-            toast("Removed from Liked songs");
+            toast(T("Removed from Liked songs"));
     } else {
         // A new like goes on top: Liked songs is newest first.
         ok = Playlist::append(path, {PlaylistEntry{title, target, {}}});
         if (ok)
             likedOnTop(path, entries.size());
         if (ok)
-            toast("Added to Liked songs");
+            toast(T("Added to Liked songs"));
     }
     if (!ok) {
-        toast("Liked songs couldn't be written.");
+        toast(T("Liked songs couldn't be written."));
         return;
     }
     // The library shows the new count; the page open stays open (Liked songs
@@ -5724,7 +5725,7 @@ void MainWindow::showRadioList(const QString &path, int at)
         if (m.hasMatch())
             n = qMax(n, m.captured(1).toInt() + 1);
     }
-    const QString title = list.name.isEmpty() ? QStringLiteral("Radio") : list.name;
+    const QString title = list.name.isEmpty() ? T("Radio") : list.name;
     if (at < 0)
         at = m_mpv.property("playlist-pos").toInt();
     if (m_pages->currentWidget() != m_searchPage) {
@@ -5732,7 +5733,7 @@ void MainWindow::showRadioList(const QString &path, int at)
         m_beforeSearch = now == m_videoPage || now == m_lyricsView ? m_pages->widget(0) : now;
     }
     m_pages->setCurrentWidget(m_searchPage);
-    m_searchPage->showLocalList(title, QStringLiteral("Radio  •  %1 songs, playing %2").arg(songs.size()).arg(at + 1),
+    m_searchPage->showLocalList(title, T("Radio  •  %1 songs, playing %2").arg(songs.size()).arg(at + 1),
                                 songs, at, QStringLiteral("Ghost Engine Radio #%1").arg(n));
 }
 
@@ -5763,14 +5764,14 @@ void MainWindow::chooseCover(int index)
     const auto &all = m_library.playlists();
     if (index < 0 || index >= all.size())
         return;
-    const QString picked = QFileDialog::getOpenFileName(this, "Choose a cover",
+    const QString picked = QFileDialog::getOpenFileName(this, T("Choose a cover"),
         QStandardPaths::writableLocation(QStandardPaths::PicturesLocation),
-        "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)");
+        T("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"));
     if (picked.isEmpty())
         return;
     const QImage picture(picked);
     if (picture.isNull()) {
-        ghost::Box::warning(this, "Choose a cover", "That picture couldn't be read.");
+        ghost::Box::warning(this, T("Choose a cover"), T("That picture couldn't be read."));
         return;
     }
     // The user picks the square; it is kept no bigger than the largest
@@ -5784,7 +5785,7 @@ void MainWindow::chooseCover(int index)
     const QString target = customCoverPath(all[index].path);
     QDir().mkpath(QFileInfo(target).absolutePath());
     if (!image.save(target, "JPG", 92)) {
-        ghost::Box::warning(this, "Choose a cover", "The cover couldn't be saved.");
+        ghost::Box::warning(this, T("Choose a cover"), T("The cover couldn't be saved."));
         return;
     }
     m_customCovers.remove(target);
@@ -5815,12 +5816,12 @@ void MainWindow::showSharedBy(const QString &tag)
         m_sharedBy->hide();
         return;
     }
-    QString text = QStringLiteral("Shared by <b>%1</b>").arg(name.toHtmlEscaped());
+    QString text = T("Shared by <b>%1</b>").arg(name.toHtmlEscaped());
     QStringList top;
     for (const QJsonValue &v : who.value("top").toArray())
         top << v.toString().toHtmlEscaped();
     if (!top.isEmpty())
-        text += QStringLiteral("  ·  listens to ") + top.join(QStringLiteral(", "));
+        text += T("  ·  listens to ") + top.join(QStringLiteral(", "));
     m_sharedText->setText(text);
     m_sharedText->setToolTip(who.value("handle").toString().isEmpty() ? QString()
                                  : QStringLiteral("@") + who.value("handle").toString());
@@ -5856,7 +5857,7 @@ void MainWindow::shareList(int index)
         return;
     QFile source(all[index].path);
     if (!source.open(QIODevice::ReadOnly)) {
-        toast(QStringLiteral("The playlist couldn't be read"));
+        toast(T("The playlist couldn't be read"));
         return;
     }
     const QString content = QString::fromUtf8(source.readAll());
@@ -5905,7 +5906,7 @@ void MainWindow::shareList(int index)
     const QString target = folder + '/' + clean + QStringLiteral(".m3u");
     QFile out(target);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(lines.join(eol).toUtf8()) < 0) {
-        toast(QStringLiteral("The copy to share couldn't be written"));
+        toast(T("The copy to share couldn't be written"));
         return;
     }
     out.close();
@@ -5916,7 +5917,7 @@ void MainWindow::shareList(int index)
     mime->setData(QStringLiteral("application/x-qt-windows-mime;value=\"Preferred DropEffect\""),
                   QByteArray("\x01\x00\x00\x00", 4));
     QGuiApplication::clipboard()->setMimeData(mime);
-    toast(QStringLiteral("Copied %1. Paste it into a Discord chat with Ctrl+V").arg(all[index].name));
+    toast(T("Copied %1. Paste it into a Discord chat with Ctrl+V").arg(all[index].name));
 }
 
 void MainWindow::exportPlaylist(int index)
@@ -5932,13 +5933,13 @@ void MainWindow::exportPlaylist(int index)
     clean = clean.trimmed();
     if (clean.isEmpty())
         clean = QStringLiteral("playlist");
-    const QString target = QFileDialog::getSaveFileName(this, "Export a copy",
-        QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) + '/' + clean + ".m3u", "Playlists (*.m3u)");
+    const QString target = QFileDialog::getSaveFileName(this, T("Export a copy"),
+        QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) + '/' + clean + ".m3u", T("Playlists (*.m3u)"));
     if (target.isEmpty())
         return;
     QFile::remove(target);
     if (!QFile::copy(all[index].path, target))
-        ghost::Box::warning(this, "Export a copy", "The copy couldn't be written there.");
+        ghost::Box::warning(this, T("Export a copy"), T("The copy couldn't be written there."));
 }
 
 void MainWindow::exportPlaylistText(int index)
@@ -5962,10 +5963,10 @@ void MainWindow::exportPlaylistText(int index)
     QApplication::clipboard()->setText(text);
 
     ghost::Box box(this);
-    box.setWindowTitle("Export as text for Spotify");
-    box.setText(QStringLiteral("%1 songs copied as \"Artist - Song\", one a line.").arg(lines.size()));
-    box.setInformativeText("Paste them into a converter such as TuneMyMusic (Free text) to make the list on Spotify.");
-    QPushButton *save = box.addButton("Save as a file...", QMessageBox::ActionRole);
+    box.setWindowTitle(T("Export as text for Spotify"));
+    box.setText(T("%1 songs copied as \"Artist - Song\", one a line.").arg(lines.size()));
+    box.setInformativeText(T("Paste them into a converter such as TuneMyMusic (Free text) to make the list on Spotify."));
+    QPushButton *save = box.addButton(T("Save as a file..."), QMessageBox::ActionRole);
     box.addButton(QMessageBox::Ok);
     box.exec();
     if (box.clickedButton() != save)
@@ -5976,13 +5977,13 @@ void MainWindow::exportPlaylistText(int index)
     clean = clean.trimmed();
     if (clean.isEmpty())
         clean = QStringLiteral("playlist");
-    const QString target = QFileDialog::getSaveFileName(this, "Export as text",
-        QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) + '/' + clean + ".txt", "Text (*.txt)");
+    const QString target = QFileDialog::getSaveFileName(this, T("Export as text"),
+        QStandardPaths::writableLocation(QStandardPaths::DesktopLocation) + '/' + clean + ".txt", T("Text (*.txt)"));
     if (target.isEmpty())
         return;
     QFile file(target);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(text.toUtf8()) < 0)
-        ghost::Box::warning(this, "Export as text", "The file couldn't be written there.");
+        ghost::Box::warning(this, T("Export as text"), T("The file couldn't be written there."));
 }
 
 namespace {
@@ -6178,11 +6179,11 @@ QString MainWindow::memoryUsage() const
             helpers += privateMb(entry.th32ProcessID);
     }
     CloseHandle(snapshot);
-    QString text = QStringLiteral("About %1 MB: the app %2 MB").arg(qRound(app + player + helpers)).arg(qRound(app));
+    QString text = T("About %1 MB: the app %2 MB").arg(qRound(app + player + helpers)).arg(qRound(app));
     if (mpv)
-        text += QStringLiteral(", the player %1 MB").arg(qRound(player));
+        text += T(", the player %1 MB").arg(qRound(player));
     if (helpers > 0.5)
-        text += QStringLiteral(", Discord status %1 MB").arg(qRound(helpers));
+        text += T(", Discord status %1 MB").arg(qRound(helpers));
     return text + QStringLiteral(".");
 }
 
@@ -6410,15 +6411,15 @@ QString MainWindow::subtitleOrder(const QStringList &languages)
 void MainWindow::captionsSaid(const QString &json)
 {
     const QJsonObject o = QJsonDocument::fromJson(json.toUtf8()).object();
-    const QString name = o.value("name").toString();
+    const QString name = T(o.value("name").toString());
     if (name.isEmpty())
         return;
     if (o.value("what").toString() == QLatin1String("arrived")) {
-        toast(QStringLiteral("%1 subtitles are here").arg(name));
+        toast(T("%1 subtitles are here").arg(name));
         return;
     }
     if (o.value("what").toString() == QLatin1String("download")) {
-        toast(QStringLiteral("Downloading the %1 translator, %2 MB, only this once").arg(name).arg(o.value("size").toInt()), 6000);
+        toast(T("Downloading the %1 translator, %2 MB, only this once").arg(name).arg(o.value("size").toInt()), 6000);
         return;
     }
     const bool blocked = o.value("what").toString() == QLatin1String("blocked");
@@ -6429,13 +6430,13 @@ void MainWindow::captionsSaid(const QString &json)
         return;
     m_captionsTold.start();
     if (blocked) {
-        toast(QStringLiteral("YouTube is refusing all subtitles on your connection for now. Trying again in %1 min.")
+        toast(T("YouTube is refusing all subtitles on your connection for now. Trying again in %1 min.")
                   .arg(o.value("size").toInt()), 8000);
         return;
     }
-    const QString instead = o.value("instead").toString();
-    toast(instead.isEmpty() ? QStringLiteral("%1 subtitles can't be had right now. Trying again shortly.").arg(name)
-                            : QStringLiteral("%1 subtitles can't be had right now. Showing %2, trying again shortly.").arg(name, instead),
+    const QString instead = T(o.value("instead").toString());
+    toast(instead.isEmpty() ? T("%1 subtitles can't be had right now. Trying again shortly.").arg(name)
+                            : T("%1 subtitles can't be had right now. Showing %2, trying again shortly.").arg(name, instead),
           6000);
 }
 
@@ -6630,9 +6631,9 @@ void MainWindow::refreshProfileUser()
     // Windows user's name.
     const bool known = m_profile.known();
     const QString name = known ? m_profile.name() : qEnvironmentVariable("USERNAME");
-    const QString counts = QStringLiteral("%1 playlists  ·  %2 songs and videos").arg(m_statLists->text(), m_statSongs->text());
+    const QString counts = T("%1 playlists  ·  %2 songs and videos").arg(m_statLists->text(), m_statSongs->text());
     m_profilePage->setUser(name, known ? m_profile.handle() : QString(),
-                           customAvatar().isNull() ? m_profile.avatar() : customAvatar(), known ? counts : counts + QStringLiteral("  ·  Open Discord to show your profile"));
+                           customAvatar().isNull() ? m_profile.avatar() : customAvatar(), known ? counts : counts + T("  ·  Open Discord to show your profile"));
 
     // The same face, small, at the top left.
     const qreal dpr = devicePixelRatioF();
@@ -6660,7 +6661,7 @@ void MainWindow::refreshProfileUser()
     }
     p.end();
     m_profileButton->setIcon(QIcon(icon));
-    m_profileButton->setToolTip(name.isEmpty() ? QStringLiteral("Profile") : name);
+    m_profileButton->setToolTip(name.isEmpty() ? T("Profile") : name);
     if (m_ytProfile) {
         m_ytProfile->setIcon(QIcon(icon));
         m_ytProfile->setText(m_ytCompact ? QString() : m_profileButton->toolTip());
@@ -6912,9 +6913,9 @@ void MainWindow::refreshProfile()
     const QDateTime now = QDateTime::currentDateTime();
     for (const auto &e : history.mid(0, m_historyShown)) {
         const qint64 ago = e.at.secsTo(now);
-        const QString when = ago < 60 ? QStringLiteral("just now")
-                           : ago < 3600 ? QStringLiteral("%1 min ago").arg(ago / 60)
-                           : ago < 86400 ? QStringLiteral("%1 h ago").arg(ago / 3600)
+        const QString when = ago < 60 ? T("just now")
+                           : ago < 3600 ? T("%1 min ago").arg(ago / 60)
+                           : ago < 86400 ? T("%1 h ago").arg(ago / 3600)
                            : ago < 2 * 86400 ? QStringLiteral("yesterday")
                            : QLocale().toString(e.at.date(), QLocale::ShortFormat);
         const QString list = e.list.isEmpty() ? QString() : Playlist::peek(e.list).name;
@@ -7162,7 +7163,7 @@ QWidget *MainWindow::buildYouTubeSidebar()
     };
 
     // The top: the button that folds the menu to icons, and the title.
-    auto *fold = glyphButton(QChar(0xE700), "Collapse or expand the menu");
+    auto *fold = glyphButton(QChar(0xE700), T("Collapse or expand the menu"));
     connect(fold, &QPushButton::clicked, this, [this] {
         const bool opening = m_ytCompact;
         const int left = opening ? qRound(250 * theme::zoom()) : qRound(76 * theme::zoom());
@@ -7197,7 +7198,7 @@ QWidget *MainWindow::buildYouTubeSidebar()
         box->addWidget(b);
         return b;
     };
-    QPushButton *search = nav(QChar(0xE721), "Search");
+    QPushButton *search = nav(QChar(0xE721), T("Search"));
     m_ytSearchNav = search;
     // Lit while search results are open; a click opens the box and leaves
     // the row as the page has it.
@@ -7205,16 +7206,16 @@ QWidget *MainWindow::buildYouTubeSidebar()
         m_ytSearchNav->setChecked(m_ytMark == kYtSearch);
         openSearch();
     });
-    QPushButton *home = nav(kIconHome, "Home");
-    QPushButton *followingNav = nav(QChar(0xE734), "Following");
+    QPushButton *home = nav(kIconHome, T("Home"));
+    QPushButton *followingNav = nav(QChar(0xE734), T("page|Following"));
     m_ytNav << home;
-    sectionTitle("Collection");
+    sectionTitle(T("Collection"));
     // As YouTube's "You" (Batin, 2026-11-21): Playlists instead of the list
     // of video lists, and Liked videos.
-    QPushButton *history = nav(QChar(0xE81C), "History");
-    QPushButton *playlists = nav(QChar(0xE8FD), "Playlists");
-    QPushButton *later = nav(QChar(0xE823), "Watch later");
-    QPushButton *liked = nav(QChar(0xE8E1), "Liked videos");
+    QPushButton *history = nav(QChar(0xE81C), T("History"));
+    QPushButton *playlists = nav(QChar(0xE8FD), T("Playlists"));
+    QPushButton *later = nav(QChar(0xE823), T("Watch later"));
+    QPushButton *liked = nav(QChar(0xE8E1), T("Liked videos"));
     // indexes kept: 0 Home, 1 History, 2 Following, 3 Watch later, 4 Liked videos, 5 Playlists
     m_ytNav << history << followingNav << later << liked << playlists;
     connect(later, &QPushButton::clicked, this, &MainWindow::showWatchLater);
@@ -7241,7 +7242,7 @@ QWidget *MainWindow::buildYouTubeSidebar()
     });
     m_ytLists->hide();
 
-    sectionTitle("Channels you follow");
+    sectionTitle(T("Channels you follow"));
     m_ytChannels = new QListWidget;
     m_ytChannels->setObjectName("songs");
     m_ytChannels->setFrameShape(QFrame::NoFrame);
@@ -7276,14 +7277,14 @@ QWidget *MainWindow::buildYouTubeSidebar()
         const QString id = item->data(Qt::UserRole).toString(), name = item->data(kChannelNameRole).toString();
         FadingMenu menu(this);
         if (m_liveNow.contains(id) && m_searchPage->onPlay)
-            menu.addAction(QStringLiteral("Watch live"), this, [this, id, name] {
+            menu.addAction(T("Watch live"), this, [this, id, name] {
                 const ytmusic::Item live = m_liveNow.value(id);
                 m_searchPage->onPlay({live}, live.artist.isEmpty() ? name : live.artist, 0, false, false);
             });
         const bool bell = notifyChannels().contains(id);
-        menu.addAction(bell ? QStringLiteral("Turn off notifications") : QStringLiteral("Notify me of new videos"), this,
+        menu.addAction(bell ? T("Turn off notifications") : T("Notify me of new videos"), this,
                        [this, id, name, bell] { setNotify(id, name, !bell); });
-        menu.addAction(QStringLiteral("Unfollow %1").arg(name), this, [this, id, name] { setFollowing(id, name, false); });
+        menu.addAction(T("Unfollow %1").arg(name), this, [this, id, name] { setFollowing(id, name, false); });
         menu.exec(m_ytChannels->viewport()->mapToGlobal(pos));
     });
     box->addWidget(m_ytChannels, 1);
@@ -7388,11 +7389,11 @@ void MainWindow::fillYouTubeSidebar()
             continue;
         auto *row = new QListWidgetItem(all[i].name);
         row->setData(Qt::UserRole, i);
-        row->setToolTip(QStringLiteral("%1 videos").arg(all[i].count));
+        row->setToolTip(T("%1 videos").arg(all[i].count));
         m_ytLists->addItem(row);
     }
     if (!m_ytLists->count()) {
-        auto *row = new QListWidgetItem("No video lists yet");
+        auto *row = new QListWidgetItem(T("No video lists yet"));
         row->setFlags(Qt::NoItemFlags);
         m_ytLists->addItem(row);
     }
@@ -7419,7 +7420,7 @@ void MainWindow::fillYouTubeSidebar()
         auto *row = new QListWidgetItem(m_ytCompact ? QString() : name);
         row->setData(Qt::UserRole, id);
         row->setData(kChannelNameRole, name);
-        row->setToolTip("Click for its videos, right-click to unfollow");
+        row->setToolTip(T("Click for its videos, right-click to unfollow"));
         m_ytChannels->addItem(row);
     }
     // A long list tires the eye (Batin, 2026-12-11): the first few, then
@@ -7432,7 +7433,7 @@ void MainWindow::fillYouTubeSidebar()
         showMoreChannels(m_ytChannelsAll);
     }
     if (!m_ytChannels->count()) {
-        auto *row = new QListWidgetItem("None yet: Follow on a video's channel card");
+        auto *row = new QListWidgetItem(T("None yet: Follow on a video's channel card"));
         row->setFlags(Qt::NoItemFlags);
         row->setHidden(m_ytCompact);
         m_ytChannels->addItem(row);
@@ -7547,7 +7548,7 @@ QPixmap MainWindow::channelFace(const QString &id, bool live, int shown)
             f.setBold(true);
             p.setFont(f);
             p.setPen(Qt::white);
-            p.drawText(tag, Qt::AlignCenter, QStringLiteral("LIVE"));
+            p.drawText(tag, Qt::AlignCenter, T("LIVE"));
         }
     }
     return pm;
@@ -7610,11 +7611,11 @@ void MainWindow::markLiveRow(int i)
     row->setIcon(QIcon(channelFace(id, live, 26)));
     if (live) {
         row->setForeground(QColor(0xFF, 0x4D, 0x4D));
-        row->setToolTip(QStringLiteral("%1 · live now: %2\nClick for the channel, right-click to watch live")
+        row->setToolTip(T("%1 · live now: %2\nClick for the channel, right-click to watch live")
                             .arg(row->data(kChannelNameRole).toString(), m_liveNow.value(id).title));
     } else {
         row->setData(Qt::ForegroundRole, QVariant());
-        row->setToolTip(row->data(kChannelNameRole).toString() + QStringLiteral("\nClick for its videos, right-click to unfollow"));
+        row->setToolTip(row->data(kChannelNameRole).toString() + T("\nClick for its videos, right-click to unfollow"));
     }
 }
 
@@ -7653,7 +7654,7 @@ void MainWindow::setFollowing(const QString &channelId, const QString &name, boo
     if (on)
         lines.prepend(channelId + '\t' + (name.isEmpty() ? channelId : name));
     QSettings().setValue("youtube/following", lines);
-    toast(on ? QStringLiteral("Following %1").arg(name) : QStringLiteral("Unfollowed %1").arg(name));
+    toast(on ? T("Following %1").arg(name) : T("Unfollowed %1").arg(name));
     m_liveNow.remove(channelId);
     fillYouTubeSidebar();
     updateFollowButton();
@@ -7685,16 +7686,16 @@ void MainWindow::importSubscriptions()
         browserName = browser.contains(QLatin1String("zen"), Qt::CaseInsensitive) ? QStringLiteral("Zen")
                                                                                      : kind.left(1).toUpper() + kind.mid(1);
     }
-    ghost::Box ask(QMessageBox::Information, QStringLiteral("Import your YouTube subscriptions"), QString(),
+    ghost::Box ask(QMessageBox::Information, T("Import your YouTube subscriptions"), QString(),
                     QMessageBox::Cancel, this);
     QPushButton *fromBrowser = nullptr;
     if (!browserName.isEmpty()) {
-        ask.setText(QStringLiteral("Bring the channels you're subscribed to on YouTube, from the account signed in "
+        ask.setText(T("Bring the channels you're subscribed to on YouTube, from the account signed in "
                                    "in %1 (the same one Ghost Engine already uses for YouTube sign-in).\n\n"
                                    "Or use Google Takeout's file instead.").arg(browserName));
-        fromBrowser = ask.addButton(QStringLiteral("Import from %1").arg(browserName), QMessageBox::AcceptRole);
+        fromBrowser = ask.addButton(T("Import from %1").arg(browserName), QMessageBox::AcceptRole);
     } else {
-        ask.setText(QStringLiteral("YouTube gives you your subscriptions as a file:\n\n"
+        ask.setText(T("YouTube gives you your subscriptions as a file:\n\n"
                                    "1. On Google Takeout, press \"Deselect all\", then tick \"YouTube and YouTube Music\".\n"
                                    "2. Under \"All YouTube data included\", keep only \"subscriptions\".\n"
                                    "3. Make the export and download it.\n"
@@ -7702,8 +7703,8 @@ void MainWindow::importSubscriptions()
                                    "Quicker: turn on Settings > YouTube sign-in > \"Use my browser's cookies\", "
                                    "and they come in one click."));
     }
-    QPushButton *open = ask.addButton(QStringLiteral("Open Google Takeout"), QMessageBox::ActionRole);
-    QPushButton *pick = ask.addButton(QStringLiteral("Pick the file..."), QMessageBox::ActionRole);
+    QPushButton *open = ask.addButton(T("Open Google Takeout"), QMessageBox::ActionRole);
+    QPushButton *pick = ask.addButton(T("Pick the file..."), QMessageBox::ActionRole);
     ask.setDefaultButton(fromBrowser ? fromBrowser : pick);
     ask.exec();
     if (ask.clickedButton() == open) {
@@ -7716,9 +7717,9 @@ void MainWindow::importSubscriptions()
     }
     if (ask.clickedButton() != pick)
         return;
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Your YouTube subscriptions"),
+    const QString path = QFileDialog::getOpenFileName(this, T("Your YouTube subscriptions"),
                                                       QStandardPaths::writableLocation(QStandardPaths::DownloadLocation),
-                                                      QStringLiteral("Takeout export or subscriptions.csv (*.zip *.csv)"));
+                                                      T("Takeout export or subscriptions.csv (*.zip *.csv)"));
     if (path.isEmpty())
         return;
     QString csvPath = path;
@@ -7729,7 +7730,7 @@ void MainWindow::importSubscriptions()
         const bool ok = unpacked.isValid() && backup::unzip(path, unpacked.path(), &error);
         QApplication::restoreOverrideCursor();
         if (!ok) {
-            toast(QStringLiteral("That zip couldn't be opened."));
+            toast(T("That zip couldn't be opened."));
             return;
         }
         csvPath.clear();
@@ -7737,13 +7738,13 @@ void MainWindow::importSubscriptions()
         if (it.hasNext())
             csvPath = it.next();
         if (csvPath.isEmpty()) {
-            toast(QStringLiteral("No subscriptions in that zip: on Takeout, tick YouTube's \"subscriptions\"."));
+            toast(T("No subscriptions in that zip: on Takeout, tick YouTube's \"subscriptions\"."));
             return;
         }
     }
     QFile file(csvPath);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        toast(QStringLiteral("That file couldn't be read."));
+        toast(T("That file couldn't be read."));
         return;
     }
     // "Channel Id,Channel Url,Channel Title", a title in quotes when it has
@@ -7781,12 +7782,12 @@ void MainWindow::importSubscriptions()
         const QStringList cells = fields(line.trimmed());
         found.append({cells.value(0).trimmed(), cells.value(2).trimmed()});
     }
-    followImported(found, QStringLiteral("this file"));
+    followImported(found, T("this file"));
 }
 
 void MainWindow::subscriptionsFromBrowser(const QString &browser, const QString &browserName)
 {
-    toast(QStringLiteral("Reading your subscriptions from %1...").arg(browserName));
+    toast(T("Reading your subscriptions from %1...").arg(browserName));
     // YouTube's channels page comes in pages that shift between asks: one
     // read missed about one channel in seven (120 of 140 for Batin, the
     // rest repeated). It is read again until a read brings nothing new: 2 at
@@ -7811,8 +7812,8 @@ void MainWindow::subscriptionsFromBrowser(const QString &browser, const QString 
             }
             if (found->isEmpty() && (code != 0 || round == 0)) {
                 *read = nullptr;   // let it go
-                ghost::Box::warning(this, QStringLiteral("Import your YouTube subscriptions"),
-                                     QStringLiteral("%1 didn't give your subscriptions. Is YouTube signed in there? "
+                ghost::Box::warning(this, T("Import your YouTube subscriptions"),
+                                     T("%1 didn't give your subscriptions. Is YouTube signed in there? "
                                                     "Close %1 and try again, or use Google Takeout's file.")
                                          .arg(browserName));
                 return;
@@ -7843,7 +7844,7 @@ void MainWindow::followImported(const QList<QPair<QString, QString>> &channels, 
         found.append({id, name.isEmpty() ? id : name});
     }
     if (found.isEmpty()) {
-        toast(QStringLiteral("No channels there. From Takeout it should be subscriptions.csv."));
+        toast(T("No channels there. From Takeout it should be subscriptions.csv."));
         return;
     }
     QStringList lines;
@@ -7859,22 +7860,22 @@ void MainWindow::followImported(const QList<QPair<QString, QString>> &channels, 
             ++added;
         }
     if (added == 0) {
-        toast(QStringLiteral("You follow all %1 of them already.").arg(found.size()));
+        toast(T("You follow all %1 of them already.").arg(found.size()));
         return;
     }
-    if (ghost::Box::question(this, QStringLiteral("Import your YouTube subscriptions"),
-                              QStringLiteral("Follow %1 channel%2 from %3?%4")
+    if (ghost::Box::question(this, T("Import your YouTube subscriptions"),
+                              T("Follow %1 channel%2 from %3?%4")
                                   .arg(added)
-                                  .arg(added == 1 ? QString() : QStringLiteral("s"))
+                                  .arg(added == 1 ? QString() : T("s"))
                                   .arg(from)
-                                  .arg(found.size() > added ? QStringLiteral(" (%1 you follow already.)").arg(found.size() - added)
+                                  .arg(found.size() > added ? T(" (%1 you follow already.)").arg(found.size() - added)
                                                             : QString()),
                               QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Yes) != QMessageBox::Yes)
         return;
     QSettings().setValue("youtube/following", lines);
     fillYouTubeSidebar();
     updateFollowButton();
-    toast(QStringLiteral("Following %1 more channel%2").arg(added).arg(added == 1 ? QString() : QStringLiteral("s")));
+    toast(T("Following %1 more channel%2").arg(added).arg(added == 1 ? QString() : T("s")));
     showFollowing();
 }
 
@@ -7899,7 +7900,7 @@ void MainWindow::showFollowing(const QString &onlyChannel)
     else
         markYouTubeMenu(-1, -1, onlyChannel);
     QList<QPair<QString, QString>> channels;
-    QString title = QStringLiteral("Following");
+    QString title = T("page|Following");
     for (const auto &c : following())
         if (onlyChannel.isEmpty() || c.first == onlyChannel) {
             channels << c;
@@ -7907,7 +7908,7 @@ void MainWindow::showFollowing(const QString &onlyChannel)
                 title = c.second;
         }
     if (channels.isEmpty()) {
-        m_searchPage->showVideos(QStringLiteral("Following: no channels yet. Play a video, then press Follow on its channel "
+        m_searchPage->showVideos(T("Following: no channels yet. Play a video, then press Follow on its channel "
                                                 "card (right panel), or right-click a video. Or <a href=\"import-subscriptions\" "
                                                 "style=\"color: %1;\">import your YouTube subscriptions</a>.")
                                      .arg(theme::accentText().name()),
@@ -7917,10 +7918,10 @@ void MainWindow::showFollowing(const QString &onlyChannel)
     // The import link from the start, not only once every channel's videos
     // have come (Batin, 2026-12-06: it showed up late, after the videos).
     const QString importLink = onlyChannel.isEmpty()
-        ? QStringLiteral("  \u00b7  <a href=\"import-subscriptions\" style=\"color: %1;\">Import your YouTube subscriptions</a>")
+        ? T("  \u00b7  <a href=\"import-subscriptions\" style=\"color: %1;\">Import your YouTube subscriptions</a>")
               .arg(theme::accentText().name())
         : QString();
-    m_searchPage->showVideos(title + QStringLiteral(": loading...") + importLink, {});
+    m_searchPage->showVideos(title + T(": loading...") + importLink, {});
     // Every channel's feed, then all of them together, newest first.
     const int serial = ++m_followSerial;
     auto all = std::make_shared<QVector<ytmusic::Item>>();
@@ -7934,11 +7935,11 @@ void MainWindow::showFollowing(const QString &onlyChannel)
         std::stable_sort(all->begin(), all->end(), [](const ytmusic::Item &a, const ytmusic::Item &b) { return a.published > b.published; });
         QString shown = title;
         if (onlyChannel.isEmpty())
-            shown += QStringLiteral("  ·  <a href=\"import-subscriptions\" style=\"color: %1;\">Import your YouTube "
+            shown += T("  ·  <a href=\"import-subscriptions\" style=\"color: %1;\">Import your YouTube "
                                     "subscriptions</a>").arg(theme::accentText().name());
         if (all->isEmpty() && m_ytClient.unreachable()) {
             m_followWaiting = onlyChannel;
-            m_searchPage->showVideos(shown + QStringLiteral(": can't reach YouTube right now. This fills in by itself "
+            m_searchPage->showVideos(shown + T(": can't reach YouTube right now. This fills in by itself "
                                                             "when the connection is back."), {});
             return;
         }
@@ -8048,8 +8049,8 @@ void MainWindow::setWatchLater(const QVector<ytmusic::Item> &items, bool keep)
         saved.append(QJsonObject{{"id", it.id}, {"title", it.title}, {"channel", it.artist}, {"channelId", it.channelId},
                                  {"avatar", it.avatar}, {"length", it.duration}});
     QSettings().setValue("youtube/watchLater", QJsonDocument(saved).toJson(QJsonDocument::Compact));
-    toast(keep ? (items.size() == 1 ? QStringLiteral("Saved to Watch later") : QStringLiteral("%1 videos saved to Watch later").arg(items.size()))
-               : QStringLiteral("Removed from Watch later"));
+    toast(keep ? (items.size() == 1 ? T("Saved to Watch later") : T("%1 videos saved to Watch later").arg(items.size()))
+               : T("Removed from Watch later"));
     if (m_ytNav.size() > 3 && m_ytNav[3]->isChecked())
         showWatchLater();
 }
@@ -8059,8 +8060,8 @@ void MainWindow::showWatchLater()
     showYouTube();
     markYouTubeMenu(3);
     const QVector<ytmusic::Item> items = watchLater();
-    m_searchPage->showVideos(items.isEmpty() ? QStringLiteral("Watch later: nothing yet. Right-click a video, then Save to Watch later.")
-                                             : QStringLiteral("Watch later"), items);
+    m_searchPage->showVideos(items.isEmpty() ? T("Watch later: nothing yet. Right-click a video, then Save to Watch later.")
+                                             : T("Watch later"), items);
 }
 
 void MainWindow::nameChannels()
@@ -8079,7 +8080,7 @@ void MainWindow::nameChannels()
             }
             m_stats.nameChannel(id, channel.artist);
             m_searchPage->rememberAvatar(channel.artist, channel.avatar);
-            if (m_ytNav.size() > 1 && m_ytNav[1]->isChecked() && m_searchPage->showingVideos("History")) {
+            if (m_ytNav.size() > 1 && m_ytNav[1]->isChecked() && m_searchPage->showingVideos(T("History"))) {
                 const int at = m_searchPage->homeScroll();
                 showVideoHistory();
                 m_searchPage->setHomeScroll(at);
@@ -8107,11 +8108,11 @@ void MainWindow::showVideoHistory()
         it.title = e.title;
         it.artist = e.artist;
         const qint64 days = e.at.daysTo(now);
-        it.extra = days <= 0 ? QStringLiteral("watched today") : days == 1 ? QStringLiteral("watched yesterday")
-                                                                           : QStringLiteral("watched %1 days ago").arg(days);
+        it.extra = days <= 0 ? T("watched today") : days == 1 ? T("watched yesterday")
+                                                                           : T("watched %1 days ago").arg(days);
         items << it;
     }
-    m_searchPage->showVideos("History", items);
+    m_searchPage->showVideos(T("History"), items);
     nameChannels();
 }
 
@@ -8451,7 +8452,7 @@ void MainWindow::setYouTubeLayout(bool youtube, bool animate, const std::functio
             m_search->clear();
         }
         m_searchTimer.stop();
-        m_search->setPlaceholderText("What do you want to play?");
+        m_search->setPlaceholderText(T("What do you want to play?"));
         if (m_searchPage->youTubeMode())
             m_searchPage->setYouTubeMode(false);
         showHome();
@@ -8465,7 +8466,7 @@ void MainWindow::setYouTubeLayout(bool youtube, bool animate, const std::functio
     if (!slideStyle) {
         // A child of the window itself, as mpv's picture is: only a sibling
         // can be raised over it.
-        auto *intro = new GhostIntro(this, before, after, youtube ? "YouTube" : "Music");
+        auto *intro = new GhostIntro(this, before, after, youtube ? "YouTube" : T("Music"));
         if (overVideo)
             holdSurfaceWhile(intro);
         intro->setGeometry(area);
@@ -8551,7 +8552,7 @@ void MainWindow::showYouTube()
     m_searchPage->setYouTubeMode(true);
     m_searchPage->setQuery(QString());
     m_searchPage->showYouTubeHome();
-    m_search->setPlaceholderText("Search YouTube");
+    m_search->setPlaceholderText(T("Search YouTube"));
     m_pages->setCurrentWidget(m_searchPage);
 }
 
@@ -8564,7 +8565,7 @@ void MainWindow::showHome()
     // The music home: the box searches music again.
     if (m_searchPage->youTubeMode())
         m_searchPage->setYouTubeMode(false);
-    m_search->setPlaceholderText("What do you want to play?");
+    m_search->setPlaceholderText(T("What do you want to play?"));
     m_open = -1;
     m_libraryList->clearSelection();
     m_pages->setCurrentIndex(0);
@@ -8606,8 +8607,8 @@ void MainWindow::openPlaylist(int index, bool keepView)
     }
     markYouTubeMenu(-1, index);   // a video list's row on the YouTube menu
     const Playlist &p = all[index];
-    m_playlistKind->setText(p.audio ? "PLAYLIST  ·  SONGS" : "PLAYLIST  ·  VIDEOS");
-    m_playlistInfo->setText(subtitleFor(p) + QStringLiteral("  ·  added ") +
+    m_playlistKind->setText(p.audio ? T("PLAYLIST  ·  SONGS") : T("PLAYLIST  ·  VIDEOS"));
+    m_playlistInfo->setText(subtitleFor(p) + T("  ·  added ") +
                             QLocale().toString(p.modified.date(), QLocale::ShortFormat));
     showSharedBy(p.shared);
     showDescription();
@@ -8754,7 +8755,7 @@ void MainWindow::applySort()
     auto entry = [](const QListWidgetItem *item) { return item->data(tiles::kEntryRole).toInt(); };
     if (m_videoSort) {
         const char *names[] = {"Manual", "Title", "Channel", "Date added", "Length", "Shuffled", "Date published"};
-        m_videoSort->setText(QStringLiteral("Sort: %1").arg(QLatin1String(names[qBound(0, int(m_sortKey), 6)])));
+        m_videoSort->setText(T("Sort: %1").arg(T(names[qBound(0, int(m_sortKey), 6)])));
     }
     const SortKey key = m_sortKey;
     const bool down = m_sortDescending;
@@ -8863,8 +8864,8 @@ void MainWindow::filterSongs()
     // An empty list says how to fill it; a search that hides every song
     // says so instead of leaving a blank page.
     m_emptyHint->setText(m_songs->count() == 0
-        ? QStringLiteral("Nothing here yet.\nRight-click a song in any playlist and choose Add to playlist.")
-        : QStringLiteral("No songs match \"%1\".").arg(needle));
+        ? T("Nothing here yet.\nRight-click a song in any playlist and choose Add to playlist.")
+        : T("No songs match \"%1\".").arg(needle));
     m_emptyHint->setVisible(shown == 0);
     // A drag moves songs in the file, so only where the rows are the file's
     // own order, all of them shown.
@@ -8932,8 +8933,8 @@ bool MainWindow::dragCard(QEvent *event)
                 return true;
             m_cardDragging = true;
             if (m_sortKey != SortKey::Custom || !m_songSearch->text().trimmed().isEmpty())
-                toast(m_sortKey != SortKey::Custom ? QStringLiteral("Set Sort to Manual to move videos")
-                                                   : QStringLiteral("Clear the search to move videos"));
+                toast(m_sortKey != SortKey::Custom ? T("Set Sort to Manual to move videos")
+                                                   : T("Clear the search to move videos"));
         }
         if (m_sortKey != SortKey::Custom || !m_songSearch->text().trimmed().isEmpty())
             return true;   // said above; let go, it plays nothing
@@ -9000,7 +9001,7 @@ void MainWindow::saveSongOrder()
         m_undoBytes = before.readAll();
     }
     if (!Playlist::writeOrder(path, order))
-        ghost::Box::warning(this, "Ghost Engine", "The playlist file couldn't be written.");
+        ghost::Box::warning(this, "Ghost Engine", T("The playlist file couldn't be written."));
     rescan();
 }
 
@@ -9031,7 +9032,7 @@ void MainWindow::removeSelectedSongs()
             goneTargets.insert(entries.value(i).target, i);
     }
     if (!Playlist::writeOrder(p.path, keep))
-        ghost::Box::warning(this, "Ghost Engine", "The playlist file couldn't be written.");
+        ghost::Box::warning(this, "Ghost Engine", T("The playlist file couldn't be written."));
     else if (!goneTargets.isEmpty()) {
         const QVariantList mpvList = m_mpv.property("playlist").toList();
         const int pos = m_mpv.property("playlist-pos").toInt();
@@ -9065,30 +9066,30 @@ void MainWindow::addSelectedSongsTo(const QString &path)
         }
     }
     if (adding.isEmpty()) {
-        toast(QStringLiteral("Already in %1").arg(target.name));
+        toast(T("Already in %1").arg(target.name));
         return;
     }
     if (!Playlist::append(path, adding)) {
-        ghost::Box::warning(this, "Add to playlist", "The playlist file couldn't be written.");
+        ghost::Box::warning(this, T("Add to playlist"), T("The playlist file couldn't be written."));
         return;
     }
     if (path == likedPath(false))
         likedOnTop(path, int(target.count));
-    toast(adding.size() == 1 ? QStringLiteral("Added to %1").arg(target.name)
-                             : QStringLiteral("%1 songs added to %2").arg(adding.size()).arg(target.name));
+    toast(adding.size() == 1 ? T("Added to %1").arg(target.name)
+                             : T("%1 songs added to %2").arg(adding.size()).arg(target.name));
     rescan();
 }
 
 void MainWindow::newPlaylist(const QString &folder, bool addSelected, bool audio)
 {
     bool ok = false;
-    const QString name = ghost::getText(this, "New playlist", "Playlist name:", QLineEdit::Normal,
+    const QString name = ghost::getText(this, T("New playlist"), T("Playlist name:"), QLineEdit::Normal,
                                                QString(), &ok).trimmed();
     if (!ok || name.isEmpty())
         return;
     const QString path = m_library.createPlaylist(name, folder, false, audio);
     if (path.isEmpty()) {
-        ghost::Box::warning(this, "New playlist", "The playlist couldn't be made.");
+        ghost::Box::warning(this, T("New playlist"), T("The playlist couldn't be made."));
         return;
     }
     if (addSelected && m_open >= 0 && !m_songs->selectedItems().isEmpty()) {
@@ -9160,7 +9161,7 @@ void MainWindow::tellPresence()
         return;
     }
     settings.setValue("presence/told", true);
-    toastWithAction(QStringLiteral("What you play here shows on your Discord profile."), QStringLiteral("Settings"),
+    toastWithAction(T("What you play here shows on your Discord profile."), T("Settings"),
                     [this] {
                         showSettings();
                         m_settings->search(QStringLiteral("Discord"));
@@ -9189,8 +9190,8 @@ void MainWindow::tipSkipped()
     const QString name = artist.isEmpty() ? track : artist + QStringLiteral(" - ") + track;
     // After the next song's own change of the page.
     QTimer::singleShot(900, this, [this, target, name, track = track] {
-        tip(QStringLiteral("never"), QStringLiteral("You keep skipping %1").arg(track.isEmpty() ? QStringLiteral("this song") : track),
-            QStringLiteral("Don't play it again"), [this, target, name] { setNever(target, name, true); });
+        tip(QStringLiteral("never"), T("You keep skipping %1").arg(track.isEmpty() ? T("this song") : track),
+            T("Don't play it again"), [this, target, name] { setNever(target, name, true); });
     });
 }
 
@@ -9214,8 +9215,8 @@ void MainWindow::sponsorAsk()
         return;
     m_sbAsking = true;
     QTimer::singleShot(1500, this, [this] {
-        const auto answer = ghost::Box::question(this, QStringLiteral("Skip sponsors in videos?"),
-            QStringLiteral("Ghost Engine can skip the sponsored parts of videos, as SponsorBlock's community marks them.\n\n"
+        const auto answer = ghost::Box::question(this, T("Skip sponsors in videos?"),
+            T("Ghost Engine can skip the sponsored parts of videos, as SponsorBlock's community marks them.\n\n"
                            "To find them it sends SponsorBlock the first 4 characters of a code made from the video's ID, "
                            "never the ID itself. Settings > Playback changes this, and can skip intros and outros too."),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
@@ -9341,14 +9342,14 @@ void MainWindow::songFailed(int entryId)
     m_failNoticeShown = true;
     const bool haveCookies = QFileInfo::exists(QFileInfo(findMpv()).absoluteDir().filePath("cookies.txt"));
     if (!mpvconf::option("ghost-cookies-browser").isEmpty()) {
-        toast(QStringLiteral("Songs aren't opening, even with your browser's cookies.\n"
+        toast(T("Songs aren't opening, even with your browser's cookies.\n"
                              "Check that you're signed in to YouTube in that browser."), 20000);
         return;
     }
-    toastWithAction(haveCookies && cookiesSignedOut() ? QStringLiteral("Songs aren't opening, and your cookies.txt is signed out of YouTube.")
-                    : haveCookies ? QStringLiteral("Songs aren't opening. Your cookies.txt has probably expired.")
-                                  : QStringLiteral("Songs aren't opening. If your internet works, YouTube is probably checking for bots."),
-                    QStringLiteral("What to do"), [this] { m_settings->showSignInGuide(); }, 20000);
+    toastWithAction(haveCookies && cookiesSignedOut() ? T("Songs aren't opening, and your cookies.txt is signed out of YouTube.")
+                    : haveCookies ? T("Songs aren't opening. Your cookies.txt has probably expired.")
+                                  : T("Songs aren't opening. If your internet works, YouTube is probably checking for bots."),
+                    T("What to do"), [this] { m_settings->showSignInGuide(); }, 20000);
 }
 
 void MainWindow::checkForUpdates(bool asked)
@@ -9461,10 +9462,10 @@ void MainWindow::showThanks()
 {
     // What Ghost Engine stands on, each with where it lives.
     ghost::Box box(this);
-    box.setWindowTitle("Thanks to");
+    box.setWindowTitle(T("Thanks to"));
     box.setTextFormat(Qt::RichText);
-    box.setText(QStringLiteral(
-        "<b>Ghost Engine " GHOST_VERSION "</b> by TheTakanosu stands on the work of:<br><br>"
+    box.setText(QStringLiteral("<b>Ghost Engine " GHOST_VERSION) + T(
+        "</b> by TheTakanosu stands on the work of:<br><br>"
         "<a href='https://mpv.io'>mpv</a>, the player, in "
         "<a href='https://github.com/shinchiro/mpv-winbuild-cmake'>shinchiro's Windows builds</a><br>"
         "<a href='https://github.com/yt-dlp/yt-dlp'>yt-dlp</a>, which turns YouTube links into music<br>"
@@ -9612,7 +9613,7 @@ void MainWindow::setNever(const QString &target, const QString &name, bool on)
     if (target.isEmpty() && name.isEmpty())
         return;
     const QString id = idForTarget(target);
-    const QString shown = name.isEmpty() ? QStringLiteral("this song") : name;
+    const QString shown = name.isEmpty() ? T("this song") : name;
     if (on) {
         taste::hide({id, target, shown});
         const QString path = m_mpv.property("path").toString();
@@ -9630,7 +9631,7 @@ void MainWindow::setNever(const QString &target, const QString &name, bool on)
             if (playing ? e.value("current").toBool() : taste::songHidden(idForTarget(line), line, title))
                 place = i;
         }
-        toastWithAction(QStringLiteral("Won't play again: %1").arg(shown), QStringLiteral("Undo"),
+        toastWithAction(T("Won't play again: %1").arg(shown), T("Undo"),
                         [this, target, name, list, place, line, title, playing] {
             setNever(target, name, false);
             if (place < 0 || !m_mpv.connected() || playingListPath() != list)
@@ -9657,7 +9658,7 @@ void MainWindow::setNever(const QString &target, const QString &name, bool on)
         dropNever();
     } else {
         taste::unhide(id, target, shown);
-        toast(QStringLiteral("Plays again: %1").arg(shown));
+        toast(T("Plays again: %1").arg(shown));
     }
     markNeverRows();
 }
@@ -9693,7 +9694,7 @@ void MainWindow::setNeverArtist(const QString &artist, bool on)
         return;
     if (!on) {
         taste::unhideArtist(artist);
-        toast(QStringLiteral("Plays again: %1").arg(artist));
+        toast(T("Plays again: %1").arg(artist));
         markNeverRows();
         return;
     }
@@ -9730,7 +9731,7 @@ void MainWindow::setNeverArtist(const QString &artist, bool on)
         }
     }
     const bool wasPlaying = current >= 0 && next >= 0;
-    toastWithAction(QStringLiteral("Won't play again: %1").arg(artist), QStringLiteral("Undo"),
+    toastWithAction(T("Won't play again: %1").arg(artist), T("Undo"),
                     [this, artist, list, gone, wasPlaying, current] {
         setNeverArtist(artist, false);
         if (gone.isEmpty() || !m_mpv.connected() || playingListPath() != list)
@@ -9762,13 +9763,13 @@ void MainWindow::neverAction(QMenu *menu, const QString &target, const QString &
     const QString by = taste::hiddenArtistOf(name);
     const bool never = taste::songHidden(idForTarget(target), target, name);
     if (never || by.isEmpty())
-        menu->addAction(never ? QStringLiteral("Play this song again") : QStringLiteral("Don't play this song"), this,
+        menu->addAction(never ? T("Play this song again") : T("Don't play this song"), this,
                         [this, target, name, never] { setNever(target, name, !never); });
     if (!by.isEmpty())
-        menu->addAction(QStringLiteral("Play %1 again").arg(QString(by).replace('&', QStringLiteral("&&"))), this,
+        menu->addAction(T("Play %1 again").arg(QString(by).replace('&', QStringLiteral("&&"))), this,
                         [this, by] { setNeverArtist(by, false); });
     else if (const QString artist = taste::mainArtist(name); !artist.isEmpty())
-        menu->addAction(QStringLiteral("Don't play this artist"), this, [this, artist] { setNeverArtist(artist, true); });
+        menu->addAction(T("Don't play this artist"), this, [this, artist] { setNeverArtist(artist, true); });
 }
 
 void MainWindow::saveQueue()
@@ -9795,18 +9796,18 @@ void MainWindow::saveQueue()
     if (entries.isEmpty())
         return;
     bool ok = false;
-    const QString name = ghost::getText(this, "Save as playlist",
-                                        entries.size() == 1 ? QStringLiteral("Playlist name:")
-                                                            : QStringLiteral("%1 songs, from the one playing on. Playlist name:").arg(entries.size()),
+    const QString name = ghost::getText(this, T("Save as playlist"),
+                                        entries.size() == 1 ? T("Playlist name:")
+                                                            : T("%1 songs, from the one playing on. Playlist name:").arg(entries.size()),
                                         QLineEdit::Normal, QString(), &ok).trimmed();
     if (!ok || name.isEmpty())
         return;
     const QString path = m_library.createPlaylist(name);
     if (path.isEmpty() || !Playlist::append(path, entries)) {
-        ghost::Box::warning(this, "Save as playlist", "The playlist file couldn't be written.");
+        ghost::Box::warning(this, T("Save as playlist"), T("The playlist file couldn't be written."));
         return;
     }
-    toast(QStringLiteral("Saved to your library: %1").arg(name));
+    toast(T("Saved to your library: %1").arg(name));
     rescan();
 }
 
@@ -9886,11 +9887,11 @@ void MainWindow::toggleDownload(int index)
         return;   // songs only; a video list marked before 1.8.6 can still be let go
     if (!m_offline.isMarked(p.path)) {
         m_offline.download(p.path, targetsOf(p));
-        toast(QStringLiteral("Downloading %1").arg(p.name));
+        toast(T("Downloading %1").arg(p.name));
         return;
     }
-    if (ghost::Box::question(this, "Remove download",
-            QStringLiteral("Remove the downloaded songs of \"%1\"? They play from YouTube again.").arg(p.name)) != QMessageBox::Yes)
+    if (ghost::Box::question(this, T("Remove download"),
+            T("Remove the downloaded songs of \"%1\"? They play from YouTube again.").arg(p.name)) != QMessageBox::Yes)
         return;
     m_offline.remove(p.path, targetsOf(p), [this](const QString &file) {
         for (const Playlist &other : m_library.playlists())
@@ -9910,9 +9911,9 @@ void MainWindow::showDownloadState()
     m_downloadButton->setVisible(m_library.playlists()[m_open].audio || marked);
     const int left = m_offline.pending(path);
     theme::style(m_downloadButton, marked ? QStringLiteral("color: @accentText;") : QString());
-    m_downloadButton->setToolTip(!marked ? QStringLiteral("Download for offline listening")
-                                 : left > 0 ? QStringLiteral("Downloading, %1 to go. Click to remove the download.").arg(left)
-                                            : QStringLiteral("Downloaded. Click to remove the download."));
+    m_downloadButton->setToolTip(!marked ? T("Download for offline listening")
+                                 : left > 0 ? T("Downloading, %1 to go. Click to remove the download.").arg(left)
+                                            : T("Downloaded. Click to remove the download."));
 }
 
 QString MainWindow::updateSignature() const
@@ -9982,7 +9983,7 @@ void MainWindow::refill()
         row->setData(tiles::kIndexRole, i);
         row->setData(tiles::kKeyRole, key);
         row->setData(tiles::kPinnedRole, needle.isEmpty() && pinned.contains(key));
-        row->setData(tiles::kSubtitleRole, m_rowDelegate->dense() ? QStringLiteral("Playlist") : subtitleFor(p));
+        row->setData(tiles::kSubtitleRole, m_rowDelegate->dense() ? T("Playlist") : subtitleFor(p));
         row->setData(tiles::kInFolderRole, inFolder);
         row->setFlags(row->flags() & ~Qt::ItemIsDropEnabled);
         row->setToolTip(p.name);
@@ -10029,12 +10030,12 @@ void MainWindow::refill()
             const QStringList &found = songsIn[i];
             const QString first = splitTitle(found.first()).first;
             row->setData(tiles::kSubtitleRole, found.size() == 1
-                ? QStringLiteral("Song: %1").arg(first)
-                : QStringLiteral("%1 songs · %2").arg(found.size()).arg(first));
+                ? T("Song: %1").arg(first)
+                : T("%1 songs · %2").arg(found.size()).arg(first));
             row->setData(tiles::kMatchRole, needle);
             row->setToolTip(found.mid(0, 8).join('\n') + (found.size() > 8 ? QStringLiteral("\n...") : QString()));
         }
-        m_libraryEmpty->setText(QStringLiteral("No playlists or songs match \"%1\".").arg(needle));
+        m_libraryEmpty->setText(T("No playlists or songs match \"%1\".").arg(needle));
     } else {
         // Folders, then lists newest first, until the user places them.
         QStringList top;
@@ -10067,8 +10068,8 @@ void MainWindow::refill()
             row->setData(tiles::kPinnedRole, pinned.contains(key));
             row->setData(tiles::kFolderRole, folder);
             row->setData(tiles::kOpenRole, open);
-            row->setData(tiles::kSubtitleRole, QStringLiteral("Folder · %1 %2").arg(inside.size())
-                                                   .arg(inside.size() == 1 ? "playlist" : "playlists"));
+            row->setData(tiles::kSubtitleRole, T("Folder · %1 %2").arg(inside.size())
+                                                   .arg(T(inside.size() == 1 ? "playlist" : "playlists")));
             row->setFlags(row->flags() | Qt::ItemIsDropEnabled);   // a list dropped on it goes in
             row->setToolTip(folder);
             m_libraryList->addItem(row);
@@ -10232,15 +10233,14 @@ QString MainWindow::playingListPath() const
 void MainWindow::explainSmartAppControl()
 {
     ghost::Box box(this);
-    box.setWindowTitle(QStringLiteral("Smart App Control is on"));
-    box.setText(QStringLiteral(
-        "Windows' Smart App Control is on. It only lets signed programs run, and mpv and yt-dlp, "
+    box.setWindowTitle(T("Smart App Control is on"));
+    box.setText(T("Windows' Smart App Control is on. It only lets signed programs run, and mpv and yt-dlp, "
         "the parts of Ghost Engine that play songs and videos, are not signed. While it is on, "
         "songs and videos won't play.\n\n"
         "Windows has no way to allow just these files. The only way around it is to turn Smart App "
         "Control off (Windows Security > App & browser control). On many Windows versions it can't be "
         "turned back on without resetting Windows, so that is your call."));
-    QPushButton *open = box.addButton(QStringLiteral("Open Windows Security"), QMessageBox::ActionRole);
+    QPushButton *open = box.addButton(T("Open Windows Security"), QMessageBox::ActionRole);
     box.setDefaultButton(box.addButton(QMessageBox::Ok));
     box.exec();
     if (box.clickedButton() == open)
@@ -10361,7 +10361,7 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
     const QString mpv = findMpv();
     if (mpv.isEmpty()) {
         ghost::Box::warning(this, "Ghost Engine",
-                             "mpv.exe wasn't found. Install Ghost Engine with install.bat first.");
+                             T("mpv.exe wasn't found. Install Ghost Engine with install.bat first."));
         return;
     }
     QStringList args{QStringLiteral("--input-ipc-server=%1").arg(MpvClient::kPipe),
@@ -10463,10 +10463,10 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
         // ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION (4551): an Application
         // Control policy, Smart App Control on a home PC, refused it.
         if (error == 4551 || smartAppControlOn())
-            toastWithAction("Windows' Smart App Control blocked mpv, so nothing can play.", "Why?",
+            toastWithAction(T("Windows' Smart App Control blocked mpv, so nothing can play."), T("Why?"),
                             [this] { explainSmartAppControl(); }, 8000);
         else
-            toast("mpv couldn't be started. Try again, or reinstall Ghost Engine.");
+            toast(T("mpv couldn't be started. Try again, or reinstall Ghost Engine."));
     }
 }
 
@@ -11014,7 +11014,7 @@ void MainWindow::offerNextVideo(bool count)
             const int s = int(at);
             const QString clock = s >= 3600 ? QStringLiteral("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, QLatin1Char('0')).arg(s % 60, 2, 10, QLatin1Char('0'))
                                             : QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QLatin1Char('0'));
-            toast(QStringLiteral("The video's connection dropped at %1; picking it up again").arg(clock));
+            toast(T("The video's connection dropped at %1; picking it up again").arg(clock));
             return;
         }
     }
@@ -11588,12 +11588,12 @@ void MainWindow::refreshWatching()
     m_ytClient.watching(m_watchingId, [this, id = m_watchingId](const ytmusic::Client::Watching &now) {
         if (id != m_watchingId || now.count < 0)
             return;
-        const QString what = now.live ? QStringLiteral(" watching now") : QStringLiteral(" views");
+        const QString what = now.live ? T(" watching now") : T(" views");
         const auto line = [&](const QString &count) {
             return now.started.isEmpty() ? count + what : count + what + QStringLiteral("  ·  ") + now.started;
         };
         m_watchingShort = line(VideoPage::compactCount(now.count));
-        m_watchingFull = line(QLocale(QLocale::English).toString(now.count));
+        m_watchingFull = line((lang::turkish() ? QLocale(QLocale::Turkish) : QLocale(QLocale::English)).toString(now.count));
         m_videoPage->setMeta(m_watchingShort, m_watchingFull);
         if (!now.live) {   // it has ended: these are its last words
             m_watchingTimer.stop();
@@ -11648,7 +11648,7 @@ void MainWindow::describeVideo(const QString &id)
                     known = known || t.first == lang;
                 if (!known) {
                     const QLocale locale(lang);
-                    QString name = locale.language() == QLocale::C ? lang : QLocale::languageToString(locale.language());
+                    QString name = locale.language() == QLocale::C ? lang : T(QLocale::languageToString(locale.language()));
                     if (lang.contains(QLatin1Char('-')))
                         name += QStringLiteral(" (%1)").arg(lang.section(QLatin1Char('-'), 1));   // zh-Hans, zh-Hant
                     tracks.append({lang, name});
@@ -11662,7 +11662,7 @@ void MainWindow::describeVideo(const QString &id)
         const QString text = newline < 0 ? QString() : printed.mid(newline + 1);
         // Short ("607K views · 1 day ago"), the whole when the box is opened
         // (Batin, 2026-11-21).
-        const QLocale english(QLocale::English);
+        const QLocale english(lang::turkish() ? QLocale::Turkish : QLocale::English);
         QStringList meta, full;
         bool counted = false;
         // On air: who watches now, not everyone who has (Batin, 2026-12-24:
@@ -11670,11 +11670,11 @@ void MainWindow::describeVideo(const QString &id)
         const bool onAir = facts.value(6).trimmed() == QLatin1String("is_live");
         const qlonglong views = facts.value(onAir ? 5 : 0).trimmed().toLongLong(&counted);
         if (counted && onAir) {
-            meta << VideoPage::compactCount(views) + " watching now";
-            full << english.toString(views) + " watching now";
+            meta << VideoPage::compactCount(views) + T(" watching now");
+            full << english.toString(views) + T(" watching now");
         } else if (counted) {
-            meta << VideoPage::compactCount(views) + (views == 1 ? " view" : " views");
-            full << english.toString(views) + (views == 1 ? " view" : " views");
+            meta << VideoPage::compactCount(views) + (views == 1 ? T(" view") : T(" views"));
+            full << english.toString(views) + (views == 1 ? T(" view") : T(" views"));
         }
         // The moment it came out when YouTube gives it: the day alone (and
         // YouTube's, not here) made a video some hours old "1 day ago".
@@ -11686,19 +11686,19 @@ void MainWindow::describeVideo(const QString &id)
             const qint64 minutes = timed && at > 0 ? qMax<qint64>(0, (QDateTime::currentSecsSinceEpoch() - at) / 60) : -1;
             const qint64 days = minutes >= 0 ? minutes / 1440 : date.daysTo(QDate::currentDate());
             const auto ago = [](qint64 n, const char *unit) {
-                return QStringLiteral("%1 %2%3 ago").arg(n).arg(QLatin1String(unit)).arg(n == 1 ? "" : "s");
+                return T("%1 %2%3 ago").arg(n).arg(T(unit)).arg(n == 1 ? QString() : T("s"));
             };
             const QString age = minutes >= 0 && minutes < 60 ? ago(qMax<qint64>(1, minutes), "minute")
                               : minutes >= 0 && minutes < 1440 ? ago(minutes / 60, "hour") : QString();
             if (onAir) {
-                const QString began = age.isEmpty() ? QStringLiteral("Started streaming on ") + english.toString(date, QStringLiteral("MMM d"))
-                                                    : QStringLiteral("Started streaming ") + age;
+                const QString began = age.isEmpty() ? T("Started streaming on ") + english.toString(date, T("MMM d"))
+                                                    : T("Started streaming ") + age;
                 meta << began;
                 full << began;
             } else {
-                meta << (!age.isEmpty() ? age : days <= 0 ? QStringLiteral("today") : days < 7 ? ago(days, "day")
+                meta << (!age.isEmpty() ? age : days <= 0 ? T("today") : days < 7 ? ago(days, "day")
                          : days < 31 ? ago(days / 7, "week") : days < 365 ? ago(days / 30, "month") : ago(days / 365, "year"));
-                full << english.toString(date, QStringLiteral("MMM d, yyyy"));
+                full << english.toString(date, T("MMM d, yyyy"));
             }
         }
         m_videoPage->setDescription(text, meta.join(QStringLiteral("  ·  ")), full.join(QStringLiteral("  ·  ")));
@@ -11852,30 +11852,30 @@ void MainWindow::fillCurious(SongInfoDialog *dialog)
             if (m.value("video-params/w").toInt() > 0) {
                 const double fps = m.value("estimated-vf-fps").toDouble() > 0 ? m.value("estimated-vf-fps").toDouble()
                                                                              : m.value("container-fps").toDouble();
-                add("Picture", QStringLiteral("%1 x %2%3").arg(m.value("video-params/w").toInt()).arg(m.value("video-params/h").toInt())
-                                   .arg(fps > 0 ? QStringLiteral(" at %1 fps").arg(fps, 0, 'f', fps < 30 && qRound(fps) != fps ? 2 : 0) : QString()));
-                add("Video codec", m.value("video-codec").toString());
-                add("Video bitrate", kbps(m.value("video-bitrate")));
+                add(T("Picture"), QStringLiteral("%1 x %2%3").arg(m.value("video-params/w").toInt()).arg(m.value("video-params/h").toInt())
+                                   .arg(fps > 0 ? T(" at %1 fps").arg(fps, 0, 'f', fps < 30 && qRound(fps) != fps ? 2 : 0) : QString()));
+                add(T("Video codec"), m.value("video-codec").toString());
+                add(T("Video bitrate"), kbps(m.value("video-bitrate")));
                 const QString hw = m.value("hwdec-current").toString();
-                add("Decoding", hw.isEmpty() || hw == QLatin1String("no") ? QStringLiteral("Processor (software)")
-                                                                          : QStringLiteral("Graphics card (%1)").arg(hw));
-                add("Frames dropped", QStringLiteral("%1 shown late, %2 by the decoder")
+                add(T("Decoding"), hw.isEmpty() || hw == QLatin1String("no") ? T("Processor (software)")
+                                                                          : T("Graphics card (%1)").arg(hw));
+                add(T("Frames dropped"), T("%1 shown late, %2 by the decoder")
                                           .arg(m.value("frame-drop-count").toInt()).arg(m.value("decoder-frame-drop-count").toInt()));
             }
             QString sound = m.value("audio-codec-name").toString();
             if (m.value("audio-params/samplerate").toInt() > 0)
                 sound += QStringLiteral(", %1 kHz").arg(m.value("audio-params/samplerate").toDouble() / 1000.0, 0, 'g', 3);
             if (m.value("audio-params/channel-count").toInt() > 0)
-                sound += m.value("audio-params/channel-count").toInt() == 2 ? QStringLiteral(", stereo")
-                         : m.value("audio-params/channel-count").toInt() == 1 ? QStringLiteral(", mono")
-                         : QStringLiteral(", %1 channels").arg(m.value("audio-params/channel-count").toInt());
-            add("Sound", sound);
-            add("Sound bitrate", kbps(m.value("audio-bitrate")));
+                sound += m.value("audio-params/channel-count").toInt() == 2 ? T(", stereo")
+                         : m.value("audio-params/channel-count").toInt() == 1 ? T(", mono")
+                         : T(", %1 channels").arg(m.value("audio-params/channel-count").toInt());
+            add(T("Sound"), sound);
+            add(T("Sound bitrate"), kbps(m.value("audio-bitrate")));
             if (!m.value("demuxer-cache-duration").isNull())
-                add("Loaded ahead", QStringLiteral("%1 s").arg(m.value("demuxer-cache-duration").toDouble(), 0, 'f', 1));
-            add("Container", m.value("file-format").toString());
-            add("Format asked", m.value("ytdl-format").toString());
-            add("Sound output", m.value("current-ao").toString());
+                add(T("Loaded ahead"), QStringLiteral("%1 s").arg(m.value("demuxer-cache-duration").toDouble(), 0, 'f', 1));
+            add(T("Container"), m.value("file-format").toString());
+            add(T("Format asked"), m.value("ytdl-format").toString());
+            add(T("Sound output"), m.value("current-ao").toString());
             alive->setCurious(rows);
         });
     }
@@ -11889,7 +11889,7 @@ void MainWindow::showSongInfo(const QString &target, const QString &title, const
     auto *dialog = new SongInfoDialog(title, artist, this);
     QPointer<SongInfoDialog> alive(dialog);
     if (video)
-        dialog->setKicker(QStringLiteral("VIDEO"));
+        dialog->setKicker(T("VIDEO"));
     if (playing && m_mpv.connected()) {
         // Kept up while open: what is loaded ahead and the dropped frames move.
         fillCurious(dialog);
@@ -12174,7 +12174,7 @@ void MainWindow::setQueueOpen(bool open)
     if (open) {
         refreshQueue();
         if (!panelFits())
-            toast("Make the window wider to see the queue");
+            toast(T("Make the window wider to see the queue"));
     }
 }
 
@@ -12213,8 +12213,8 @@ void MainWindow::refreshQueue()
             rows << r;
         }
         if (rows.isEmpty())
-            rows << header(ListeningStats::keepsHistory() ? QStringLiteral("Nothing played yet")
-                                                          : QStringLiteral("History is off (Settings > Privacy)"));
+            rows << header(ListeningStats::keepsHistory() ? T("Nothing played yet")
+                                                          : T("History is off (Settings > Privacy)"));
         m_queuePanel->setRecent(rows);
         return;
     }
@@ -12247,7 +12247,7 @@ void MainWindow::refreshQueue()
     if (pos >= 0 && pos < entries.size()) {
         // Songs only: a video list's rest is its channel's or YouTube's.
         const bool songs = m_mpv.property("user-data/ghost/audio").toBool() && pos + 1 < entries.size();
-        rows << header(QStringLiteral("Now playing"), songs ? QStringLiteral("Save as playlist") : QString());
+        rows << header(T("Now playing"), songs ? T("Save as playlist") : QString());
         rows << song(pos);
     }
     QList<Row> queued, rest;
@@ -12259,18 +12259,18 @@ void MainWindow::refreshQueue()
             rest << song(i);
     }
     if (!queued.isEmpty()) {
-        rows << header(QStringLiteral("Next in queue"), QStringLiteral("Clear queue"));
+        rows << header(T("Next in queue"), T("Clear queue"));
         rows.last().queued = true;   // a drop below it queues the song
         rows << queued;
     }
     if (!rest.isEmpty()) {
         const QString list = playingListPath();
         const QString name = list.isEmpty() ? QString() : Playlist::peek(list).name;
-        rows << header(name.isEmpty() ? QStringLiteral("Next up") : QStringLiteral("Next from: ") + name);
+        rows << header(name.isEmpty() ? T("Next up") : T("Next from: ") + name);
         rows << rest;
     }
     if (rows.isEmpty())
-        rows << header(QStringLiteral("Nothing is playing"));
+        rows << header(T("Nothing is playing"));
     m_queuePanel->setQueue(rows);
 }
 
@@ -12628,7 +12628,7 @@ void MainWindow::keepFrameStyle()
 
 void MainWindow::addFolder()
 {
-    const QString folder = QFileDialog::getExistingDirectory(this, "Add a folder with playlists");
+    const QString folder = QFileDialog::getExistingDirectory(this, T("Add a folder with playlists"));
     if (folder.isEmpty())
         return;
     m_library.addFolder(folder);
@@ -12705,8 +12705,8 @@ void MainWindow::openSearchPopup()
             }
         };
     }
-    m_searchPopup->open(m_search->text(), m_youtubeLayout ? QStringLiteral("Search YouTube")
-                                                          : QStringLiteral("What do you want to play?"));
+    m_searchPopup->open(m_search->text(), m_youtubeLayout ? T("Search YouTube")
+                                                          : T("What do you want to play?"));
 }
 
 void MainWindow::setSearchMiddle(bool middle)
@@ -12733,7 +12733,7 @@ void MainWindow::playFound(const QVector<ytmusic::Item> &items, const QString &n
     const QString path = dir + '/' + QString::fromLatin1(QCryptographicHash::hash(body, QCryptographicHash::Sha1).toHex().left(16)) + QStringLiteral(".m3u");
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(body) != body.size()) {
-        toast("Couldn't start it: the search list couldn't be written.");
+        toast(T("Couldn't start it: the search list couldn't be written."));
         return;
     }
     file.close();
@@ -12752,17 +12752,17 @@ void MainWindow::saveFound(const QString &name, const QVector<ytmusic::Item> &it
     const bool radio = name.startsWith(QStringLiteral("Ghost Engine Radio #"));
     const QString path = m_library.createPlaylist(name, QString(), radio);
     if (path.isEmpty()) {
-        ghost::Box::warning(this, "Save to library", "The playlist couldn't be made.");
+        ghost::Box::warning(this, T("Save to library"), T("The playlist couldn't be made."));
         return;
     }
     QVector<PlaylistEntry> entries;
     for (const ytmusic::Item &it : items)
         entries << PlaylistEntry{it.lineTitle(), it.target(), {}};
     if (!Playlist::append(path, entries)) {
-        ghost::Box::warning(this, "Save to library", "The playlist file couldn't be written.");
+        ghost::Box::warning(this, T("Save to library"), T("The playlist file couldn't be written."));
         return;
     }
-    toast(QStringLiteral("Saved to your library: %1").arg(name));
+    toast(T("Saved to your library: %1").arg(name));
     m_searchPage->markSaved();
     reopenAfter(path);
 }
@@ -12773,22 +12773,22 @@ void MainWindow::foundMenu(const QVector<ytmusic::Item> &items, const QPoint &gl
         return;
     const bool videos = items.first().kind == ytmusic::Kind::Video;
     FadingMenu menu(this);
-    menu.addAction(items.size() > 1 ? QStringLiteral("Play these %1").arg(items.size()) : QStringLiteral("Play"), this,
+    menu.addAction(items.size() > 1 ? T("Play these %1").arg(items.size()) : T("Play"), this,
                    [this, items, videos] {
                        m_startSeconds = videos ? keptSecond(items.first().id) : 0;
-                       playFound(items, items.size() > 1 ? QStringLiteral("Search: %1").arg(m_searchPage->query()) : items.first().title, 0, false, !videos); });
+                       playFound(items, items.size() > 1 ? T("Search: %1").arg(m_searchPage->query()) : items.first().title, 0, false, !videos); });
     if (items.size() == 1 && videos && !items.first().id.isEmpty()) {
         const ytmusic::Item it = items.first();
-        menu.addAction("Open in new tab", this, [this, it] {
+        menu.addAction(T("Open in new tab"), this, [this, it] {
             openInTab(VideoTab{it.target(), it.id, it.title, it.artist, QString(), 0});
         });
     }
     if (items.size() == 1 && !videos)
-        menu.addAction("Play with its radio", this, [this, items] { m_searchPage->playRadio(items.first()); });
+        menu.addAction(T("Play with its radio"), this, [this, items] { m_searchPage->playRadio(items.first()); });
     if (items.size() == 1 && !videos && !items.first().artist.isEmpty())
-        menu.addAction("Go to artist", this, [this, artist = items.first().artist] { goToArtist(artist); });
+        menu.addAction(T("Go to artist"), this, [this, artist = items.first().artist] { goToArtist(artist); });
     if (items.size() == 1 && !videos && !items.first().id.isEmpty())
-        menu.addAction("Show on my profile", this, [this, it = items.first()] {
+        menu.addAction(T("Show on my profile"), this, [this, it = items.first()] {
             setProfileSong(it.target(), it.title, it.artist, QString());
         });
     {
@@ -12796,14 +12796,14 @@ void MainWindow::foundMenu(const QVector<ytmusic::Item> &items, const QPoint &gl
         QVector<PlaylistEntry> picked;
         for (const ytmusic::Item &it : items)
             picked << PlaylistEntry{it.lineTitle(), it.target(), {}};
-        menu.addAction("Add to queue", this, [this, picked] { queueSongs(picked, false); });
-        menu.addAction("Play next", this, [this, picked] { queueSongs(picked, true); });
+        menu.addAction(T("Add to queue"), this, [this, picked] { queueSongs(picked, false); });
+        menu.addAction(T("Play next"), this, [this, picked] { queueSongs(picked, true); });
         if (picked.size() == 1 && items.first().kind == ytmusic::Kind::Song)
             neverAction(&menu, picked.first().target, picked.first().title);
     }
     if (items.size() == 1 && !items.first().id.isEmpty() && items.first().kind != ytmusic::Kind::Playlist) {
         const QString id = items.first().id;
-        menu.addAction(videos ? "Copy video link" : "Copy song link", this, [this, id, videos] { copyLink(id, !videos); });
+        menu.addAction(videos ? T("Copy video link") : T("Copy song link"), this, [this, id, videos] { copyLink(id, !videos); });
     }
     if (videos) {
         bool allKept = true;
@@ -12812,14 +12812,14 @@ void MainWindow::foundMenu(const QVector<ytmusic::Item> &items, const QPoint &gl
             kept.insert(it.id);
         for (const ytmusic::Item &it : items)
             allKept = allKept && kept.contains(it.id);
-        menu.addAction(allKept ? QStringLiteral("Remove from Watch later") : QStringLiteral("Save to Watch later"), this,
+        menu.addAction(allKept ? T("Remove from Watch later") : T("Save to Watch later"), this,
                        [this, items, allKept] { setWatchLater(items, !allKept); });
     }
     if (items.size() == 1 && videos && rating(items.first().id) == 1)
-        menu.addAction("Remove from Liked videos", this, [this, id = items.first().id] { unlikeVideo(id); });
+        menu.addAction(T("Remove from Liked videos"), this, [this, id = items.first().id] { unlikeVideo(id); });
     if (items.size() == 1 && videos && !items.first().channelId.isEmpty()) {
         const ytmusic::Item it = items.first();
-        menu.addAction(QStringLiteral("Go to %1").arg(it.artist.isEmpty() ? QStringLiteral("the channel") : it.artist), this,
+        menu.addAction(T("Go to %1").arg(it.artist.isEmpty() ? T("the channel") : it.artist), this,
                        [this, it] {
             showYouTube();
             markYouTubeMenu(-1, -1, it.channelId);
@@ -12829,28 +12829,28 @@ void MainWindow::foundMenu(const QVector<ytmusic::Item> &items, const QPoint &gl
     if (items.size() == 1 && videos && !items.first().channelId.isEmpty()) {
         const ytmusic::Item it = items.first();
         const bool on = follows(it.channelId);
-        menu.addAction(on ? QStringLiteral("Unfollow %1").arg(it.artist) : QStringLiteral("Follow %1").arg(it.artist), this,
+        menu.addAction(on ? T("Unfollow %1").arg(it.artist) : T("Follow %1").arg(it.artist), this,
                        [this, it, on] { setFollowing(it.channelId, it.artist, !on); });
         if (m_searchPage->onHome())
-            menu.addAction("Not interested", this, [this, it] {
+            menu.addAction(T("Not interested"), this, [this, it] {
                 m_interests.notInterested(it);
                 m_searchPage->putAway(it.id);
-                toast("Noted: less like this on your home");
+                toast(T("Noted: less like this on your home"));
             });
         if (!on)
-            menu.addAction(QStringLiteral("Show less from %1").arg(it.artist), this,
+            menu.addAction(T("Show less from %1").arg(it.artist), this,
                            [this, it] { m_searchPage->showLess(it.channelId); });
     }
-    QMenu *to = menu.addFading(items.size() > 1 ? QStringLiteral("Add %1 songs to playlist").arg(items.size()) : QStringLiteral("Add to playlist"));
+    QMenu *to = menu.addFading(items.size() > 1 ? T("Add %1 songs to playlist").arg(items.size()) : T("Add to playlist"));
     QVector<PlaylistEntry> entries;
     for (const ytmusic::Item &it : items)
         entries << PlaylistEntry{it.lineTitle(), it.target(), {}};
     fillAddTo(to, entries, QString(), videos);
     // On the History page (Batin, 2026-11-21): as the profile's X.
-    if (items.size() == 1 && videos && !items.first().id.isEmpty() && m_searchPage->showingVideos(QStringLiteral("History"))) {
+    if (items.size() == 1 && videos && !items.first().id.isEmpty() && m_searchPage->showingVideos(T("History"))) {
         const ytmusic::Item it = items.first();
         menu.addSeparator();
-        menu.addAction("Remove from history", this, [this, it] { forgetPlay(it.id, it.title, it.artist); });
+        menu.addAction(T("Remove from history"), this, [this, it] { forgetPlay(it.id, it.title, it.artist); });
     }
     menu.exec(global);
 }
@@ -12882,8 +12882,8 @@ void MainWindow::setNotify(const QString &channelId, const QString &name, bool o
         QSettings().setValue("youtube/notifySeen", seen);
         checkNotifications();   // learns what it has now
     }
-    toast(on ? QStringLiteral("You'll be told about new videos from %1").arg(name)
-             : QStringLiteral("No more notifications from %1").arg(name));
+    toast(on ? T("You'll be told about new videos from %1").arg(name)
+             : T("No more notifications from %1").arg(name));
     if (m_videoChannelId == channelId)
         m_videoPage->setNotify(on);
 }
@@ -12922,9 +12922,9 @@ void MainWindow::checkNotifications()
             settings.setValue("youtube/notifications", QJsonDocument(news).toJson(QJsonDocument::Compact));
             refreshBell();
             if (added == 1)
-                toast(QStringLiteral("New from %1: %2").arg(lastChannel, lastTitle));
+                toast(T("New from %1: %2").arg(lastChannel, lastTitle));
             else if (added > 1)
-                toast(QStringLiteral("%1 new videos from the channels you get notified about").arg(added));
+                toast(T("%1 new videos from the channels you get notified about").arg(added));
         });
     }
 }
@@ -12953,7 +12953,7 @@ void MainWindow::refreshBell()
     for (const QJsonValue &v : QJsonDocument::fromJson(QSettings().value("youtube/notifications").toByteArray()).array())
         unread += v.toObject().value("unread").toBool();
     m_bellDot->setVisible(unread > 0);
-    m_bellButton->setToolTip(unread ? QStringLiteral("Notifications: %1 new").arg(unread) : QStringLiteral("Notifications"));
+    m_bellButton->setToolTip(unread ? T("Notifications: %1 new").arg(unread) : T("Notifications"));
 }
 
 // The wheel over a menu stays there: what the menu leaves over, Windows
@@ -13084,8 +13084,8 @@ void MainWindow::showNotifications()
         menu.close();
     };
     panel->setNotices(notices, notifyChannels().isEmpty()
-                                   ? QStringLiteral("No notifications. Turn on a channel's bell, next to Follow under its video.")
-                                   : QStringLiteral("No new videos yet from the channels with their bell on."));
+                                   ? T("No notifications. Turn on a channel's bell, next to Follow under its video.")
+                                   : T("No new videos yet from the channels with their bell on."));
     // Down to the screen's edge at most, and no taller than YouTube's.
     const QPoint under = m_bellButton->mapToGlobal(QPoint(m_bellButton->width(), m_bellButton->height() + 4));
     const int room = screen()->availableGeometry().bottom() - under.y() - 24;
@@ -13186,8 +13186,8 @@ void MainWindow::fillYtPlaylists()
             continue;
         auto *tile = new QListWidgetItem(all[i].name);
         tile->setData(tiles::kIndexRole, i);
-        tile->setData(tiles::kSubtitleRole, QStringLiteral("Playlist"));
-        tile->setData(tiles::kBadgeRole, all[i].count == 1 ? QStringLiteral("1 video") : QStringLiteral("%1 videos").arg(all[i].count));
+        tile->setData(tiles::kSubtitleRole, T("Playlist"));
+        tile->setData(tiles::kBadgeRole, all[i].count == 1 ? T("1 video") : T("%1 videos").arg(all[i].count));
         tile->setData(tiles::kMoreRole, true);
         m_ytPlaylistsGrid->addItem(tile);
     }
@@ -13200,12 +13200,12 @@ void MainWindow::playlistTileMenu(int index, const QPoint &global)
         return;
     const Playlist p = all[index];
     FadingMenu menu(this);
-    menu.addAction("Play", this, [this, p] { play(p.path); });
-    menu.addAction("Shuffle", this, [this, p] { play(p.path, true); });
-    menu.addAction("Add to queue", this, [this, p] { queueSongs(p.readEntries(), false); });
-    menu.addAction("Play next", this, [this, p] { queueSongs(p.readEntries(), true); });
+    menu.addAction(T("Play"), this, [this, p] { play(p.path); });
+    menu.addAction(T("Shuffle"), this, [this, p] { play(p.path, true); });
+    menu.addAction(T("Add to queue"), this, [this, p] { queueSongs(p.readEntries(), false); });
+    menu.addAction(T("Play next"), this, [this, p] { queueSongs(p.readEntries(), true); });
     menu.addSeparator();
-    menu.addAction("Remove from library", this, [this, index] {
+    menu.addAction(T("Remove from library"), this, [this, index] {
         deletePlaylist(index);
         fillYtPlaylists();
     });
@@ -13217,8 +13217,8 @@ void MainWindow::showLikedVideos()
     showYouTube();
     markYouTubeMenu(4);
     const QVector<ytmusic::Item> items = likedVideos();
-    m_searchPage->showVideos(items.isEmpty() ? QStringLiteral("Liked videos: nothing yet. Press Like under a video.")
-                                             : QStringLiteral("Liked videos"), items);
+    m_searchPage->showVideos(items.isEmpty() ? T("Liked videos: nothing yet. Press Like under a video.")
+                                             : T("Liked videos"), items);
 }
 
 void MainWindow::unlikeVideo(const QString &id)
@@ -13234,9 +13234,9 @@ void MainWindow::unlikeVideo(const QString &id)
     settings.setValue("youtube/likedVideos", QJsonDocument(kept).toJson(QJsonDocument::Compact));
     if (m_ratedId == id)
         m_videoPage->setRating(0);
-    if (m_searchPage->showingVideos(QStringLiteral("Liked videos")))
+    if (m_searchPage->showingVideos(T("Liked videos")))
         showLikedVideos();
-    toast(QStringLiteral("Removed from Liked videos"));
+    toast(T("Removed from Liked videos"));
 }
 
 int MainWindow::rating(const QString &id)
@@ -13254,13 +13254,13 @@ void MainWindow::forgetPlay(const QString &id, const QString &title, const QStri
         return;
     forgetWatched(id);
     refreshProfile();
-    if (m_searchPage->showingVideos(QStringLiteral("History"))) {
+    if (m_searchPage->showingVideos(T("History"))) {
         const int at = m_searchPage->homeScroll();
         showVideoHistory();
         m_searchPage->setHomeScroll(at);
     }
-    toast(removed == 1 ? QStringLiteral("Removed from history: %1").arg(title)
-                       : QStringLiteral("Removed from history: %1 (%2 plays)").arg(title).arg(removed));
+    toast(removed == 1 ? T("Removed from history: %1").arg(title)
+                       : T("Removed from history: %1 (%2 plays)").arg(title).arg(removed));
 }
 
 
@@ -13310,7 +13310,7 @@ void MainWindow::openInTab(const VideoTab &tab)
     syncTabs();
     for (int i = 0; i < m_tabStrip->tabs.size(); ++i)
         if (m_tabStrip->tabs[i].target == tab.target) {
-            toast(i == m_tabStrip->current ? QStringLiteral("That's what plays") : QStringLiteral("Already in a tab"));
+            toast(i == m_tabStrip->current ? T("That's what plays") : T("Already in a tab"));
             return;
         }
     const bool video = m_mpv.connected() && !m_mpv.property("path").toString().isEmpty() &&
@@ -13322,7 +13322,7 @@ void MainWindow::openInTab(const VideoTab &tab)
     }
     m_tabStrip->tabs << tab;
     tabsChanged();
-    toast(QStringLiteral("Opened in a new tab"));
+    toast(T("Opened in a new tab"));
 }
 
 void MainWindow::pickTab(int index)
@@ -13372,7 +13372,7 @@ void MainWindow::pickTab(int index)
     item.artist = tab.channel;
     if (item.id.isEmpty()) {
         m_startSeconds = 0;
-        toast(QStringLiteral("This tab's video couldn't be found."));
+        toast(T("This tab's video couldn't be found."));
         return;
     }
     playFound({item}, tab.title, 0, false, false);
@@ -13507,21 +13507,21 @@ void MainWindow::tabMenu(int index, const QPoint &global)
         return;
     const VideoTab tab = m_tabStrip->tabs[index];
     FadingMenu menu(this);
-    menu.addAction(index == m_tabStrip->current ? QStringLiteral("Go to video") : QStringLiteral("Play"), this,
+    menu.addAction(index == m_tabStrip->current ? T("Go to video") : T("Play"), this,
                    [this, index] { pickTab(index); });
     if (!tab.id.isEmpty())
-        menu.addAction("Copy video link", this, [this, id = tab.id] { copyLink(id, false); });
+        menu.addAction(T("Copy video link"), this, [this, id = tab.id] { copyLink(id, false); });
     menu.addSeparator();
-    menu.addAction("Close tab", this, [this, index] { closeTab(index); });
+    menu.addAction(T("Close tab"), this, [this, index] { closeTab(index); });
     if (m_tabStrip->tabs.size() > 1)
-        menu.addAction("Close other tabs", this, [this, index] {
+        menu.addAction(T("Close other tabs"), this, [this, index] {
             const VideoTab keep = m_tabStrip->tabs[index];
             const bool wasPlaying = index == m_tabStrip->current;
             m_tabStrip->tabs = {keep};
             m_tabStrip->current = wasPlaying ? 0 : -1;
             tabsChanged();
         });
-    menu.addAction("Close all tabs", this, [this] {
+    menu.addAction(T("Close all tabs"), this, [this] {
         m_tabStrip->tabs.clear();
         m_tabStrip->current = -1;
         tabsChanged();
@@ -13698,7 +13698,7 @@ void MainWindow::showAllTabs(const QPoint &belowRight)
     auto *box = new QVBoxLayout(body);
     box->setContentsMargins(8, 10, 8, 8);
     box->setSpacing(4);
-    auto *head = new QLabel(QStringLiteral("Tabs  ·  %1").arg(m_tabStrip->tabs.size()));
+    auto *head = new QLabel(T("Tabs  ·  %1").arg(m_tabStrip->tabs.size()));
     head->setContentsMargins(8, 0, 0, 2);
     box->addWidget(head);
     auto *list = new TabStrip(true);
@@ -13707,7 +13707,7 @@ void MainWindow::showAllTabs(const QPoint &belowRight)
         list->tabs = m_tabStrip->tabs;
         list->current = m_tabStrip->current;
         list->changed();
-        head->setText(QStringLiteral("Tabs  ·  %1").arg(m_tabStrip->tabs.size()));
+        head->setText(T("Tabs  ·  %1").arg(m_tabStrip->tabs.size()));
     };
     refill();
     auto *scroll = new QScrollArea;
@@ -13809,27 +13809,27 @@ void MainWindow::fillAddTo(QMenu *to, const QVector<PlaylistEntry> &entries, con
                 has << e.target;
             }
         if (adding.isEmpty()) {
-            toast(QStringLiteral("Already in %1").arg(target.name));
+            toast(T("Already in %1").arg(target.name));
             return;
         }
         if (!Playlist::append(path, adding)) {
-            ghost::Box::warning(this, "Add to playlist", "The playlist file couldn't be written.");
+            ghost::Box::warning(this, T("Add to playlist"), T("The playlist file couldn't be written."));
             return;
         }
         if (path == likedPath(false))
             likedOnTop(path, int(target.count));
-        toast(adding.size() == 1 ? QStringLiteral("Added to %1").arg(target.name)
-                                 : QStringLiteral("%1 songs added to %2").arg(adding.size()).arg(target.name));
+        toast(adding.size() == 1 ? T("Added to %1").arg(target.name)
+                                 : T("%1 songs added to %2").arg(adding.size()).arg(target.name));
         rescan();
     };
-    to->addAction("New playlist...", this, [this, addTo, videos] {
+    to->addAction(T("New playlist..."), this, [this, addTo, videos] {
         bool ok = false;
-        const QString name = ghost::getText(this, "New playlist", "Playlist name:", QLineEdit::Normal, QString(), &ok).trimmed();
+        const QString name = ghost::getText(this, T("New playlist"), T("Playlist name:"), QLineEdit::Normal, QString(), &ok).trimmed();
         if (!ok || name.isEmpty())
             return;
         const QString path = m_library.createPlaylist(name, QString(), false, !videos);
         if (path.isEmpty()) {
-            ghost::Box::warning(this, "New playlist", "The playlist couldn't be made.");
+            ghost::Box::warning(this, T("New playlist"), T("The playlist couldn't be made."));
             return;
         }
         addTo(path);
@@ -13872,12 +13872,12 @@ void MainWindow::likeMenu(const QString &target, const QString &title, const QPo
         return;
     FadingMenu menu(this);
     if (likedHas(target)) {
-        menu.addAction("Remove from Liked songs", this, [this, target, title] { toggleLiked(target, title); });
+        menu.addAction(T("Remove from Liked songs"), this, [this, target, title] { toggleLiked(target, title); });
     }
     neverAction(&menu, target, title);
     menu.addSeparator();
     QMenu *to = &menu;
-    to->addSection(QStringLiteral("Add to playlist"));
+    to->addSection(T("Add to playlist"));
     fillAddTo(to, {PlaylistEntry{title, target, {}}}, likedPath(false));
     menu.exec(global);
 }
@@ -13887,7 +13887,7 @@ void MainWindow::copyLink(const QString &id, bool song)
 {
     QGuiApplication::clipboard()->setText(song ? QStringLiteral("https://music.youtube.com/watch?v=") + id
                                                : QStringLiteral("https://www.youtube.com/watch?v=") + id);
-    toast(song ? QStringLiteral("Song link copied") : QStringLiteral("Video link copied"));
+    toast(song ? T("Song link copied") : T("Video link copied"));
 }
 
 void MainWindow::queueSongs(const QVector<PlaylistEntry> &songs, bool next)
@@ -13895,7 +13895,7 @@ void MainWindow::queueSongs(const QVector<PlaylistEntry> &songs, bool next)
     if (songs.isEmpty())
         return;
     if (!m_mpv.connected() || m_mpv.property("playlist-pos").toInt() < 0) {
-        toast("Play something first, then add to the queue.");
+        toast(T("Play something first, then add to the queue."));
         return;
     }
     const QVariantList entries = m_mpv.property("playlist").toList();
@@ -13915,11 +13915,11 @@ void MainWindow::queueSongs(const QVector<PlaylistEntry> &songs, bool next)
     }
     // A stream has no end to wait for: said, or it looks as if nothing came.
     if (m_mpv.property("user-data/ghost/live").toBool())
-        toast(QStringLiteral("Added. It plays when the stream ends, or press Next."));
+        toast(T("Added. It plays when the stream ends, or press Next."));
     else if (next)
-        toast(songs.size() == 1 ? QStringLiteral("Plays next") : QStringLiteral("%1 play next").arg(songs.size()));
+        toast(songs.size() == 1 ? T("Plays next") : T("%1 play next").arg(songs.size()));
     else
-        toast(songs.size() == 1 ? QStringLiteral("Added to queue") : QStringLiteral("%1 added to queue").arg(songs.size()));
+        toast(songs.size() == 1 ? T("Added to queue") : T("%1 added to queue").arg(songs.size()));
 }
 
 void MainWindow::syncQueue()
@@ -13979,9 +13979,9 @@ QString MainWindow::positionText()
     if (!m_mpv.connected())
         return {};
     if (playingQueued())
-        return QStringLiteral("From queue");
+        return T("From queue");
     if (m_autoplayTitles.contains(m_mpv.property("path").toString()))
-        return QStringLiteral("Autoplay");
+        return T("Autoplay");
     const QVariantList entries = m_mpv.property("playlist").toList();
     int added = 0;
     for (const QVariant &v : entries) {
@@ -14000,7 +14000,7 @@ QString MainWindow::positionText()
             if (m_queueIds.contains(entries[i].toMap().value("id").toLongLong()))
                 --number;
     }
-    return QStringLiteral("%1 of %2").arg(number).arg(count);
+    return T("%1 of %2").arg(number).arg(count);
 }
 
 bool MainWindow::playingQueued() const
@@ -14053,7 +14053,7 @@ void MainWindow::maybeAutoplay()
             ++added;
         }
         if (added > 0)
-            toast(QStringLiteral("Autoplay: songs like this one come next"));
+            toast(T("Autoplay: songs like this one come next"));
     });
 }
 
@@ -14149,21 +14149,21 @@ MainWindow::Place MainWindow::herePlace()
         };
     } else if (now == m_lyricsView) {
         p.key = QStringLiteral("lyrics");
-        p.title = QStringLiteral("Lyrics");
+        p.title = T("Lyrics");
         p.go = [this] {
             if (m_pages->currentWidget() != m_lyricsView)
                 toggleLyrics();
         };
     } else if (now == m_settings) {
         p.key = QStringLiteral("settings");
-        p.title = QStringLiteral("Settings");
+        p.title = T("Settings");
         p.go = [this] { showSettings(); };
     } else if (now == m_shortcutsScroll) {
         p.key = QStringLiteral("shortcuts");
         p.go = [this] { showShortcuts(); };
     } else if (now == m_profileScroll) {
         p.key = QStringLiteral("profile");
-        p.title = QStringLiteral("Profile");
+        p.title = T("Profile");
         p.go = [this] { showProfile(); };
     } else if (now == m_searchPage) {
         const QString text = m_search->text();
@@ -14202,7 +14202,7 @@ MainWindow::Place MainWindow::herePlace()
         };
     } else if (m_pages->currentIndex() == 0) {
         p.key = QStringLiteral("home");
-        p.title = QStringLiteral("Home");
+        p.title = T("Home");
         p.go = [this] { showHome(); };
     } else {
         const int index = m_pages->currentIndex();
@@ -14294,12 +14294,12 @@ QWidget *MainWindow::buildRecommended()
     m_recToggle = new QPushButton;
     m_recToggle->setObjectName("columnButton");
     m_recToggle->setCursor(Qt::PointingHandCursor);
-    m_recToggle->setToolTip("Show or hide songs recommended for this list");
+    m_recToggle->setToolTip(T("Show or hide songs recommended for this list"));
     theme::style(m_recToggle, "font-size: 12pt; font-weight: 700; color: @text;");
-    m_recRefresh = new QPushButton("Refresh");
+    m_recRefresh = new QPushButton(T("Refresh"));
     m_recRefresh->setObjectName("link");
     m_recRefresh->setCursor(Qt::PointingHandCursor);
-    m_recRefresh->setToolTip("Other songs");
+    m_recRefresh->setToolTip(T("Other songs"));
     m_recStatus = new QLabel;
     m_recStatus->setObjectName("heroInfo");
     head->addWidget(m_recToggle);
@@ -14312,11 +14312,11 @@ QWidget *MainWindow::buildRecommended()
     auto *recClose = new QPushButton(QString(QChar(0xE8BB)));
     recClose->setObjectName("glyph");
     recClose->setCursor(Qt::PointingHandCursor);
-    recClose->setToolTip("Turn off recommendations (Settings > Playback turns them back on)");
+    recClose->setToolTip(T("Turn off recommendations (Settings > Playback turns them back on)"));
     connect(recClose, &QPushButton::clicked, this, [this] {
         QSettings().setValue("recommended/shown", false);
         updateRecCard();
-        toast("Recommendations off. Settings > Playback turns them back on.");
+        toast(T("Recommendations off. Settings > Playback turns them back on."));
     });
     head->addSpacing(12);
     head->addWidget(recClose);
@@ -14393,16 +14393,16 @@ QWidget *MainWindow::buildRecommended()
             return;
         const int row = m_recList->row(item);
         FadingMenu menu(this);
-        menu.addAction("Add to this playlist", this, [this, row] { addRecommended(row); });
-        menu.addAction("Play with its radio", this, [this, row] { m_searchPage->playRadio(m_recShown.value(row)); });
-        menu.addAction("Go to artist", this, [this, row] { goToArtist(m_recShown.value(row).artist); });
-        menu.addAction("Don't play this song", this, [this, row] {
+        menu.addAction(T("Add to this playlist"), this, [this, row] { addRecommended(row); });
+        menu.addAction(T("Play with its radio"), this, [this, row] { m_searchPage->playRadio(m_recShown.value(row)); });
+        menu.addAction(T("Go to artist"), this, [this, row] { goToArtist(m_recShown.value(row).artist); });
+        menu.addAction(T("Don't play this song"), this, [this, row] {
             const ytmusic::Item song = m_recShown.value(row);
             setNever(song.target(), song.lineTitle(), true);
             showRecommended(false);   // another in its place
         });
         if (const QString artist = taste::mainArtist(m_recShown.value(row).lineTitle()); !artist.isEmpty())
-            menu.addAction("Don't play this artist", this, [this, artist] {
+            menu.addAction(T("Don't play this artist"), this, [this, artist] {
                 setNeverArtist(artist, true);
                 showRecommended(false);
             });
@@ -14424,7 +14424,7 @@ void MainWindow::updateRecCard()
 void MainWindow::setRecommendedOpen(bool open)
 {
     m_recOpen = open;
-    m_recToggle->setText(QStringLiteral("Recommended  %1").arg(open ? QStringLiteral("\u25BE") : QStringLiteral("\u25B8")));
+    m_recToggle->setText(T("Recommended  %1").arg(open ? QStringLiteral("\u25BE") : QStringLiteral("\u25B8")));
     m_recRefresh->setVisible(open);
     fitRecSheet();
 }
@@ -14501,13 +14501,13 @@ void MainWindow::loadRecommended(bool fresh, bool advance)
     m_recBox->show();
     updateRecCard();
     if (seed.isEmpty() && query.isEmpty()) {
-        m_recStatus->setText(entries.isEmpty() ? QStringLiteral("Add a song first: they are found from its radio.")
-                                               : QStringLiteral("Nothing more to find."));
+        m_recStatus->setText(entries.isEmpty() ? T("Add a song first: they are found from its radio.")
+                                               : T("Nothing more to find."));
         m_recList->clear();
         fitRecSheet();
         return;
     }
-    m_recStatus->setText("Finding songs...");
+    m_recStatus->setText(T("Finding songs..."));
     const int serial = ++m_recSerial;
     const QString forList = m_recFor;
     const auto askRadio = [this, serial, forList, advance](const QString &id) {
@@ -14574,12 +14574,12 @@ void MainWindow::showRecommended(bool refresh)
         row->setData(tiles::kArtistRole, it.artist);
         row->setData(tiles::kNumberRole, QString::number(i + 1));
         row->setData(tiles::kDurationRole, it.duration.isEmpty() ? QStringLiteral(" ") : it.duration);
-        row->setToolTip("Double-click to play, + to add to this playlist");
+        row->setToolTip(T("Double-click to play, + to add to this playlist"));
         m_recList->addItem(row);
     }
     fitRecSheet();
-    m_recStatus->setText(m_recShown.isEmpty() ? QStringLiteral("Nothing found this time.")
-                                              : QStringLiteral("Based on the songs at the end of this list"));
+    m_recStatus->setText(m_recShown.isEmpty() ? T("Nothing found this time.")
+                                              : T("Based on the songs at the end of this list"));
     m_recBox->show();
     updateRecCard();
     // Too few left for the next Refresh: ask further back now.
@@ -14594,10 +14594,10 @@ void MainWindow::addRecommended(int row)
     const ytmusic::Item song = m_recShown[row];
     const QString path = m_library.playlists()[m_open].path;
     if (!Playlist::append(path, {PlaylistEntry{song.lineTitle(), song.target(), {}}})) {
-        toast("The playlist couldn't be written.");
+        toast(T("The playlist couldn't be written."));
         return;
     }
-    toast(QStringLiteral("Added to %1").arg(m_library.playlists()[m_open].name));
+    toast(T("Added to %1").arg(m_library.playlists()[m_open].name));
     // The list shows it at its end; this one's place takes the next.
     rescan();
 }
@@ -14611,10 +14611,10 @@ void MainWindow::showDescription()
     const QString text = m_library.playlists()[m_open].description;
     // On the open header only, and not in the slim bar it folds into.
     const bool room = m_playlistCover->height() > 200 * theme::zoom();
-    const QString shown = text.isEmpty() ? QStringLiteral("Add a description") : QString(text).replace('\n', QStringLiteral("  "));
+    const QString shown = text.isEmpty() ? T("Add a description") : QString(text).replace('\n', QStringLiteral("  "));
     m_playlistDesc->setText(QFontMetrics(m_playlistDesc->font()).elidedText(shown, Qt::ElideRight, qMax(60, m_playlistCover->width() - static_cast<PlaylistHeader *>(m_playlistCover)->coverRect().right() - 60)));
-    m_playlistDesc->setToolTip(text.isEmpty() ? QStringLiteral("Click to add a description")
-                                              : text + QStringLiteral("\n\nClick to edit"));
+    m_playlistDesc->setToolTip(text.isEmpty() ? T("Click to add a description")
+                                              : text + T("\n\nClick to edit"));
     theme::style(m_playlistDesc, text.isEmpty() ? "color: @muted; font-style: italic;" : "color: @textSoft;");
     m_playlistDesc->setVisible(room);
 }
@@ -14626,12 +14626,12 @@ void MainWindow::editDescription(int index)
         return;
     const QString path = all[index].path;
     bool ok = false;
-    const QString text = ghost::getMultiLineText(this, "Description", QStringLiteral("A few words about %1:").arg(all[index].name),
+    const QString text = ghost::getMultiLineText(this, T("Description"), T("A few words about %1:").arg(all[index].name),
                                                         all[index].description, &ok);
     if (!ok)
         return;
     if (!Playlist::writeDescription(path, text.left(300))) {
-        toast("The playlist file couldn't be written.");
+        toast(T("The playlist file couldn't be written."));
         return;
     }
     rescan();
@@ -14645,42 +14645,42 @@ void MainWindow::setPrivateSession(bool on)
     m_settings->setPrivate(on);
     m_nowPlaying->setPrivate(on);
     SearchPopup::setPrivate(on);
-    m_profileButton->setToolTip(on ? QStringLiteral("Profile (private session)") : QStringLiteral("Profile"));
+    m_profileButton->setToolTip(on ? T("Profile (private session)") : T("Profile"));
     if (m_applyPresence)
         m_applyPresence();
-    toast(on ? QStringLiteral("Private session on: nothing is written down, Discord shows nothing")
-             : QStringLiteral("Private session off"));
+    toast(on ? T("Private session on: nothing is written down, Discord shows nothing")
+             : T("Private session off"));
 }
 
 void MainWindow::sleepMenu(const QPoint &global)
 {
     FadingMenu menu(this);
     const bool on = m_sleep.isActive() || m_sleepAtSongEnd;
-    QString state = QStringLiteral("Sleep timer");
+    QString state = T("Sleep timer");
     if (m_sleep.isActive())
-        state += QStringLiteral(": %1 min left").arg(qMax(1, (m_sleep.remainingTime() + 59999) / 60000));
+        state += T(": %1 min left").arg(qMax(1, (m_sleep.remainingTime() + 59999) / 60000));
     else if (m_sleepAtSongEnd)
-        state += QStringLiteral(": end of this song");
+        state += T(": end of this song");
     menu.addAction(state)->setEnabled(false);
     menu.addSeparator();
     for (int minutes : {5, 15, 30, 45, 60, 90})
-        menu.addAction(QStringLiteral("%1 minutes").arg(minutes), this, [this, minutes] {
+        menu.addAction(T("%1 minutes").arg(minutes), this, [this, minutes] {
             m_sleepAtSongEnd = false;
             m_sleep.start(minutes * 60 * 1000);
-            toast(QStringLiteral("Pausing in %1 minutes").arg(minutes));
+            toast(T("Pausing in %1 minutes").arg(minutes));
         });
-    menu.addAction("End of this song", this, [this] {
+    menu.addAction(T("End of this song"), this, [this] {
         m_sleep.stop();
         m_sleepAtSongEnd = true;
         m_sleepSong = m_mpv.property("path").toString() + QString::number(m_mpv.property("playlist-pos").toInt());
-        toast("Pausing when this song ends");
+        toast(T("Pausing when this song ends"));
     });
     if (on) {
         menu.addSeparator();
-        menu.addAction("Turn off the sleep timer", this, [this] {
+        menu.addAction(T("Turn off the sleep timer"), this, [this] {
             m_sleep.stop();
             m_sleepAtSongEnd = false;
-            toast("Sleep timer off");
+            toast(T("Sleep timer off"));
         });
     }
     menu.exec(global);
@@ -14738,10 +14738,10 @@ void MainWindow::importSpotify()
     dialog->setWindowModality(Qt::NonModal);
     connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
     dialog->onHiddenWhileReading = [this] {
-        toast(QStringLiteral("Still importing from Spotify: you'll get a notification when it's ready"));
+        toast(T("Still importing from Spotify: you'll get a notification when it's ready"));
     };
     dialog->onFailedAway = [this](const QString &error) {
-        notifyWindows(QStringLiteral("The Spotify import stopped"), error);
+        notifyWindows(T("The Spotify import stopped"), error);
     };
     dialog->onImported = [this](const QString &name, const QVector<spotify::Track> &tracks, bool away) {
         // As the bot writes a Spotify list: each song a YouTube search,
@@ -14786,30 +14786,30 @@ void MainWindow::importSpotify()
         } else {
             path = m_library.createPlaylist(name);
             if (path.isEmpty()) {
-                ghost::Box::warning(this, "Import from Spotify", "The playlist couldn't be made.");
+                ghost::Box::warning(this, T("Import from Spotify"), T("The playlist couldn't be made."));
                 return;
             }
         }
         if (filled < 0 || (!entries.isEmpty() && !Playlist::append(path, entries))) {
-            ghost::Box::warning(this, "Import from Spotify", "The playlist file couldn't be written.");
+            ghost::Box::warning(this, T("Import from Spotify"), T("The playlist file couldn't be written."));
             return;
         }
         if (again) {
             QStringList news;
             if (!entries.isEmpty())
-                news << (entries.size() == 1 ? QStringLiteral("1 new song") : QStringLiteral("%1 new songs").arg(entries.size()));
+                news << (entries.size() == 1 ? T("1 new song") : T("%1 new songs").arg(entries.size()));
             if (filled > 0)
-                news << (filled == 1 ? QStringLiteral("1 length filled in") : QStringLiteral("%1 lengths filled in").arg(filled));
-            toast(news.isEmpty() ? QStringLiteral("Already up to date: %1").arg(name)
-                                 : QStringLiteral("Brought up to date: %1 (%2)").arg(name, news.join(QStringLiteral(", "))), 6000);
+                news << (filled == 1 ? T("1 length filled in") : T("%1 lengths filled in").arg(filled));
+            toast(news.isEmpty() ? T("Already up to date: %1").arg(name)
+                                 : T("Brought up to date: %1 (%2)").arg(name, news.join(QStringLiteral(", "))), 6000);
         } else {
-            toast(QStringLiteral("Imported %1 songs: %2").arg(tracks.size()).arg(name));
+            toast(T("Imported %1 songs: %2").arg(tracks.size()).arg(name));
         }
         // Windows' own notification, when the app was not being looked at.
         if ((away || QGuiApplication::applicationState() != Qt::ApplicationActive)) {
             m_importedPath = path;
-            notifyWindows(QStringLiteral("Your Spotify playlist is ready"),
-                          QStringLiteral("%1 · %2 songs").arg(name).arg(tracks.size()));
+            notifyWindows(T("Your Spotify playlist is ready"),
+                          T("%1 · %2 songs").arg(name).arg(tracks.size()));
         }
         // On the YouTube side, or with a video on its page, the list waits in
         // the library: opening it took the page from the video being watched
@@ -14842,8 +14842,8 @@ void MainWindow::showMoreChannels(bool all)
     for (int i = 0; i < count - 1; ++i)
         m_ytChannels->item(i)->setHidden(!all && i >= kChannelsShown);
     QListWidgetItem *more = m_ytChannels->item(count - 1);
-    more->setText(m_ytCompact ? QString() : all ? QStringLiteral("Show less") : QStringLiteral("Show more"));
-    more->setToolTip(all ? QStringLiteral("Show less") : QStringLiteral("Show more"));
+    more->setText(m_ytCompact ? QString() : all ? T("Show less") : T("Show more"));
+    more->setToolTip(all ? T("Show less") : T("Show more"));
     more->setHidden(false);
     // YouTube's arrow: down to show more, up to show less, in the place a
     // channel's picture has.

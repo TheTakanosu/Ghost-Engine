@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "traymenu.h"
 #include "theme.h"
 
@@ -71,9 +72,9 @@ TrayMenu::TrayMenu(QWidget *parent) : QWidget(parent, Qt::Popup | Qt::FramelessW
     theme::style(m_now, "color: @dim; font-size: 8.5pt; background: transparent; padding: 0 12px;");
     m_now->setMinimumWidth(0);
 
-    auto *previous = glyph(icons::Icon::Previous, "Previous");
-    m_pause = glyph(icons::Icon::Pause, "Pause");
-    auto *next = glyph(icons::Icon::Next, "Next");
+    auto *previous = glyph(icons::Icon::Previous, T("Previous"));
+    m_pause = glyph(icons::Icon::Pause, T("Pause"));
+    auto *next = glyph(icons::Icon::Next, T("Next"));
     auto *controls = new QHBoxLayout;
     controls->setContentsMargins(7, 0, 7, 0);
     controls->setSpacing(0);
@@ -82,9 +83,9 @@ TrayMenu::TrayMenu(QWidget *parent) : QWidget(parent, Qt::Popup | Qt::FramelessW
     controls->addWidget(next);
     controls->addStretch();
 
-    auto *open = row("Open Ghost Engine");
-    auto *keep = row("Keep running in the tray");
-    keep->setToolTip("Closing the window keeps Ghost Engine and the music going here.");
+    auto *open = row(T("Open Ghost Engine"));
+    auto *keep = row(T("Keep running in the tray"));
+    keep->setToolTip(T("Closing the window keeps Ghost Engine and the music going here."));
     m_keepTick = new QLabel;
     m_keepTick->setPixmap(tickMark(devicePixelRatioF()));
     m_keepTick->setStyleSheet("background: transparent;");
@@ -93,9 +94,9 @@ TrayMenu::TrayMenu(QWidget *parent) : QWidget(parent, Qt::Popup | Qt::FramelessW
     tickRow->setContentsMargins(0, 0, 12, 0);
     tickRow->addStretch();
     tickRow->addWidget(m_keepTick);
-    auto *updates = row("Check for updates...");
-    auto *thanks = row("Thanks to...");
-    auto *quit = row("Quit Ghost Engine");
+    auto *updates = row(T("Check for updates..."));
+    auto *thanks = row(T("Thanks to..."));
+    auto *quit = row(T("Quit Ghost Engine"));
 
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(5, 8, 5, 5);
@@ -140,12 +141,12 @@ TrayMenu::TrayMenu(QWidget *parent) : QWidget(parent, Qt::Popup | Qt::FramelessW
 
 void TrayMenu::setNowPlaying(const QString &title, const QString &artist, bool paused)
 {
-    const QString shown = title.isEmpty() ? QStringLiteral("Nothing playing")
+    const QString shown = title.isEmpty() ? T("Nothing playing")
                                           : (artist.isEmpty() ? title : title + QStringLiteral(" · ") + artist);
     m_now->setToolTip(title.isEmpty() ? QString() : shown);
     m_now->setText(m_now->fontMetrics().elidedText(shown, Qt::ElideRight, width() - 10 - 24));
     m_pause->setIcon(paused ? icons::Icon::Play : icons::Icon::Pause);
-    m_pause->setToolTip(paused ? "Play" : "Pause");
+    m_pause->setToolTip(paused ? T("Play") : T("Pause"));
 }
 
 void TrayMenu::setKeepRunning(bool on)

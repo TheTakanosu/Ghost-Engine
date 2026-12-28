@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "updates.h"
 
 #include "settings.h"
@@ -221,7 +222,7 @@ void UpdateChecker::check()
             static const QRegularExpression builtOn(QStringLiteral("built on (\\w{3})\\s+(\\d{1,2})\\s+(\\d{4})"));
             const QRegularExpressionMatch m = builtOn.match(answers->mpv);
             const QDate built = m.hasMatch() ? QLocale::c().toDate(m.captured(1) + ' ' + m.captured(2) + ' ' + m.captured(3),
-                                                                  QStringLiteral("MMM d yyyy"))
+                                                                  T("MMM d yyyy"))
                                              : QDate();
             const QDate latest = QDate::fromString(answers->mpvTag, QStringLiteral("yyyyMMdd"));
             m_parts.append({"mpv", "mpv", built.toString(Qt::ISODate), latest.toString(Qt::ISODate),
@@ -378,27 +379,27 @@ public:
     UnfinishedDialog(const QString &now, const QString &wanted, const QString &page, QWidget *parent)
         : QDialog(parent)
     {
-        setWindowTitle("Update");
+        setWindowTitle(T("Update"));
         setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
         setAttribute(Qt::WA_TranslucentBackground);
         setFixedWidth(430);
         const QString link = QStringLiteral("color: %1; text-decoration: none;").arg(theme::accentText().name());
         const QString setup = QStringLiteral("https://github.com/TheTakanosu/Ghost-Engine/releases/download/v%1/"
                                              "Ghost-Engine-Install.zip").arg(wanted);
-        auto *title = text(QStringLiteral("The update to %1 didn't finish").arg(wanted.toHtmlEscaped()), 13,
+        auto *title = text(T("The update to %1 didn't finish").arg(wanted.toHtmlEscaped()), 13,
                            theme::c().textBright, QFont::DemiBold);
-        auto *about = text(QStringLiteral("Ghost Engine is still %1 and works as before. Try again from Updates; "
+        auto *about = text(T("Ghost Engine is still %1 and works as before. Try again from Updates; "
                                           "the update window's red lines said what stopped it.").arg(now.toHtmlEscaped()),
                            10, theme::c().textBody);
-        auto *way = text(QStringLiteral("If it stops again: download the <a href='%1' style='%3'>%2 setup</a>, unzip it "
+        auto *way = text(T("If it stops again: download the <a href='%1' style='%3'>%2 setup</a>, unzip it "
                                         "and run install.bat. It installs over this one; your playlists, settings and "
                                         "mpv.conf stay. <a href='%4' style='%3'>Release page</a>")
                              .arg(setup, wanted.toHtmlEscaped(), link, page),
                          10, theme::c().textBody);
         way->setTextFormat(Qt::RichText);
         way->setOpenExternalLinks(true);
-        auto *later = new QPushButton("Close");
-        auto *again = new QPushButton("Try again");
+        auto *later = new QPushButton(T("Close"));
+        auto *again = new QPushButton(T("Try again"));
         const QString shape = QStringLiteral("min-height: 36px; max-height: 36px; padding: 0 20px; border-radius: 9px;"
                                              " font-size: 10.5pt; font-weight: 600;");
         theme::style(later, QStringLiteral("QPushButton { %1 color: %2; background: transparent; border: 1px solid @tick; }"
@@ -473,7 +474,7 @@ bool UpdateDialog::showIfUnfinished(QWidget *parent)
 UpdateDialog::UpdateDialog(const QList<updates::Part> &parts, QWidget *parent) : QDialog(parent)
 {
     ghost::dragFromAnywhere(this);
-    setWindowTitle("Updates");
+    setWindowTitle(T("Updates"));
     setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
     setAttribute(Qt::WA_TranslucentBackground);
     setFixedWidth(430);
@@ -482,11 +483,11 @@ UpdateDialog::UpdateDialog(const QList<updates::Part> &parts, QWidget *parent) :
     for (const updates::Part &p : parts)
         anyNewer = anyNewer || p.newer;
 
-    auto *title = text("Updates", 13, theme::c().textBright, QFont::DemiBold);
+    auto *title = text(T("Updates"), 13, theme::c().textBright, QFont::DemiBold);
     auto *close = new QPushButton(QChar(0xE711));
     close->setCursor(Qt::PointingHandCursor);
     close->setFixedSize(28, 28);
-    close->setToolTip("Close");
+    close->setToolTip(T("Close"));
     close->setStyleSheet(theme::css(QStringLiteral(
         "QPushButton { font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets'; font-size: 10pt; color: %1;"
         " background: transparent; border: none; border-radius: 14px; }"
@@ -495,8 +496,8 @@ UpdateDialog::UpdateDialog(const QList<updates::Part> &parts, QWidget *parent) :
     auto *head = new QHBoxLayout;
     head->addWidget(title, 1);
     head->addWidget(close, 0, Qt::AlignTop);
-    auto *about = text(anyNewer ? "Pick what to update. Each download is checked against its SHA-256."
-                                : "Everything is up to date.", 10, theme::c().textBody);
+    auto *about = text(anyNewer ? T("Pick what to update. Each download is checked against its SHA-256.")
+                                : T("Everything is up to date."), 10, theme::c().textBody);
 
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(24, 18, 18, 22);
@@ -508,10 +509,10 @@ UpdateDialog::UpdateDialog(const QList<updates::Part> &parts, QWidget *parent) :
 
     // A second line on what each part is for, so a tick is an informed one.
     const auto what = [](const QString &key) -> QString {
-        if (key == "ghost") return "The app restarts";
-        if (key == "ytdlp") return "Keeps YouTube working · no restart";
-        if (key == "mpv") return "Optional · closes the player";
-        return "Answers YouTube's JavaScript checks · no restart";
+        if (key == "ghost") return T("The app restarts");
+        if (key == "ytdlp") return T("Keeps YouTube working · no restart");
+        if (key == "mpv") return T("Optional · closes the player");
+        return T("Answers YouTube's JavaScript checks · no restart");
     };
     const QString link = QStringLiteral("color: %1; text-decoration: none;").arg(theme::accentText().name());
     for (const updates::Part &p : parts) {
@@ -521,7 +522,7 @@ UpdateDialog::UpdateDialog(const QList<updates::Part> &parts, QWidget *parent) :
         auto *words = new QVBoxLayout;
         words->setSpacing(2);
         if (p.newer) {
-            const QString versions = p.latest.isEmpty() ? p.installed + QStringLiteral(" · too old")
+            const QString versions = p.latest.isEmpty() ? p.installed + T(" · too old")
                                                         : p.installed + QStringLiteral(" → ") + p.latest;
             words->addWidget(text(QStringLiteral("<span style='color:%1; font-weight:700'>%2</span>"
                                                  "&nbsp;&nbsp;<span style='color:%3'>%4</span>")
@@ -529,14 +530,14 @@ UpdateDialog::UpdateDialog(const QList<updates::Part> &parts, QWidget *parent) :
                                   10.5, theme::c().textBright));
             QString line = what(p.key);
             if (!p.notes.isEmpty())
-                line += QStringLiteral(" · <a href='%1' style='%2'>What's new</a>").arg(p.notes, link);
+                line += T(" · <a href='%1' style='%2'>What's new</a>").arg(p.notes, link);
             auto *second = text(line, 9.5, theme::c().muted);
             second->setTextFormat(Qt::RichText);
             second->setOpenExternalLinks(true);
             words->addWidget(second);
         } else {
-            const QString state = p.latest.isEmpty() && p.key != "node" ? QStringLiteral("couldn't check for now")
-                                                                        : QStringLiteral("up to date");
+            const QString state = p.latest.isEmpty() && p.key != "node" ? T("couldn't check for now")
+                                                                        : T("up to date");
             words->addWidget(text(QStringLiteral("%1 %2 · %3").arg(p.name, p.installed, state).toHtmlEscaped(), 10.5, theme::c().muted));
         }
         auto *row = new QHBoxLayout;
@@ -561,7 +562,7 @@ UpdateDialog::UpdateDialog(const QList<updates::Part> &parts, QWidget *parent) :
     box->addWidget(m_log);
 
     // Later outlined, Update filled with the accent: one strong button.
-    m_later = new QPushButton(anyNewer ? "Later" : "Close");
+    m_later = new QPushButton(anyNewer ? T("Later") : T("Close"));
     m_update = new QPushButton;
     const QString shape = QStringLiteral("min-height: 36px; max-height: 36px; padding: 0 20px; border-radius: 9px;"
                                          " font-size: 10.5pt; font-weight: 600;");
@@ -587,7 +588,7 @@ UpdateDialog::UpdateDialog(const QList<updates::Part> &parts, QWidget *parent) :
         int n = 0;
         for (const auto &[part, tick] : m_rows)
             n += tick->isChecked();
-        m_update->setText(n ? QStringLiteral("Update %1").arg(n) : QStringLiteral("Update"));
+        m_update->setText(n ? T("Update %1").arg(n) : T("Update"));
         m_update->setEnabled(n > 0);
     };
     for (const auto &[part, tick] : m_rows)
@@ -671,7 +672,7 @@ void UpdateDialog::run(const QStringList &keys)
         } else {
             QSettings().remove("updates/pending");
             QSettings().remove("updates/pendingPage");
-            m_status->setText("Could not start update.ps1. Run update.bat in the mpv folder instead.");
+            m_status->setText(T("Could not start update.ps1. Run update.bat in the mpv folder instead."));
             m_status->show();
         }
         return;
@@ -681,7 +682,7 @@ void UpdateDialog::run(const QStringList &keys)
     for (const auto &[part, tick] : m_rows)
         tick->setEnabled(false);
     m_update->setEnabled(false);
-    m_update->setText("Updating...");
+    m_update->setText(T("Updating..."));
     m_later->setEnabled(false);
     // The window grows for what it shows now (the log, later the status's
     // wrapped lines), as wide as it is: it kept its height, and Close sat
@@ -704,12 +705,12 @@ void UpdateDialog::run(const QStringList &keys)
     });
     connect(m_process, &QProcess::finished, this, [this, grow](int code) {
         // update.ps1 exits with 1 when a part was not updated (1.6; before, 0 always).
-        m_status->setText(code == 0 ? "Done. A list that is playing picks the new yt-dlp up from its next song."
-                                    : "Something was not updated; the lines above say why. Try again later, or run "
-                                      "update.bat in the mpv folder.");
+        m_status->setText(code == 0 ? T("Done. A list that is playing picks the new yt-dlp up from its next song.")
+                                    : T("Something was not updated; the lines above say why. Try again later, or run "
+                                      "update.bat in the mpv folder."));
         m_status->show();
         m_update->hide();
-        m_later->setText("Close");
+        m_later->setText(T("Close"));
         m_later->setEnabled(true);
         QTimer::singleShot(0, this, grow);
     });
@@ -962,6 +963,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Fixes: another video opens at the top of its page, not where the last one was scrolled to; a song whose video is gone from YouTube opens from another upload in seconds, without starting the next song first; a song YouTube refuses for a moment, or opens only signed in, is opened again without jumping to the next one and back; the small video no longer covers the song bar's Play button, can't be shrunk to a speck any more, pinned over other windows stays where you put it, and it no longer leaves an empty frame behind; the app no longer closes when a video playlist just fits the window; skipping forward works again after the connection drops for a moment; a click that closes a menu no longer pauses the video.",
         }},
         {QStringLiteral("1.9.0"), {
+            "Ghost Engine speaks Turkish: Settings > Appearance > Language. Tell us about a word that reads wrong.",
             "The next video of a playlist opens in about a second: it is made ready while the last minute of this one plays. The same for what Autoplay goes on to.",
             "On Discord, a stream on air says Watching live, with its channel and how long you have been watching, instead of a bar that is always full.",
             "Fixes: a video being opened no longer shows the last one's time; with the taskbar on the left or at the top, a full-screen video no longer slides off the screen by its width, and the app closed during one opens in its usual place; the frame held while the window is sized is always the video's, never the desktop behind it.",
@@ -1042,6 +1044,7 @@ static QString tryFor(const QString &line)
         {QStringLiteral("Skip silence at the end"), QStringLiteral("settings:Skip silence")},
         {QStringLiteral("Click a video with the mouse wheel"), QStringLiteral("keys")},
         {QStringLiteral("New settings: Video card size"), QStringLiteral("settings:Video card size")},
+        {QStringLiteral("Ghost Engine speaks Turkish"), QStringLiteral("settings:Language")},
     };
     for (const auto &[start, where] : places)
         if (line.startsWith(start))
@@ -1110,13 +1113,13 @@ WhatsNewDialog::WhatsNewDialog(const QString &version, const QList<QPair<QString
     : QDialog(parent)
 {
     ghost::dragFromAnywhere(this);
-    setWindowTitle("What's new");
+    setWindowTitle(T("What's new"));
     setWindowFlags(Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
     setAttribute(Qt::WA_TranslucentBackground);
     setFixedWidth(430);
 
-    auto *title = text(heading.isEmpty() ? QStringLiteral("Updated to %1").arg(version) : heading, 13, theme::c().textBright, QFont::DemiBold);
-    auto *about = text("What's new:", 10, theme::c().textBody);
+    auto *title = text(heading.isEmpty() ? T("Updated to %1").arg(version) : heading, 13, theme::c().textBright, QFont::DemiBold);
+    auto *about = text(T("What's new:"), 10, theme::c().textBody);
     auto *box = new QVBoxLayout(this);
     box->setContentsMargins(24, 18, 24, 22);
     box->setSpacing(0);
@@ -1147,12 +1150,12 @@ WhatsNewDialog::WhatsNewDialog(const QString &version, const QList<QPair<QString
             row->setSpacing(10);
             auto *dot = text(QStringLiteral("•"), 10.5, theme::accent(), QFont::Bold);
             dot->setWordWrap(false);
-            auto *words = text(line, 10.5, theme::c().textBright);
+            auto *words = text(T(line), 10.5, theme::c().textBright);
             words->setTextFormat(Qt::PlainText);
             row->addWidget(dot, 0, Qt::AlignTop);
             row->addWidget(words, 1, Qt::AlignTop);
             if (const QString where = tryFor(line); !where.isEmpty() && onTry) {
-                auto *go = text(QStringLiteral("<a href='go' style='color:%1; text-decoration:none'>Try it</a>")
+                auto *go = text(T("<a href='go' style='color:%1; text-decoration:none'>Try it</a>")
                                     .arg(theme::accentText().name()), 10.5, theme::c().textBright, QFont::DemiBold);
                 go->setWordWrap(false);
                 connect(go, &QLabel::linkActivated, this, [this, where] {
@@ -1175,11 +1178,11 @@ WhatsNewDialog::WhatsNewDialog(const QString &version, const QList<QPair<QString
         smooth(scroll);
     box->addWidget(scroll, 1);
     box->addSpacing(8);
-    auto *notes = text(QStringLiteral("<a href='https://github.com/TheTakanosu/Ghost-Engine/releases/tag/v%1' "
+    auto *notes = text(T("<a href='https://github.com/TheTakanosu/Ghost-Engine/releases/tag/v%1' "
                                       "style='color:%2; text-decoration:none'>All the changes</a>")
                            .arg(version, theme::accent().name()), 10, theme::c().textBody);
     notes->setOpenExternalLinks(true);
-    auto *ok = new QPushButton("Got it");
+    auto *ok = new QPushButton(T("Got it"));
     ok->setCursor(Qt::PointingHandCursor);
     theme::style(ok, QStringLiteral(
         "QPushButton { min-height: 36px; max-height: 36px; padding: 0 22px; border-radius: 9px; font-size: 10.5pt;"

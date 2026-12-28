@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "tiles.h"
 #include <QScrollBar>
 #include <QToolTip>
@@ -717,7 +718,7 @@ void VideoCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
         painter->setFont(f);
         painter->setPen(theme::c().muted);
         painter->drawText(QRectF(thumb.left() + 12, thumb.center().y() - 30, thumb.width() - 24, 28),
-                          Qt::AlignCenter, QStringLiteral("You'll see less from this channel."));
+                          Qt::AlignCenter, T("You'll see less from this channel."));
         const QRectF undo = undoRect(option.rect);
         QPainterPath pill;
         pill.addRoundedRect(undo, undo.height() / 2, undo.height() / 2);
@@ -728,7 +729,7 @@ void VideoCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
         f.setWeight(QFont::DemiBold);
         painter->setFont(f);
         painter->setPen(theme::text());
-        painter->drawText(undo, Qt::AlignCenter, QStringLiteral("Undo"));
+        painter->drawText(undo, Qt::AlignCenter, T("Undo"));
         painter->restore();
         return;
     }
@@ -780,7 +781,7 @@ void VideoCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
     small.setPointSizeF(small.pointSizeF() * 0.85);
     small.setWeight(QFont::DemiBold);
     if (!length.isEmpty() || playing) {
-        const QString badgeText = playing ? QStringLiteral("Now playing") : length;
+        const QString badgeText = playing ? T("Now playing") : length;
         const QFontMetricsF fm(small);
         const QRectF badge(thumb.right() - fm.horizontalAdvance(badgeText) - 16, thumb.bottom() - fm.height() - 10,
                            fm.horizontalAdvance(badgeText) + 10, fm.height() + 4);
@@ -877,7 +878,7 @@ void VideoCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &opt
     if (!byline.isEmpty())
         parts << byline;
     if (index.data(kOfflineRole).toBool())
-        parts << QStringLiteral("Downloaded");
+        parts << T("Downloaded");
     if (byline.isEmpty() && !index.data(kAddedRole).toString().isEmpty())
         parts << index.data(kAddedRole).toString();   // until the video's own date is known
     const QString under = QFontMetricsF(small).elidedText(parts.join(QStringLiteral("  ·  ")), Qt::ElideRight, titleBox.width());

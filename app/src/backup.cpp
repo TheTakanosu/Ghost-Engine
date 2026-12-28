@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "backup.h"
 
 #include "library.h"
@@ -47,7 +48,7 @@ bool copyTree(const QString &from, const QString &to, QString *error)
         QFile::remove(target);
         if (!QFile::copy(file, target)) {
             if (error)
-                *error = QStringLiteral("Couldn't copy %1.").arg(QDir::toNativeSeparators(file));
+                *error = T("Couldn't copy %1.").arg(QDir::toNativeSeparators(file));
             return false;
         }
     }
@@ -72,8 +73,8 @@ bool zip(bool make, const QString &folder, const QString &zipPath, QString *erro
             {QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"), QStringLiteral("-Command"), script});
     if (!p.waitForFinished(180000) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
         if (error)
-            *error = QStringLiteral("The zip couldn't be %1: %2")
-                         .arg(make ? QStringLiteral("made") : QStringLiteral("read"),
+            *error = T("The zip couldn't be %1: %2")
+                         .arg(make ? T("made") : T("read"),
                               QString::fromLocal8Bit(p.readAllStandardError()).trimmed().left(300));
         return false;
     }
@@ -122,7 +123,7 @@ bool create(const QString &zipPath, QString *error)
     QTemporaryDir stage;
     if (!stage.isValid()) {
         if (error)
-            *error = QStringLiteral("No room for a temporary folder.");
+            *error = T("No room for a temporary folder.");
         return false;
     }
     const QString root = stage.path();
@@ -133,7 +134,7 @@ bool create(const QString &zipPath, QString *error)
     for (const QString &name : kDataFiles)
         if (QFileInfo::exists(data + '/' + name) && !QFile::copy(data + '/' + name, root + QStringLiteral("/data/") + name)) {
             if (error)
-                *error = QStringLiteral("Couldn't copy %1.").arg(name);
+                *error = T("Couldn't copy %1.").arg(name);
             return false;
         }
     for (const QString &folder : kDataFolders)
@@ -144,7 +145,7 @@ bool create(const QString &zipPath, QString *error)
     if (!settings.open(QIODevice::WriteOnly) ||
         settings.write(QJsonDocument(settingsJson()).toJson()) < 0) {
         if (error)
-            *error = QStringLiteral("Couldn't write the settings.");
+            *error = T("Couldn't write the settings.");
         return false;
     }
     settings.close();
@@ -166,7 +167,7 @@ bool restore(const QString &zipPath, QString *error, QString *saved)
     QTemporaryDir stage;
     if (!stage.isValid()) {
         if (error)
-            *error = QStringLiteral("No room for a temporary folder.");
+            *error = T("No room for a temporary folder.");
         return false;
     }
     const QString root = stage.path();
@@ -174,7 +175,7 @@ bool restore(const QString &zipPath, QString *error, QString *saved)
         return false;
     if (!QFileInfo::exists(root + '/' + QString::fromLatin1(kMarker))) {
         if (error)
-            *error = QStringLiteral("This zip isn't a Ghost Engine backup.");
+            *error = T("This zip isn't a Ghost Engine backup.");
         return false;
     }
     // What is here now, kept first: a restore can be undone with it.

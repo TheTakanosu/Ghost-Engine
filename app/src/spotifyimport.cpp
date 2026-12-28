@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "spotifyimport.h"
 
 #include "ghostdialog.h"
@@ -39,8 +40,7 @@ constexpr int kAttempts = 5;
 // Spotify turned some away for a while, and the first pass gave up on them.
 constexpr int kExtraPasses = 3;
 
-const QString kPrivate = QStringLiteral(
-    "This playlist is private. In Spotify, open it, press Ctrl+A then Ctrl+C, and paste here.");
+const char *const kPrivate = "This playlist is private. In Spotify, open it, press Ctrl+A then Ctrl+C, and paste here.";
 
 // The __NEXT_DATA__ of an embed page, its entity, or nothing.
 QJsonObject entityOf(const QByteArray &html, bool *notFound)
@@ -168,7 +168,7 @@ void Importer::start(const Request &request)
 void Importer::fetchList()
 {
     if (m_request.privateLink) {
-        emit finished({}, {}, 0, kPrivate);
+        emit finished({}, {}, 0, T(kPrivate));
         return;
     }
     const QString path = (m_request.kind == Request::Album ? QStringLiteral("album/") : QStringLiteral("playlist/")) + m_request.id;
@@ -182,12 +182,12 @@ void Importer::fetchList()
         bool notFound = status == 404;
         const QJsonObject entity = entityOf(reply->readAll(), &notFound);
         if (notFound) {
-            emit finished({}, {}, 0, m_request.kind == Request::Playlist ? kPrivate
-                                     : QStringLiteral("Spotify has no album at that link."));
+            emit finished({}, {}, 0, m_request.kind == Request::Playlist ? T(kPrivate)
+                                     : T("Spotify has no album at that link."));
             return;
         }
         if (reply->error() != QNetworkReply::NoError && entity.isEmpty()) {
-            emit finished({}, {}, 0, QStringLiteral("Spotify didn't answer: %1").arg(reply->errorString()));
+            emit finished({}, {}, 0, T("Spotify didn't answer: %1").arg(reply->errorString()));
             return;
         }
         QVector<Track> tracks;
@@ -199,7 +199,7 @@ void Importer::fetchList()
                                 qRound(t.value("duration").toDouble() / 1000)};
         }
         if (tracks.isEmpty()) {
-            emit finished({}, {}, 0, QStringLiteral("That list came back empty."));
+            emit finished({}, {}, 0, T("That list came back empty."));
             return;
         }
         emit progress(int(tracks.size()), int(tracks.size()));
@@ -255,7 +255,7 @@ void Importer::pump()
     for (const Track &t : m_tracks)
         if (!t.title.isEmpty())
             read << t;
-    emit finished({}, read, int(unread.size()), read.isEmpty() ? QStringLiteral("None of those songs could be read.") : QString());
+    emit finished({}, read, int(unread.size()), read.isEmpty() ? T("None of those songs could be read.") : QString());
 }
 
 void Importer::fetchTrack(int index, int attempt)
@@ -314,13 +314,13 @@ void Importer::fetchTrack(int index, int attempt)
 
 SpotifyImportDialog::SpotifyImportDialog(QWidget *parent) : QDialog(parent)
 {
-    setWindowTitle("Import from Spotify");
+    setWindowTitle(T("Import from Spotify"));
     resize(560, 420);
     auto *column = new QVBoxLayout(this);
     auto *about = new QLabel(
-        "Paste a Spotify playlist or album link (Spotify shows up to 100 songs of it), or songs copied in the "
+        T("Paste a Spotify playlist or album link (Spotify shows up to 100 songs of it), or songs copied in the "
         "Spotify app: open the list, press Ctrl+A then Ctrl+C, and paste here. That way private and long lists "
-        "come whole.");
+        "come whole."));
     about->setWordWrap(true);
     column->addWidget(about);
     m_text = new QPlainTextEdit;
@@ -334,7 +334,7 @@ SpotifyImportDialog::SpotifyImportDialog(QWidget *parent) : QDialog(parent)
     m_status->setWordWrap(true);
     column->addWidget(m_status);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
-    m_import = buttons->addButton("Import", QDialogButtonBox::AcceptRole);
+    m_import = buttons->addButton(T("Import"), QDialogButtonBox::AcceptRole);
     column->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::rejected, this, [this] {
         m_importer.cancel();
@@ -350,7 +350,7 @@ SpotifyImportDialog::SpotifyImportDialog(QWidget *parent) : QDialog(parent)
         m_status->setText(QStringLiteral("%1 / %2   %3")
                               .arg(done)
                               .arg(total)
-                              .arg(m_retryNote.isEmpty() ? QStringLiteral("You can keep using Ghost Engine; closing this window keeps the import going.")
+                              .arg(m_retryNote.isEmpty() ? T("You can keep using Ghost Engine; closing this window keeps the import going.")
                                                          : m_retryNote));
     });
     // Spotify's "too many requests": a countdown, so the window doesn't look
@@ -358,7 +358,7 @@ SpotifyImportDialog::SpotifyImportDialog(QWidget *parent) : QDialog(parent)
     m_coolTick = new QTimer(this);
     m_coolTick->setInterval(1000);
     const auto sayCooling = [this] {
-        m_status->setText(QStringLiteral("%1 / %2   Spotify asked to slow down: going on in %3 s, one song at a time.")
+        m_status->setText(T("%1 / %2   Spotify asked to slow down: going on in %3 s, one song at a time.")
                               .arg(m_bar->value())
                               .arg(m_bar->maximum())
                               .arg(m_coolLeft));
@@ -377,13 +377,13 @@ SpotifyImportDialog::SpotifyImportDialog(QWidget *parent) : QDialog(parent)
             m_coolTick->start();
         } else {
             m_coolTick->stop();
-            m_status->setText(QStringLiteral("%1 / %2   Going on, one song at a time.")
+            m_status->setText(T("%1 / %2   Going on, one song at a time.")
                                   .arg(m_bar->value())
                                   .arg(m_bar->maximum()));
         }
     });
     connect(&m_importer, &spotify::Importer::retrying, this, [this](int left, int round) {
-        m_retryNote = QStringLiteral("Spotify held back %1 songs: asking again, more slowly (round %2 of 3).").arg(left).arg(round);
+        m_retryNote = T("Spotify held back %1 songs: asking again, more slowly (round %2 of 3).").arg(left).arg(round);
         m_status->setText(m_retryNote);
     });
     connect(&m_importer, &spotify::Importer::finished, this,
@@ -422,21 +422,21 @@ SpotifyImportDialog::SpotifyImportDialog(QWidget *parent) : QDialog(parent)
         }
         const int twice = int(tracks.size() - kept.size());
         if (name.isEmpty() && away)
-            name = QStringLiteral("Spotify import, %1").arg(QLocale(QLocale::English).toString(QDateTime::currentDateTime(), QStringLiteral("d MMM HH:mm")));
+            name = T("Spotify import, %1").arg(QLocale(lang::turkish() ? QLocale::Turkish : QLocale::English).toString(QDateTime::currentDateTime(), QStringLiteral("d MMM HH:mm")));
         if (name.isEmpty()) {
             bool ok = false;
             QStringList notes;
             if (unread)
-                notes << QStringLiteral("%1 couldn't be read").arg(unread);
+                notes << T("%1 couldn't be read").arg(unread);
             if (twice)
-                notes << QStringLiteral("%1 were the same song twice, kept once").arg(twice);
-            name = ghost::getText(this, "Import from Spotify",
-                                         QStringLiteral("%1 songs read%2. Name the playlist:")
+                notes << T("%1 were the same song twice, kept once").arg(twice);
+            name = ghost::getText(this, T("Import from Spotify"),
+                                         T("%1 songs read%2. Name the playlist:")
                                              .arg(kept.size())
                                              .arg(notes.isEmpty() ? QString() : QStringLiteral(" (") + notes.join(QStringLiteral("; ")) + QLatin1Char(')')),
-                                         QLineEdit::Normal, "Spotify import", &ok).trimmed();
+                                         QLineEdit::Normal, T("Spotify import"), &ok).trimmed();
             if (!ok || name.isEmpty()) {
-                m_status->setText("Not saved.");
+                m_status->setText(T("Not saved."));
                 return;
             }
         }
@@ -450,7 +450,7 @@ void SpotifyImportDialog::begin()
 {
     const spotify::Request request = spotify::parse(m_text->toPlainText());
     if (request.kind == spotify::Request::Nothing) {
-        m_status->setText("That isn't a Spotify playlist, album or song link.");
+        m_status->setText(T("That isn't a Spotify playlist, album or song link."));
         return;
     }
     m_import->setEnabled(false);
@@ -460,7 +460,7 @@ void SpotifyImportDialog::begin()
     m_bar->show();
     m_bar->setRange(0, 0);
     m_status->setText(request.kind == spotify::Request::Tracks ? QStringLiteral("0 / %1").arg(request.trackIds.size())
-                                                               : QStringLiteral("Reading the list..."));
+                                                               : T("Reading the list..."));
     m_importer.start(request);
 }
 

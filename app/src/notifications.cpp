@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "notifications.h"
 
 #include "icons.h"
@@ -29,10 +30,10 @@ QString agoText(qint64 published)
 {
     const qint64 ago = qMax<qint64>(0, QDateTime::currentSecsSinceEpoch() - published);
     const auto said = [](qint64 n, const char *unit) {
-        return QStringLiteral("%1 %2%3 ago").arg(n).arg(QLatin1String(unit), QLatin1String(n == 1 ? "" : "s"));
+        return T("%1 %2%3 ago").arg(n).arg(T(unit), n == 1 ? QString() : T("s"));
     };
     if (ago < 60)
-        return QStringLiteral("Just now");
+        return T("Just now");
     if (ago < 3600)
         return said(ago / 60, "minute");
     if (ago < 86400)
@@ -81,7 +82,7 @@ public:
         remove = new QPushButton(QString(QChar(0x2715)), this);
         remove->setCursor(Qt::PointingHandCursor);
         remove->setFocusPolicy(Qt::NoFocus);
-        remove->setToolTip(QStringLiteral("Remove this notification"));
+        remove->setToolTip(T("Remove this notification"));
         theme::style(remove, QStringLiteral("QPushButton { border: none; border-radius: 13px; background: transparent; color: @muted; font-size: 9pt;"
                                             " padding: 0; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; }"
                                             "QPushButton:hover { background: @pressed; color: @textBright; }"));
@@ -92,7 +93,7 @@ public:
         if (notice.release) {
             setFixedSize(width, z(52));
         } else {
-            m_lines = twoLines(QStringLiteral("Uploaded: ") + notice.title.simplified(), m_body, textRight(width) - textLeft());
+            m_lines = twoLines(T("Uploaded: ") + notice.title.simplified(), m_body, textRight(width) - textLeft());
             const int text = QFontMetrics(m_name).height() + int(m_lines.size()) * QFontMetrics(m_body).height()
                            + z(4) + QFontMetrics(m_small).height();
             setFixedSize(width, qMax(text, z(54)) + 2 * z(10));
@@ -134,7 +135,7 @@ protected:
             p.setFont(m_small);
             p.setPen(c.muted);
             p.drawText(QRect(left, y, room, small.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                       QStringLiteral("What's new  ·  %1").arg(agoText(m_notice.published)));
+                       T("What's new  ·  %1").arg(agoText(m_notice.published)));
             return;
         }
         const int top = z(10);
@@ -233,7 +234,7 @@ protected:
             p.setFont(sized(font(), 11.5));
             p.setPen(m_unread ? c.accentText : c.muted);
             p.drawText(in.adjusted(0, 0, -z(24), 0), Qt::AlignRight | Qt::AlignVCenter,
-                       m_unread ? QStringLiteral("%1 new").arg(m_unread) : QString::number(m_count));
+                       m_unread ? T("%1 new").arg(m_unread) : QString::number(m_count));
         }
     }
 
@@ -245,13 +246,13 @@ private:
 NotificationsPanel::NotificationsPanel(QWidget *parent) : QWidget(parent)
 {
     m_head = new QWidget;
-    auto *title = new QLabel(QStringLiteral("Notifications"));
+    auto *title = new QLabel(T("Notifications"));
     title->setFont(sized(font(), 17, QFont::Bold));
     theme::style(title, QStringLiteral("QLabel { color: @textBright; background: transparent; font-size: %1px; font-weight: 700; }").arg(z(17)));
-    auto *clear = new QPushButton(QStringLiteral("Clear all"));
+    auto *clear = new QPushButton(T("Clear all"));
     clear->setCursor(Qt::PointingHandCursor);
     clear->setFocusPolicy(Qt::NoFocus);
-    clear->setToolTip(QStringLiteral("Clear notifications"));
+    clear->setToolTip(T("Clear notifications"));
     theme::style(clear, QStringLiteral("QPushButton { background: transparent; border: none; border-radius: 6px; color: @muted; font-size: 9pt; padding: 4px 8px; }"
                                        "QPushButton:hover { background: @raisedHover; color: @textBright; }"));
     connect(clear, &QPushButton::clicked, this, [this] {
@@ -270,14 +271,14 @@ NotificationsPanel::NotificationsPanel(QWidget *parent) : QWidget(parent)
     auto *sections = new QVBoxLayout(m_content);
     sections->setContentsMargins(0, 0, 0, 0);
     sections->setSpacing(z(2));
-    m_videos = makeSection(QStringLiteral("Channels"), QStringLiteral("notifications/channelsOpen"), true);
+    m_videos = makeSection(T("Channels"), QStringLiteral("notifications/channelsOpen"), true);
     m_none = new QLabel;
     m_none->setWordWrap(true);
     m_none->setContentsMargins(z(12), z(4), z(12), z(10));
     m_none->setFixedWidth(panelWidth() - kBarStrip);
     theme::style(m_none, QStringLiteral("QLabel { color: @muted; background: transparent; }"));
     m_videos.rows->addWidget(m_none);
-    m_updates = makeSection(QStringLiteral("Ghost Engine updates"), QStringLiteral("notifications/updatesOpen"), false);
+    m_updates = makeSection(T("Ghost Engine updates"), QStringLiteral("notifications/updatesOpen"), false);
 
     m_scroll = new QScrollArea;
     m_scroll->setWidget(m_content);

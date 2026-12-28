@@ -1,3 +1,4 @@
+#include "lang.h"
 #include "covercrop.h"
 
 #include "theme.h"
@@ -160,7 +161,7 @@ private:
 CoverCropDialog::CoverCropDialog(const QImage &image, QWidget *parent, qreal aspect, bool round, const QString &title)
     : QDialog(parent)
 {
-    setWindowTitle(title.isEmpty() ? QStringLiteral("Choose a cover") : title);
+    setWindowTitle(title.isEmpty() ? T("Choose a cover") : title);
     m_canvas = new Canvas(image, aspect, round);
 
     auto *zoom = new QSlider(Qt::Horizontal);
@@ -178,7 +179,7 @@ CoverCropDialog::CoverCropDialog(const QImage &image, QWidget *parent, qreal asp
     theme::style(large, "font-family: 'Segoe Fluent Icons'; font-size: 15pt; color: @dim;");
     auto *turn = new QPushButton(QString(QChar(0xE7AD)));
     turn->setObjectName("glyph");
-    turn->setToolTip("Rotate");
+    turn->setToolTip(T("Rotate"));
     turn->setCursor(Qt::PointingHandCursor);
     connect(turn, &QPushButton::clicked, this, [this] { m_canvas->rotate(); });
     auto *zoomRow = new QHBoxLayout;
@@ -190,16 +191,16 @@ CoverCropDialog::CoverCropDialog(const QImage &image, QWidget *parent, qreal asp
     zoomRow->addWidget(turn);
     zoomRow->addStretch();
 
-    auto *hint = new QLabel("Drag the picture to move it; zoom with the slider or the mouse wheel.");
+    auto *hint = new QLabel(T("Drag the picture to move it; zoom with the slider or the mouse wheel."));
     hint->setObjectName("statLabel");
     hint->setAlignment(Qt::AlignCenter);
-    auto *ok = new QPushButton("Use this");
+    auto *ok = new QPushButton(T("Use this"));
     ok->setObjectName("primary");
     ok->setDefault(true);
-    auto *cancel = new QPushButton("Cancel");
+    auto *cancel = new QPushButton(T("Cancel"));
     // Back to how the picture opened; removing a cover is on the playlist's
     // own menu, this only undoes the moving here.
-    auto *reset = new QPushButton("Reset");
+    auto *reset = new QPushButton(T("Reset"));
     reset->setObjectName("link");
     reset->setCursor(Qt::PointingHandCursor);
     connect(reset, &QPushButton::clicked, this, [this, zoom] {

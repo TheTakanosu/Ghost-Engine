@@ -19,6 +19,7 @@ qt_add_executable(GhostEngine WIN32
     src/library.h src/library.cpp
     src/mainwindow.h src/mainwindow.cpp
     src/theme.h src/theme.cpp
+    src/lang.h src/lang.cpp
     src/ghostdialog.h src/ghostdialog.cpp
     src/commentsview.h src/commentsview.cpp
     src/livechat.h src/livechat.cpp
@@ -74,6 +75,7 @@ qt_add_executable(GhostEngine WIN32
     ${CMAKE_CURRENT_BINARY_DIR}/version.rc
 )
 qt_add_resources(GhostEngine "assets" PREFIX "/" FILES assets/chevron-down.png)
+qt_add_resources(GhostEngine "lang" PREFIX "/" FILES lang/tr.json)
 # mainwindow.cpp outgrew the default object file sections (2026-12-18).
 if(MSVC)
     target_compile_options(GhostEngine PRIVATE /bigobj)
