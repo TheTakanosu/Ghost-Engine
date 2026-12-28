@@ -1465,14 +1465,14 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     {
         const QLocale::Territory own = QLocale::codeToTerritory(ytmusic::windowsRegion());
         m_region->addItem(own != QLocale::AnyTerritory
-                              ? QStringLiteral("Windows (%1)").arg(QLocale::territoryToString(own))
+                              ? QStringLiteral("Windows (%1)").arg(T(QLocale::territoryToString(own)))
                               : QStringLiteral("Windows"),
                           QString());
         QList<QPair<QString, QString>> countries;
         for (int t = 1; t <= int(QLocale::LastTerritory); ++t) {
             const QString code = QLocale::territoryToCode(QLocale::Territory(t));
             if (code.size() == 2 && code.at(0).isLetter())
-                countries.append({QLocale::territoryToString(QLocale::Territory(t)), code});
+                countries.append({T(QLocale::territoryToString(QLocale::Territory(t))), code});
         }
         std::sort(countries.begin(), countries.end(), [](const auto &a, const auto &b) {
             return QString::localeAwareCompare(a.first, b.first) < 0;

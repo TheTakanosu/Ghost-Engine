@@ -44,6 +44,11 @@ local function next_step(cap)
     end
 end
 
+-- What shows over the picture, in the app's language: it says which at the start.
+local function say(english, turkish)
+    return mp.get_opt("ghost-lang") == "tr" and turkish or english
+end
+
 local function step_down()
     -- Switched off on the app's settings page (script-opts-append=
     -- ghost-auto-quality=no in mpv.conf); read here, so it applies at once.
@@ -59,7 +64,7 @@ local function step_down()
     mp.set_property("ytdl-format", format)
     stalls = {}
     mp.msg.warn("slow connection, asking for " .. lower .. "p from now on")
-    mp.osd_message("Slow connection: switching to " .. lower .. "p", 4)
+    mp.osd_message(say("Slow connection: switching to ", "Bağlantı yavaş, geçilen kalite: ") .. lower .. "p", 4)
 
     -- Reopen what is playing at the same moment, so the drop helps now and
     -- not only from the next video.

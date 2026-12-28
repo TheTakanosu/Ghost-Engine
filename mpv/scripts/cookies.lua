@@ -41,7 +41,15 @@ local SESSION = {
     LOGIN_INFO = true, ["__Secure-1PSID"] = true, ["__Secure-3PSID"] = true,
 }
 
-local HOW_TO_RENEW = "Export a fresh cookies.txt from your browser and put it next to mpv.exe."
+-- What shows over the picture, in the app's language: it says which at the start.
+local function say(english, turkish)
+    return mp.get_opt("ghost-lang") == "tr" and turkish or english
+end
+
+local function how_to_renew()
+    return say("Export a fresh cookies.txt from your browser and put it next to mpv.exe.",
+               "Tarayıcından yeni bir cookies.txt al ve mpv.exe'nin yanına koy.")
+end
 
 local cookies = mp.find_config_file("cookies.txt")
 local checked_dates = false
@@ -56,9 +64,9 @@ local function browser()
     return name ~= "" and name or nil
 end
 
-local function warn(text)
+local function warn(text, turkish)   -- the log stays in English
     mp.msg.warn(text)
-    mp.osd_message(text .. "\n" .. HOW_TO_RENEW, 10)
+    mp.osd_message(say(text, turkish) .. "\n" .. how_to_renew(), 10)
 end
 
 -- Netscape format: domain, subdomains, path, secure, expiry, name, value.
@@ -82,7 +90,8 @@ local function check_dates()
     file:close()
 
     if newest and newest < os.time() then
-        warn("Your YouTube cookies expired on " .. os.date("%Y-%m-%d", newest) .. ".")
+        warn("Your YouTube cookies expired on " .. os.date("%Y-%m-%d", newest) .. ".",
+             "YouTube çerezlerinin süresi doldu (" .. os.date("%d.%m.%Y", newest) .. ").")
     end
 end
 
@@ -168,7 +177,7 @@ local function ask_youtube_about_cookies(url)
     }, function(ok, result)
         local said = ok and result and ((result.stderr or "") .. (result.stdout or "")) or ""
         if said:find("cookies are no longer valid", 1, true) then
-            warn("YouTube no longer accepts your cookies.txt.")
+            warn("YouTube no longer accepts your cookies.txt.", "YouTube, cookies.txt dosyanı artık kabul etmiyor.")
         end
     end)
 end
@@ -261,11 +270,14 @@ local function failed(id)
     if browser() then
         hinted = true
         mp.msg.warn("A song would not open even with the browser's cookies.")
-        mp.osd_message("A song would not open even with your browser's cookies.\n" ..
-                       "Check that you are signed in to YouTube there.", 10)
+        mp.osd_message(say("A song would not open even with your browser's cookies.\n" ..
+                           "Check that you are signed in to YouTube there.",
+                           "Bir şarkı tarayıcının çerezleriyle de açılmadı.\n" ..
+                           "Orada YouTube'a giriş yaptığından emin ol."), 10)
     elseif cookies then
         hinted = true
-        warn("A song would not open even with retries. If this keeps happening, your cookies.txt has probably expired.")
+        warn("A song would not open even with retries. If this keeps happening, your cookies.txt has probably expired.",
+             "Bir şarkı tekrar denenince de açılmadı. Bu sürüp giderse cookies.txt dosyanın süresi dolmuş olabilir.")
     end
 end
 

@@ -608,6 +608,11 @@ local function watch_url(id)
 end
 
 -- "Mini video" asks for this one song's video, "Switch to video" for all.
+-- What shows over the picture, in the app's language: it says which at the start.
+local function say(english, turkish)
+    return mp.get_opt("ghost-lang") == "tr" and turkish or english
+end
+
 local function wants_sound(path)
     local once = mp.get_property_native("user-data/ghost/video-once")
     local single = type(once) == "string" and once ~= "" and once == path
@@ -752,7 +757,7 @@ mp.add_hook("on_load", 8, function(hook)
         if healing and (id == nil or id == SKIP) then
             -- Not found by its artist either: said, and on to the next.
             mp.msg.warn("no longer on YouTube, skipping: " .. (title or query))
-            mp.osd_message("No longer on YouTube, skipped: " .. (title or query), 5)
+            mp.osd_message(say("No longer on YouTube, skipped: ", "Artık YouTube'da yok, atlandı: ") .. (title or query), 5)
             mp.set_property_native("user-data/ghost/gone", title or query)
             hook:cont()
             if pos >= 0 and pos + 1 < mp.get_property_number("playlist-count", 0) then
@@ -765,7 +770,7 @@ mp.add_hook("on_load", 8, function(hook)
         -- against the cookies. The last entry has nowhere to go and plays as is.
         if id == SKIP and pos >= 0 and pos + 1 < mp.get_property_number("playlist-count", 0) then
             mp.msg.warn("not found on YouTube, skipping: " .. (title or query))
-            mp.osd_message("Not found on YouTube, skipped: " .. (title or query), 4)
+            mp.osd_message(say("Not found on YouTube, skipped: ", "YouTube'da bulunamadı, atlandı: ") .. (title or query), 4)
             -- The app's note too: in the app mpv has no window to show it in.
             mp.set_property_native("user-data/ghost/gone", title or query)
             hook:cont()

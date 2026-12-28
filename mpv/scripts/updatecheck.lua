@@ -93,6 +93,11 @@ local function newer(latest, installed)
     return (pre_b or "") ~= ""
 end
 
+-- What shows over the picture, in the app's language: it says which at the start.
+local function say(english, turkish)
+    return mp.get_opt("ghost-lang") == "tr" and turkish or english
+end
+
 local function check()
     -- Both answers arrive on their own; the notice waits for the pair so one
     -- message does not wipe the other off the screen.
@@ -101,7 +106,7 @@ local function check()
         if line then lines[#lines + 1] = line end
         waiting = waiting - 1
         if waiting > 0 or #lines == 0 then return end
-        mp.osd_message(table.concat(lines, "\n") .. "\nRun update.bat in your mpv folder.", 10)
+        mp.osd_message(table.concat(lines, "\n") .. say("\nRun update.bat in your mpv folder.", "\nmpv klasöründeki update.bat'ı çalıştır."), 10)
     end
 
     run({YTDLP, "--version"}, function(out)
@@ -122,7 +127,7 @@ local function check()
             local beside = YTDLP:match("^(.*)[/\\]yt%-dlp%.exe$")
             if beside and not utils.file_info(beside .. "/_internal") then
                 mp.msg.warn("yt-dlp is the single-file build.")
-                done("yt-dlp needs a one-time switch to its faster build.")
+                done(say("yt-dlp needs a one-time switch to its faster build.", "yt-dlp'nin bir kez daha hızlı sürümüne geçmesi gerekiyor."))
                 return
             end
             if latest == installed then
@@ -132,8 +137,8 @@ local function check()
             end
 
             mp.msg.warn("yt-dlp " .. installed .. " is behind " .. latest .. ".")
-            done("yt-dlp is out of date (" .. installed .. " → " .. latest .. ")\n" ..
-                 "Videos may stop resolving.")
+            done(say("yt-dlp is out of date (", "yt-dlp eski (") .. installed .. " → " .. latest .. ")\n" ..
+                 say("Videos may stop resolving.", "Videolar açılmamaya başlayabilir."))
         end)
     end)
 
@@ -145,7 +150,7 @@ local function check()
         local latest = body:match('"tag_name"%s*:%s*"v?([^"]+)"')
         if not latest or not newer(latest, installed) then done() return end
         mp.msg.warn("Ghost Engine " .. installed .. " is behind " .. latest .. ".")
-        done("Ghost Engine " .. latest .. " is out (you have " .. installed .. ").")
+        done("Ghost Engine " .. latest .. say(" is out (you have ", " çıktı (sende ") .. installed .. say(").", " var)."))
     end)
 end
 

@@ -58,6 +58,7 @@ protected:
     void changeEvent(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
     void moveEvent(QMoveEvent *event) override;
     void saveGeometrySoon();
     void startTour();          // the first-run tour (1.8.0); Settings shows it again
@@ -708,6 +709,10 @@ private:
     bool m_surfaceDrag = false;
     QPixmap m_pressedStill;
     QRect m_normalPlace;
+    QRect m_normalTold;      // what Windows had as it was maximised
+    bool m_wasZoomed = false;
+    QRect m_normalAtStart;   // in Windows' words, until it is told
+    void keepGeometry();
     void keepNormalPlaceOnScreen();
     void keepFrameStyle();
     int m_libraryWanted = -1;

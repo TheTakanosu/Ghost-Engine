@@ -2252,6 +2252,7 @@ MainWindow::MainWindow()
         m_eqInChain = false;   // a new mpv has none
         if (on) {
             applyNormalize();   // and the equalizer after it
+            m_mpv.command({"change-list", "script-opts", "append", QStringLiteral("ghost-lang=") + (lang::turkish() ? "tr" : "en")});
             m_mpv.setProperty("user-data/ghost/skip-silence", QSettings().value("playback/skipSilence", false).toBool());
         }
     });
@@ -2264,6 +2265,17 @@ MainWindow::MainWindow()
     // the screen by a taskbar on the left (Batin, 2026-12-29). Maximised then.
     if (windowState() & Qt::WindowFullScreen)
         setWindowState((windowState() & ~Qt::WindowFullScreen) | Qt::WindowMaximized);
+    // To the pixel: Qt's own moves a window at a screen's corner by its title
+    // bar, which this one has not. Only where it is all on a screen.
+    if (const QRect place = settings.value("window/place").toRect(); !isMaximized() && place.isValid()) {
+        for (const QScreen *screen : QGuiApplication::screens())
+            if (screen->availableGeometry().contains(place)) {
+                setGeometry(place);
+                break;
+            }
+    } else if (isMaximized()) {
+        m_normalAtStart = settings.value("window/normalPlace").toRect();   // once it is shown
+    }
     m_split->restoreState(settings.value("window/split").toByteArray());
     setSearchMiddle(settings.value("search/middle", false).toBool());
     // A theme, accent or zoom put the YouTube menu's buttons back to their
@@ -2878,7 +2890,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     QSettings settings;
     if (!m_videoFull)   // the place it had before is kept
-        settings.setValue("window/geometry", saveGeometry());
+        keepGeometry();
     settings.setValue("window/split", m_split->saveState());
     settings.setValue("window/panelSplit", m_rightSplit->saveState());
     QMainWindow::closeEvent(event);
@@ -2907,6 +2919,13 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
         // The whole window is client area. Maximised, Windows still puts the
         // invisible resize border outside the screen; take it back in.
         if (IsZoomed(msg->hwnd) && !m_videoFull) {
+            // Its normal place, before Qt hears of it and writes its own over
+            // it (see keepNormalPlaceOnScreen).
+            WINDOWPLACEMENT wp{sizeof(wp)};
+            if (!m_wasZoomed && GetWindowPlacement(msg->hwnd, &wp)) {
+                const RECT &r = wp.rcNormalPosition;
+                m_normalTold = QRect(r.left, r.top, r.right - r.left, r.bottom - r.top);
+            }
             auto *params = reinterpret_cast<NCCALCSIZE_PARAMS *>(msg->lParam);
             const int frame = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
             params->rgrc[0].left += frame;
@@ -2914,6 +2933,7 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
             params->rgrc[0].right -= frame;
             params->rgrc[0].bottom -= frame;
         }
+        m_wasZoomed = IsZoomed(msg->hwnd);
         *result = 0;
         return true;
     }
@@ -5391,10 +5411,58 @@ void MainWindow::saveGeometrySoon()
         m_geometrySave->setInterval(800);
         connect(m_geometrySave, &QTimer::timeout, this, [this] {
             if (isVisible() && !isMinimized() && !m_videoFull)
-                QSettings().setValue("window/geometry", saveGeometry());
+                keepGeometry();
         });
     }
     m_geometrySave->start();
+}
+
+void MainWindow::keepGeometry()
+{
+    // Maximised, Qt's own says where the window goes when it is made smaller
+    // 16 px in on every side, and a taskbar on the left moved it by its width
+    // at every start (Batin, 2026-12-29). Windows' word for it is kept beside.
+    QSettings settings;
+    settings.setValue("window/geometry", saveGeometry());
+    if (!isMaximized()) {
+        settings.setValue("window/place", geometry());
+        return;
+    }
+    if (!m_normalAtStart.isNull())
+        return;   // not told yet: what is kept stands
+    const HWND hwnd = reinterpret_cast<HWND>(winId());
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    // Maximised by Qt alone, Windows takes the whole screen for its normal place.
+    if ((IsZoomed(hwnd) || IsIconic(hwnd)) && GetWindowPlacement(hwnd, &wp)) {
+        const RECT &r = wp.rcNormalPosition;
+        settings.setValue("window/normalPlace", QRect(r.left, r.top, r.right - r.left, r.bottom - r.top));
+    } else {
+        settings.remove("window/normalPlace");
+    }
+}
+
+void MainWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    if (m_normalAtStart.isNull())
+        return;
+    // After the show: Windows takes the place a window has then as its normal one.
+    QTimer::singleShot(0, this, [this] {
+        const QRect place = std::exchange(m_normalAtStart, QRect());
+        m_normalTold = QRect();
+        const HWND hwnd = reinterpret_cast<HWND>(winId());
+        const RECT normal{place.left(), place.top(), place.left() + place.width(), place.top() + place.height()};
+        WINDOWPLACEMENT wp{sizeof(wp)};
+        if (!place.isValid() || !GetWindowPlacement(hwnd, &wp) || (!IsZoomed(hwnd) && !IsIconic(hwnd)))
+            return;
+        // On a screen gone since, Qt's choice stands.
+        const HMONITOR there = MonitorFromRect(&normal, MONITOR_DEFAULTTONULL);
+        if (!there || there != MonitorFromRect(&wp.rcNormalPosition, MONITOR_DEFAULTTONEAREST))
+            return;
+        wp.rcNormalPosition = normal;
+        wp.showCmd = IsIconic(hwnd) ? SW_SHOWMINNOACTIVE : SW_SHOWMAXIMIZED;
+        SetWindowPlacement(hwnd, &wp);   // as it is: nothing moves
+    });
 }
 
 void MainWindow::keepNormalPlaceOnScreen()
@@ -5405,9 +5473,22 @@ void MainWindow::keepNormalPlaceOnScreen()
     // on the screen of that place: it jumped back to the first screen. The
     // normal place goes along, the same spot on the new screen's work area.
     HWND hwnd = reinterpret_cast<HWND>(winId());
+    const QRect told = std::exchange(m_normalTold, QRect());
     if (!IsZoomed(hwnd) || m_videoFull)
         return;
     WINDOWPLACEMENT wp{sizeof(wp)};
+    // Qt writes the normal place in the screen's coordinates where Windows
+    // counts from the work area: with a taskbar on the left, each time the
+    // window was maximised and made smaller it came out 40 px further right
+    // (Batin, 2026-12-29). What Windows had goes back.
+    if (told.isValid() && GetWindowPlacement(hwnd, &wp)) {
+        const RECT right{told.left(), told.top(), told.left() + told.width(), told.top() + told.height()};
+        if (!EqualRect(&right, &wp.rcNormalPosition)) {
+            wp.rcNormalPosition = right;
+            wp.showCmd = SW_SHOWMAXIMIZED;
+            SetWindowPlacement(hwnd, &wp);
+        }
+    }
     MONITORINFO here{sizeof(here)}, was{sizeof(was)};
     if (!GetWindowPlacement(hwnd, &wp) ||
         !GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &here) ||
@@ -10366,6 +10447,7 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
     }
     QStringList args{QStringLiteral("--input-ipc-server=%1").arg(MpvClient::kPipe),
                      QStringLiteral("--script-opts-append=ghost-app-card=yes"),   // before the app is connected
+                     QStringLiteral("--script-opts-append=ghost-lang=") + (lang::turkish() ? "tr" : "en"),   // what the scripts show
                      // No sound device: play on in silence, in real time; it
                      // ended every song at once and the list raced (2026-11-11).
                      QStringLiteral("--audio-fallback-to-null=yes"),
@@ -12473,6 +12555,7 @@ void MainWindow::setVideoFullScreen(bool full)
             SetWindowPlacement(hwnd, &wp);   // still maximised: nothing moves
         }
         m_normalPlace = QRect();
+        m_normalTold = QRect();   // that was the work area
     } else {
         showNormal();
     }

@@ -966,7 +966,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Ghost Engine speaks Turkish: Settings > Appearance > Language. Tell us about a word that reads wrong.",
             "The next video of a playlist opens in about a second: it is made ready while the last minute of this one plays. The same for what Autoplay goes on to.",
             "On Discord, a stream on air says Watching live, with its channel and how long you have been watching, instead of a bar that is always full.",
-            "Fixes: a video being opened no longer shows the last one's time; with the taskbar on the left or at the top, a full-screen video no longer slides off the screen by its width, and the app closed during one opens in its usual place; the frame held while the window is sized is always the video's, never the desktop behind it.",
+            "Fixes: a video being opened no longer shows the last one's time; with the taskbar on the left or at the top, a full-screen video no longer slides off the screen by its width, and the app closed during one opens in its usual place; the frame held while the window is sized is always the video's, never the desktop behind it; the window opens where it was closed, and at its size, a maximised one too.",
         }},
         {QStringLiteral("1.8.9"), {
             "Don't play this artist, in a song's menu: every song they are on is passed over in lists, shuffles and radios. Settings > Playback > Songs and artists you don't play brings them back.",
