@@ -9581,7 +9581,7 @@ void MainWindow::setNever(const QString &target, const QString &name, bool on)
             const QVariantMap e = entries[i].toMap();
             line = e.value("filename").toString();
             title = entryName(e);
-            if (playing ? e.value("current").toBool() : isNever(line, title))
+            if (playing ? e.value("current").toBool() : taste::songHidden(idForTarget(line), line, title))
                 place = i;
         }
         toastWithAction(QStringLiteral("Won't play again: %1").arg(shown), QStringLiteral("Undo"),
