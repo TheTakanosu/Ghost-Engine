@@ -8,6 +8,7 @@
 #include <QLocalSocket>
 #include <QDir>
 #include <QFileInfo>
+#include "settings.h"
 #include "mediacontrols.h"
 #include <QSettings>
 
@@ -152,6 +153,7 @@ int main(int argc, char *argv[])
     }
 
     theme::apply(app);
+    mpvconf::mend();   // before anything is played
     MainWindow window;
     // The middle button scrolls any page. After the window: the app's
     // filters run newest first, and a click that stops it must reach no one.

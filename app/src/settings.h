@@ -36,6 +36,7 @@ namespace mpvconf {
 QString path();                                   // mpv.conf next to mpv.exe
 QString value(const QString &key);                // "key=value" lines; empty if unset
 bool setValue(const QString &key, const QString &value);
+void mend();                                      // colours written before 1.8.8, which mpv could not read
 bool removeValue(const QString &key);             // its line goes; nothing to do without one
 // "script-opts-append=<name>=<value>" lines, read by the Ghost Engine scripts.
 QString option(const QString &name);

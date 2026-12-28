@@ -185,14 +185,40 @@ QString value(const QString &key)
     bool crlf;
     const QStringList lines = readLines(&crlf);
     const int at = find(lines, keyLine(key));
-    return at < 0 ? QString() : keyLine(key).match(lines[at]).captured(1).trimmed();
+    if (at < 0)
+        return {};
+    const QString text = keyLine(key).match(lines[at]).captured(1).trimmed();
+    return text.size() > 1 && text.startsWith('"') && text.endsWith('"') ? text.mid(1, text.size() - 2) : text;
+}
+
+// To mpv a # starts a comment, also after a "=": a colour went missing unless
+// quoted, and mpv opened with its own (found 2026-12-28; the box behind the
+// subtitles, 25% dark in Settings, was 69%).
+static QString written(const QString &value)
+{
+    return value.contains('#') && !value.contains('"') ? '"' + value + '"' : value;
+}
+
+void mend()
+{
+    bool crlf;
+    QStringList lines = readLines(&crlf);
+    static const QRegularExpression colour(QStringLiteral("^(\\s*[a-z-]*color\\s*=\\s*)(#[0-9A-Fa-f]{6,8})\\s*$"));
+    bool changed = false;
+    for (QString &line : lines)
+        if (const auto m = colour.match(line); m.hasMatch()) {
+            line = m.captured(1) + written(m.captured(2));
+            changed = true;
+        }
+    if (changed)
+        writeLines(lines, crlf);
 }
 
 bool setValue(const QString &key, const QString &value)
 {
     bool crlf;
     QStringList lines = readLines(&crlf);
-    const QString line = key + '=' + value;
+    const QString line = key + '=' + written(value);
     const int at = find(lines, keyLine(key));
     if (at >= 0)
         lines[at] = line;
