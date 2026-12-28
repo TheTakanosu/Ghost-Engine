@@ -1,8 +1,12 @@
 -- ==========================================
 -- GHOST ENGINE - RPC EXPORTER AGENT
 -- ==========================================
--- Writes what mpv is doing to a small bridge file every 2 seconds; ghost_rpc.py
--- reads it and pushes Discord Rich Presence.
+-- Tells what mpv is doing every 2 seconds, for Discord Rich Presence.
+--
+-- Played from Ghost Engine, the app shows the card itself (discordcard.cpp),
+-- from user-data/ghost/card; nothing below runs then, and no Python is needed.
+-- For an mpv on its own (GhostPlay, a .m3u opened with mpv) it is written to a
+-- small bridge file, which ghost_rpc.py reads.
 --
 -- Bridge format, one value per line:
 --   1  media-title
@@ -74,6 +78,14 @@ mp.observe_property("eof-reached", "bool", function(_, ended)
     ended_at = ended and mp.get_time() or nil
 end)
 
+-- The app has the card: it says so once it is connected, and starts mpv with
+-- the option; on its way out it gives the card back.
+local function app_has_card()
+    local said = mp.get_property_native("user-data/ghost/app-card")
+    if said ~= nil then return said == true end
+    return mp.get_opt("ghost-app-card") == "yes"
+end
+
 function export_advanced_presence()
     local title = mp.get_property("media-title", "Standing by...")
     local is_paused = mp.get_property("pause", "false")
@@ -92,6 +104,20 @@ function export_advanced_presence()
     local song = mp.get_property_native("user-data/ghost/audio") == true
     local shown = mp.get_property_native(song and "user-data/ghost/rpc-songs" or "user-data/ghost/rpc-videos")
 
+    local ended = not song and ended_at ~= nil and mp.get_time() - ended_at >= ENDED_AFTER
+
+    if app_has_card() then
+        local at = tonumber(time_pos)
+        mp.set_property_native("user-data/ghost/card", {
+            title = mp.get_property("media-title", ""), paused = is_paused == "yes", position = at or 0,
+            picture = vid ~= "no", idle = core_idle == "yes", duration = tonumber(duration) or 0, path = path,
+            channel = uploader, list = list_name(mp.get_property("playlist-path", "")),
+            speed = mp.get_property_number("speed", 1), ended = ended, song = song,
+            n = mp.get_time(),   -- never the same twice: the app hears that mpv is there
+        })
+        return   -- a bridge file that is not written ends a ghost_rpc.py that still runs
+    end
+
     local file = io.open(BRIDGE, "w")
     if file then
         file:write(title .. "\n")
@@ -105,7 +131,7 @@ function export_advanced_presence()
         file:write((shown == false and "yes" or "no") .. "\n")
         file:write(list_name(mp.get_property("playlist-path", "")) .. "\n")
         file:write(mp.get_property("speed", "1") .. "\n")
-        file:write((not song and ended_at and mp.get_time() - ended_at >= ENDED_AFTER and "yes" or "no") .. "\n")
+        file:write((ended and "yes" or "no") .. "\n")
         file:close()
     end
 end
@@ -212,8 +238,6 @@ local function start_agent(index)
     }, function(ok)
         if ok then
             mp.msg.info("Rich Presence agent started (" .. INTERPRETERS[index] .. ").")
-            -- The app says once that what plays shows on the profile.
-            mp.set_property_native("user-data/ghost/on-discord", true)
         else
             start_agent(index + 1)
         end
@@ -252,7 +276,7 @@ end
 -- so a Discord that was only restarted costs nothing.
 local started = false
 local function look_for_discord()
-    if not discord_open() then
+    if app_has_card() or not discord_open() then
         started = false
     elseif not started then
         local song = mp.get_property_native("user-data/ghost/audio") == true

@@ -24,7 +24,7 @@ class QHBoxLayout;
 
 // Who is listening, as Discord knows them. Discord's local pipe answers a
 // presence app's handshake with the signed-in user (name, avatar), no login
-// needed; ghost_rpc.py holds its own connection, this one only says hello
+// needed; the card has its own connection (discordcard.h), this one only says hello
 // and leaves. The last answer is kept, for when Discord is closed.
 class DiscordProfile : public QObject {
     Q_OBJECT

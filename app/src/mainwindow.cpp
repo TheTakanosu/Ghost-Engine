@@ -1775,16 +1775,23 @@ MainWindow::MainWindow()
     m_settings->onCookiesBrowserChanged = [this](const QString &browser) {
         m_mpv.command({"change-list", "script-opts", "append", "ghost-cookies-browser=" + browser});
     };
-    // rpc_exporter.lua reads these each time it writes the bridge file and
-    // tells ghost_rpc.py to show nothing for what is turned off.
+    // The app has the card (discordcard.h), so rpc_exporter.lua starts no
+    // ghost_rpc.py; what is turned off is told it all the same, for an mpv
+    // that plays on after the app.
     const auto applyPresence = [this] {
         if (!m_mpv.connected())
             return;
         QSettings settings;
+        m_mpv.setProperty("user-data/ghost/app-card", true);
         m_mpv.setProperty("user-data/ghost/rpc-songs", !m_private && settings.value("presence/songs", true).toBool());
         m_mpv.setProperty("user-data/ghost/rpc-videos", !m_private && settings.value("presence/videos", true).toBool());
     };
     m_applyPresence = applyPresence;
+    m_card.allowed = [this](bool song) {
+        return !m_private && QSettings().value(song ? "presence/songs" : "presence/videos", true).toBool();
+    };
+    m_card.onShown = [this] { tellPresence(); };
+    connect(&m_mpv, &MpvClient::connectionChanged, this, [this](bool on) { if (!on) m_card.setPlaying({}); });
     m_settings->onPrivateChanged = [this](bool on) { setPrivateSession(on); };
     m_settings->onPresenceChanged = [applyPresence](bool, bool) {
         QSettings().setValue("presence/told", true);   // found by themselves
@@ -1800,6 +1807,7 @@ MainWindow::MainWindow()
             loadRecommended(true, false);
     };
     connect(&m_mpv, &MpvClient::connectionChanged, this, [applyPresence](bool on) { if (on) applyPresence(); });
+    applyPresence();   // an mpv that was there before the app: connected already, and it said so to nobody
     m_settings->downloadsSummary = [this] {
         const int n = m_offline.songCount();
         return n == 0 ? QStringLiteral("Nothing downloaded yet.")
@@ -1916,8 +1924,8 @@ MainWindow::MainWindow()
                                     ? QStringLiteral("YouTube shows this one only signed in: it is age-restricted.")
                                     : QStringLiteral("YouTube takes you for a bot and wants a sign-in for this one."),
                                 QStringLiteral("Show me how"), [this] { m_settings->showSignInGuide(); }, 15000);
-        } else if (name == "user-data/ghost/on-discord") {
-            tellPresence();
+        } else if (name == "user-data/ghost/card") {
+            m_card.setPlaying(m_mpv.property("user-data/ghost/card").toMap());
         } else if (name == "user-data/ghost/skipped") {
             const QJsonObject s = QJsonDocument::fromJson(m_mpv.property("user-data/ghost/skipped").toString().toUtf8()).object();
             if (s.isEmpty())
@@ -2807,6 +2815,11 @@ void MainWindow::closeEvent(QCloseEvent *event)
         return;
     }
     saveResume();   // before mpv goes
+    m_card.close();
+    if (m_mpv.connected()) {   // one that plays on gets its card from ghost_rpc.py, if it can
+        m_mpv.setProperty("user-data/ghost/app-card", false);
+        m_mpv.flush();
+    }
     if (m_mpvEmbedded && m_mpv.connected()) {
         m_mpv.command({"quit"});
         m_mpv.flush();
@@ -9005,7 +9018,7 @@ void MainWindow::tellPresence()
     // Not one of the tips, which can be turned off: this is about what others
     // see. Said while the card is really there, and only when it is looked at.
     QSettings settings;
-    if (settings.value("presence/told").toBool() || !m_mpv.property("user-data/ghost/on-discord").toBool())
+    if (settings.value("presence/told").toBool() || !m_mpv.connected())
         return;
     const bool song = m_mpv.property("user-data/ghost/audio").toBool();
     const bool shown = !m_private && settings.value(song ? "presence/songs" : "presence/videos", true).toBool();
@@ -10065,6 +10078,7 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
         return;
     }
     QStringList args{QStringLiteral("--input-ipc-server=%1").arg(MpvClient::kPipe),
+                     QStringLiteral("--script-opts-append=ghost-app-card=yes"),   // before the app is connected
                      // No sound device: play on in silence, in real time; it
                      // ended every song at once and the list raced (2026-11-11).
                      QStringLiteral("--audio-fallback-to-null=yes"),

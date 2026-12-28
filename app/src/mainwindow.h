@@ -2,6 +2,7 @@
 
 #include <functional>
 
+#include "discordcard.h"
 #include "interests.h"
 #include "library.h"
 #include "lyrics.h"
@@ -572,6 +573,7 @@ private:
     // The profile page: who is listening (from Discord), what plays now, and
     // what has been played most.
     DiscordProfile m_profile;
+    DiscordCard m_card;
     RemotePictures m_pictures;
     // Sharing: a copy of the list with the profile card in it, put on the
     // clipboard as a file to paste into a Discord chat.

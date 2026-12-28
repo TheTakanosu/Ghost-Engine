@@ -49,7 +49,6 @@ from the project that publishes it, at install time:
 | `mpv.exe` | [shinchiro's Windows builds](https://github.com/shinchiro/mpv-winbuild-cmake/releases) — the ones mpv.io points at | — |
 | `yt-dlp.exe` + `_internal` (`yt-dlp_win.zip`) | [yt-dlp releases](https://github.com/yt-dlp/yt-dlp/releases/latest) | ✅ SHA-256, against the sum yt-dlp publishes with the release |
 | `node.exe` *(skipped if a node 22+ is already there; an older one is left alone)* | [nodejs.org](https://nodejs.org/dist/), the current LTS | ✅ SHA-256, against the sums node publishes |
-| Python *(only for the Discord card, only if missing)* | [python.org](https://www.python.org/downloads/windows/) | ✅ Authenticode signature of the Python Software Foundation |
 
 The rest is ours and small: `mpv.conf`, a handful of Lua scripts and a Python
 agent, all of which you can read in this repo in about five minutes. The app
@@ -185,18 +184,21 @@ Rich Presence still gets the picked video's id, thumbnail and button.
 ## Discord Rich Presence
 
 Unless you turned the Discord card off in setup, there is nothing else to do: while Discord is
-open, mpv starts the agent, and the agent exits a few seconds after mpv or
-Discord closes. Open Discord later and the card comes then. Nothing is added to
-Windows' startup, and there is nothing running while you are not playing
-anything.
+open and something plays, Ghost Engine shows it on your profile. Open Discord later and the
+card comes then. No Python is needed for it (since 1.8.8), and nothing runs beside the app.
+
+An mpv played without the app (GhostPlay, a `.m3u` opened with mpv, Linux and macOS) still
+gets its card from a small Python agent, `ghost_rpc.py`: with Python and `pypresence`
+installed, mpv starts it while Discord is open, and it leaves a few seconds after mpv or
+Discord closes. Nothing is added to Windows' startup.
 
 The card shows the track, the channel, the playlist, the video's thumbnail and a
 progress bar, with buttons to watch it on YouTube and to get Ghost Engine,
 and reports **Listening** for audio and **Watching** for video.
 
 To turn it off for one session, set `GHOST_RPC_DISABLE=1` before starting mpv.
-To see what the agent is doing — or why it cannot reach Discord — run
-`ghost_rpc.bat` from the install folder; it prints everything to a console.
+For mpv without the app, `ghost_rpc.bat` in the install folder prints what the
+agent is doing, or why it cannot reach Discord.
 
 ### cookies.txt
 
@@ -281,9 +283,10 @@ too, so install it if you skipped it.
 **No window on an audio playlist.** You are on an older copy of `ghost.lua`;
 re-run `install.bat`.
 
-**Rich Presence not showing.** Run `ghost_rpc.bat` and read what it says. The
-usual answers are that Discord is not running, or `pypresence` is not installed
-(`py -m pip install pypresence`).
+**The Discord card not showing.** Discord has to be open on the same PC, and both
+sides have to allow it: Settings > Discord in Ghost Engine, and Activity Privacy >
+Share your activity in Discord. For mpv without the app, run `ghost_rpc.bat` and
+read what it says; usually `pypresence` is missing (`py -m pip install pypresence`).
 
 **Nothing above helped:** [Discord](https://discord.gg/w6cR8JU3qP).
 

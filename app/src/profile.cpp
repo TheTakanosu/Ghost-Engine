@@ -34,7 +34,7 @@ QString dataFile(const QString &name)
 
 namespace {
 
-// Ghost Engine's own Discord application, the one ghost_rpc.py presents as.
+// Ghost Engine's own Discord application, the one the Discord card is shown as.
 const char *kClientId = "1540451413065469992";
 
 

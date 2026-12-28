@@ -59,6 +59,7 @@ qt_add_executable(GhostEngine WIN32
     src/backup.h src/backup.cpp
     src/shortcuts.h src/shortcuts.cpp
     src/profile.h src/profile.cpp
+    src/discordcard.h src/discordcard.cpp
     src/wrapped.h src/wrapped.cpp
     src/taste.h src/taste.cpp
     src/lyriccard.h src/lyriccard.cpp

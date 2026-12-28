@@ -65,73 +65,6 @@ function Ask([string]$Question, [bool]$Default = $true) {
     return $answer -match '^(y|e|yes|evet)$'
 }
 
-# pypresence needs 3.9; the agent is tested on 3.14.
-$MIN_PYTHON     = [version]"3.9"
-$PYTHON_VERSION = "3.14.10"
-$PYTHON_EXE     = "https://www.python.org/ftp/python/$PYTHON_VERSION/python-$PYTHON_VERSION-amd64.exe"
-
-# A Python that actually runs, with its version, or $null. Asking it to print
-# its version is the test because Windows ships a python.exe in WindowsApps
-# that is only a Microsoft Store shortcut: Get-Command finds it, it runs
-# nothing, and the old check took it for Python.
-function Find-Python {
-    foreach ($name in "py.exe", "python.exe") {
-        $cmd = Get-Command $name -ErrorAction SilentlyContinue
-        if (-not $cmd) { continue }
-        # Windows PowerShell turns a native program's stderr into a terminating
-        # error under "Stop", and the Store shortcut writes to stderr.
-        try { $out = & $cmd.Source -c "import sys; print('%d.%d.%d' % sys.version_info[:3])" 2>$null }
-        catch { continue }
-        if ($LASTEXITCODE -eq 0 -and "$out" -match '^\d+\.\d+\.\d+$') {
-            return [pscustomobject]@{ Path = $cmd.Source; Version = [version]"$out" }
-        }
-    }
-    return $null
-}
-
-# Per-user install, so no administrator prompt. The installer is checked the
-# way Windows checks it: a valid Authenticode signature from the Python
-# Software Foundation, or it is not run.
-function Install-Python([string]$Temp) {
-    # Optional like node: a download that fails is said, and setup finishes.
-    try {
-        return Install-PythonFrom $Temp
-    } catch {
-        Say "Python was not installed: $($_.Exception.Message)" "Yellow"
-        return $null
-    }
-}
-
-function Install-PythonFrom([string]$Temp) {
-    $setup = Join-Path $Temp "python-setup.exe"
-    Fetch $PYTHON_EXE $setup "Python $PYTHON_VERSION"
-    $sig = Get-AuthenticodeSignature $setup
-    if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Python Software Foundation") {
-        Say "The Python installer is not signed by the Python Software Foundation; not running it." "Red"
-        return $null
-    }
-    Say "signature verified" "Green"
-    Say "installing Python (a minute or so) ..."
-    # Only what the agent needs: the docs, headers and Tcl/Tk were each a
-    # package of their own, two minutes apiece on a slow machine (measured in
-    # Windows Sandbox). The py launcher goes in per user too: for all users
-    # it wants an administrator.
-    $p = Start-Process $setup -Wait -PassThru -ArgumentList "/quiet", "InstallAllUsers=0", "PrependPath=1",
-        "Include_launcher=1", "InstallLauncherAllUsers=0", "Include_test=0", "Include_doc=0",
-        "Include_dev=0", "Include_tcltk=0"
-    if ($p.ExitCode -ne 0) {
-        Say "The Python installer stopped with code $($p.ExitCode)." "Red"
-        return $null
-    }
-    # The installer adds Python to PATH for programs started from now on;
-    # this window still has the old PATH, so read it back from the registry.
-    $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
-                [Environment]::GetEnvironmentVariable("Path", "User")
-    $py = Find-Python
-    if ($py) { Say "Python $($py.Version) installed" "Green" }
-    return $py
-}
-
 # yt-dlp refuses node older than 22 (MIN_SUPPORTED_VERSION in its
 # _jsruntime.py). Anything at or above that is left alone: node keeps old code
 # working, so a newer one is not worth 100 MB, and an older one is the risk.
@@ -200,7 +133,7 @@ function Get-Json([string]$Url) {
 # API. The usual link went 504 (Gateway Timeout) on every try for
 # GhostEngine-win64.zip on 2026-11-05 while the API handed out the same file.
 function Save-Asset($Asset, [string]$To) {
-    # node, Python and 7zr come by plain link, not as a GitHub release file:
+    # node and 7zr come by plain link, not as a GitHub release file:
     # handed a string, $Asset.browser_download_url was empty and every one of
     # those downloads failed ("Uri is null"), which stopped setup at node on
     # a PC without it (1.4.0, found in Windows Sandbox for 1.5.0).
@@ -435,7 +368,6 @@ function Show-Plan($Plan) {
     }
     if ($Plan.Discord) {
         $script:n++; & $item "Discord card" "shows what you play on your Discord profile"
-        & $more $(if ($Plan.Python) { "uses the Python $($Plan.Python) you have" } else { "comes with Python $PYTHON_VERSION from python.org" })
         & $more "turn it off any time in Settings > Discord"
     }
     Write-Host ""
@@ -539,9 +471,8 @@ if (-not $PSBoundParameters.ContainsKey("InstallDir")) {
     if ($found) { $InstallDir = $found }
 }
 $haveNode = Find-Node $InstallDir
-$havePython = Find-Python
 # The app's own switches (Settings > Discord). "no" on this screen turns them
-# off: without that, a Python that was already there would show the card.
+# off: the app shows the card by itself.
 $CARD_KEY = "HKCU:\Software\TheTakanosu\Ghost Engine\presence"
 $cardWas = $true
 try {
@@ -554,7 +485,6 @@ $plan = [pscustomobject]@{
     Discord = (-not $SkipRichPresence) -and $cardWas
     Desktop = -not $NoDesktopShortcut
     Node    = $(if ($haveNode -and $haveNode.Major -ge $MIN_NODE) { $haveNode.Version })
-    Python  = $(if ($havePython -and $havePython.Version -ge $MIN_PYTHON) { $havePython.Version })
 }
 
 $place = Resolve-Place $plan.Dir
@@ -741,36 +671,11 @@ try {
     }
     # Also without a Discord on the PC: one installed later needs no setup.
     if ($plan.Discord) {
-        $py = Find-Python
-        if ($py -and $py.Version -ge $MIN_PYTHON) {
-            Say "Python $($py.Version)" "DarkGray"
-        } else {
-            # The card's agent runs on Python; the screen said it comes along.
-            if ($py) { Say "Python $($py.Version) is too old for the card (needs $MIN_PYTHON or newer): it gets a newer one beside it." "DarkGray" }
-            $py = Install-Python $temp
-        }
-        if ($py -and $py.Version -ge $MIN_PYTHON) {
-            & $py.Path -m pip install --quiet --disable-pip-version-check pypresence
-            if ($LASTEXITCODE -eq 0) { Say "pypresence installed" "Green" }
-            else { Say "pip failed. Run 'py -m pip install pypresence' yourself." "Yellow" }
-            # mpv starts the agent with the first pythonw.exe on PATH, which
-            # can be another Python than the one pypresence just went into,
-            # or none at all until Windows hands the new PATH to programs
-            # already running: the presence never came until ghost_rpc.bat
-            # was run (a friend of Batin's, 2026-12-05). The one that has it
-            # is written down; rpc_exporter.lua tries it first.
-            $pyw = & $py.Path -c "import os, sys; print(os.path.join(os.path.dirname(sys.executable), 'pythonw.exe'))" 2>$null
-            if ($LASTEXITCODE -eq 0 -and $pyw -and (Test-Path "$pyw")) {
-                # UTF-8 without a BOM: a user name can have any letter, and
-                # mpv reads paths as UTF-8.
-                [IO.File]::WriteAllText((Join-Path $InstallDir "ghost_rpc_python.txt"), "$pyw")
-            }
-        } else {
-            Say "No Rich Presence until Python is installed: python.org, with 'Add" "Yellow"
-            Say "Python to PATH' ticked, then run ghost_rpc.bat once." "Yellow"
-        }
+        # The app shows it by itself since 1.8.8; Python, once most of setup's
+        # time, is no longer fetched.
+        Say "on: it comes while Discord is open and something plays"
     } else {
-        Say "off. To have it later, run install.bat again and turn it on." "DarkGray"
+        Say "off. To have it later: Settings > Discord in the app." "DarkGray"
     }
 
 } finally {
