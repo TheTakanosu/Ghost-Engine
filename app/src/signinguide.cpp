@@ -78,7 +78,7 @@ protected:
             play(QPointF(35, 53.5), 5, Qt::white);
             f.setPointSizeF(7.5);
             p.setFont(f);
-            pill(QRectF(80, 44, 54, 19), theme::accent(), c.onAccent, T("Sign in"));
+            pill(lang::turkish() ? QRectF(74, 44, 66, 19) : QRectF(80, 44, 54, 19), theme::accent(), c.onAccent, T("Sign in"));
         } else if (m_step == 2) {
             // The browser picked, its switch on.
             p.setBrush(line);

@@ -1,5 +1,6 @@
 #include "lang.h"
 
+#include <QCoreApplication>
 #include <QDate>
 #include <QFile>
 #include <QHash>
@@ -8,11 +9,23 @@
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QTranslator>
 
 namespace {
 
 QHash<QString, QString> g_words;
 QString g_code = QStringLiteral("en");
+
+// Qt's own words: Cancel, and the Copy and Paste of a box's right click.
+class QtWords : public QTranslator {
+public:
+    using QTranslator::QTranslator;
+    bool isEmpty() const override { return false; }
+    QString translate(const char *, const char *english, const char *, int) const override
+    {
+        return g_words.value(QString::fromUtf8(english));
+    }
+};
 
 } // namespace
 
@@ -51,6 +64,7 @@ void load()
     const QJsonObject words = QJsonDocument::fromJson(file.readAll()).object();
     for (auto it = words.begin(); it != words.end(); ++it)
         g_words.insert(it.key(), it.value().toString());
+    QCoreApplication::installTranslator(new QtWords(QCoreApplication::instance()));
 }
 
 bool turkish() { return g_code == QLatin1String("tr"); }

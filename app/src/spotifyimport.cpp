@@ -324,7 +324,7 @@ SpotifyImportDialog::SpotifyImportDialog(QWidget *parent) : QDialog(parent)
     about->setWordWrap(true);
     column->addWidget(about);
     m_text = new QPlainTextEdit;
-    m_text->setPlaceholderText("https://open.spotify.com/playlist/...\nor\nhttps://open.spotify.com/track/...\nhttps://open.spotify.com/track/...");
+    m_text->setPlaceholderText(T("https://open.spotify.com/playlist/...\nor\nhttps://open.spotify.com/track/...\nhttps://open.spotify.com/track/..."));
     column->addWidget(m_text, 1);
     m_bar = new QProgressBar;
     m_bar->setTextVisible(false);
