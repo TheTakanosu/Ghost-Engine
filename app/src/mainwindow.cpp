@@ -3101,6 +3101,15 @@ QWidget *MainWindow::buildTopBar()
     m_bellDot->hide();
     m_bellButton->hide();   // shown by the YouTube layout (it was on the music side too, seen in Sandbox)
     connect(m_bellButton, &QPushButton::clicked, this, &MainWindow::showNotifications);
+    // Pressed while its menu still fades: the fading waits for the click, or
+    // the menu was gone for a moment before it came back.
+    const auto fading = [this](bool wait) {
+        auto *leaving = findChild<QLabel *>(QStringLiteral("menuLeaving"), Qt::FindDirectChildrenOnly);
+        if (auto *fade = leaving ? leaving->findChild<QVariantAnimation *>() : nullptr)
+            fade->setPaused(wait);
+    };
+    connect(m_bellButton, &QPushButton::pressed, this, [fading] { fading(true); });
+    connect(m_bellButton, &QPushButton::released, this, [fading] { fading(false); });
     m_chromeButtons << m_bellButton;   // clicked, not a place to drag the window by
     row->addWidget(m_bellButton);
     row->addWidget(m_profileButton);
@@ -4685,6 +4694,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             return true;
         }
     }
+    if (event->type() == QEvent::MouseMove && m_bellHand)
+        bellHand(true);
     // Ctrl + click on a video (the wheel's click is asked in AutoScroll,
     // which has it first). Its release, or a quick second press, does nothing.
     if ((event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick ||
@@ -12589,10 +12600,10 @@ static void fadeAway(QWidget *menu)
     left->setGeometry(menu->geometry());
     left->show();
     auto *fade = new QVariantAnimation(left);
-    fade->setDuration(180);
+    fade->setDuration(160);
     fade->setStartValue(1.0);
     fade->setEndValue(0.0);
-    fade->setEasingCurve(QEasingCurve::InOutQuad);
+    fade->setEasingCurve(QEasingCurve::OutQuad);   // seen to answer at once
     const QPoint at = left->pos();
     QObject::connect(fade, &QVariantAnimation::valueChanged, left, [left, at](const QVariant &v) {
         left->setWindowOpacity(v.toDouble());
@@ -12602,9 +12613,40 @@ static void fadeAway(QWidget *menu)
     fade->start();
 }
 
+// The hand stays over the bell while its menu is open: it turned to an arrow
+// under a mouse that had not moved.
+void MainWindow::bellHand(bool open)
+{
+    const bool on = open && m_bellButton->rect().contains(m_bellButton->mapFromGlobal(QCursor::pos()));
+    m_bellHand = open;
+    if (!open) {
+        // Given back once the bell has the mouse again, with its own hand.
+        QTimer::singleShot(60, this, [this] {
+            if (m_handSet && !m_bellHand) {
+                m_handSet = false;
+                QGuiApplication::restoreOverrideCursor();
+            }
+        });
+    } else if (on != m_handSet) {
+        m_handSet = on;
+        if (on)
+            QGuiApplication::setOverrideCursor(Qt::PointingHandCursor);
+        else
+            QGuiApplication::restoreOverrideCursor();
+    }
+}
+
 void MainWindow::showNotifications()
 {
-    delete findChild<QLabel *>(QStringLiteral("menuLeaving"), Qt::FindDirectChildrenOnly);   // opened again meanwhile
+    // Opened again while it was still fading: what is left of it stays until
+    // the menu is there, or there was a hole between the two.
+    const QPointer<QLabel> leaving = findChild<QLabel *>(QStringLiteral("menuLeaving"), Qt::FindDirectChildrenOnly);
+    if (leaving) {
+        leaving->setObjectName(QString());
+        if (auto *fade = leaving->findChild<QVariantAnimation *>())
+            fade->stop();
+        QTimer::singleShot(60, leaving, &QObject::deleteLater);
+    }
     QSettings settings;
     QJsonArray news = QJsonDocument::fromJson(settings.value("youtube/notifications").toByteArray()).array();
     QList<Notice> notices;
@@ -12713,7 +12755,9 @@ void MainWindow::showNotifications()
         m_bellButton->update();
     };
     lit(true);
+    bellHand(true);
     menu.exec(under - QPoint(menu.sizeHint().width(), 0));
+    bellHand(false);
     lit(false);
 }
 
