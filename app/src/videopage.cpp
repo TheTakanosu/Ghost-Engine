@@ -463,6 +463,11 @@ public:
     // that click's release, handled once the page was built, landed on the
     // picture and paused the video before it had started (Qt makes up the
     // press it never saw, so checking for one was not enough).
+    // A click made there since is one: it was lost too, and a paused video
+    // back from the mini player took two (Batin, 2026-12-28). Qt's made-up
+    // press comes with the button already up.
+    void ignoreOpeningClick() { m_opened.start(); }
+    // A menu closed by a click beside it: that click is the menu's.
     void ignoreClicksBriefly() { m_quiet.start(); }
 
 protected:
@@ -483,6 +488,7 @@ protected:
     void mousePressEvent(QMouseEvent *event) override
     {
         QWidget::mousePressEvent(event);
+        m_real = GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000;
         m_swallow = isQuiet();   // its release too, however long it is held
         if (keepOthersOver)
             QTimer::singleShot(0, this, [this] { if (keepOthersOver) keepOthersOver(); });
@@ -492,7 +498,7 @@ protected:
         if (keepOthersOver)
             QTimer::singleShot(0, this, [this] { if (keepOthersOver) keepOthersOver(); });
         const bool quiet = isQuiet() || m_swallow;
-        m_swallow = false;
+        m_swallow = m_real = false;
         if (event->button() == Qt::LeftButton && !quiet && !m_double && clicked)
             clicked();
         m_double = false;
@@ -512,8 +518,12 @@ protected:
     }
 
 private:
-    bool isQuiet() const { return m_quiet.isValid() && m_quiet.elapsed() < 600; }
-    QElapsedTimer m_quiet;
+    bool isQuiet() const
+    {
+        return (m_quiet.isValid() && m_quiet.elapsed() < 600) || (!m_real && m_opened.isValid() && m_opened.elapsed() < 600);
+    }
+    QElapsedTimer m_quiet, m_opened;
+    bool m_real = false;   // the press down now was made by the mouse, here
     bool m_double = false;
     bool m_swallow = false;
 };
@@ -1198,8 +1208,8 @@ void VideoPage::ignorePictureClicks()
     // Again once the app is free: building the page can take longer than
     // the quiet spell, and the release waits behind it.
     auto *mask = static_cast<CornerMask *>(m_corners);
-    mask->ignoreClicksBriefly();
-    QTimer::singleShot(0, mask, [mask] { mask->ignoreClicksBriefly(); });
+    mask->ignoreOpeningClick();
+    QTimer::singleShot(0, mask, [mask] { mask->ignoreOpeningClick(); });
 }
 
 void VideoPage::popupClosedByClick()
