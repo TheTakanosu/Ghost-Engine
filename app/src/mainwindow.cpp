@@ -87,6 +87,7 @@
 #include <QMimeData>
 #include <QJsonArray>
 #include <QStyleHints>
+#include <QEasingCurve>
 #include <QWidgetAction>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -12557,8 +12558,37 @@ protected:
     }
 };
 
+// The bell's menu goes softly: gone within a frame of the press, it felt
+// broken (Batin, 2026-12-28). The menu itself closes at once, so the next
+// click is never kept waiting; its picture fades in its place.
+static void fadeAway(QWidget *menu)
+{
+    auto *left = new QLabel(menu->parentWidget(), Qt::ToolTip | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint |
+                                                      Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus);
+    left->setObjectName(QStringLiteral("menuLeaving"));
+    left->setAttribute(Qt::WA_TranslucentBackground);
+    left->setAttribute(Qt::WA_ShowWithoutActivating);
+    left->setStyleSheet(QStringLiteral("QLabel { background: transparent; border: none; padding: 0; }"));
+    left->setPixmap(menu->grab());
+    left->setGeometry(menu->geometry());
+    left->show();
+    auto *fade = new QVariantAnimation(left);
+    fade->setDuration(180);
+    fade->setStartValue(1.0);
+    fade->setEndValue(0.0);
+    fade->setEasingCurve(QEasingCurve::InOutQuad);
+    const QPoint at = left->pos();
+    QObject::connect(fade, &QVariantAnimation::valueChanged, left, [left, at](const QVariant &v) {
+        left->setWindowOpacity(v.toDouble());
+        left->move(at - QPoint(0, qRound(6 * (1.0 - v.toDouble()))));   // back towards the bell
+    });
+    QObject::connect(fade, &QVariantAnimation::finished, left, &QObject::deleteLater);
+    fade->start();
+}
+
 void MainWindow::showNotifications()
 {
+    delete findChild<QLabel *>(QStringLiteral("menuLeaving"), Qt::FindDirectChildrenOnly);   // opened again meanwhile
     QSettings settings;
     QJsonArray news = QJsonDocument::fromJson(settings.value("youtube/notifications").toByteArray()).array();
     QList<Notice> notices;
@@ -12657,6 +12687,7 @@ void MainWindow::showNotifications()
     menu.addAction(action);
     // The menu measures an action again only when told it changed.
     panel->onResized = [panel, action] { action->setData(panel->height()); };
+    connect(&menu, &QMenu::aboutToHide, &menu, [&menu] { fadeAway(&menu); });
     menu.exec(under - QPoint(menu.sizeHint().width(), 0));
 }
 
