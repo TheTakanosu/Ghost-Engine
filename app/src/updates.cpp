@@ -961,6 +961,11 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "A playlist brought over from Spotify now keeps each song's length, and the upload that runs as long is the one that plays, not a slowed or a live one. Import a list again to give it the lengths.",
             "Fixes: another video opens at the top of its page, not where the last one was scrolled to; a song whose video is gone from YouTube opens from another upload in seconds, without starting the next song first; a song YouTube refuses for a moment, or opens only signed in, is opened again without jumping to the next one and back; the small video no longer covers the song bar's Play button, can't be shrunk to a speck any more, pinned over other windows stays where you put it, and it no longer leaves an empty frame behind; the app no longer closes when a video playlist just fits the window; skipping forward works again after the connection drops for a moment; a click that closes a menu no longer pauses the video.",
         }},
+        {QStringLiteral("1.8.9"), {
+            "Zoomed in, the buttons of the video's bar grow with everything else, up to 120%.",
+            "Right-click a cover on Home, or one of your most played lists on your profile, for the menu it has in the library.",
+            "A video that its owner hid, or that was taken down, says so at once, instead of trying again and again and blaming your sign-in.",
+        }},
         {QStringLiteral("1.8.8"), {
             "Names stay names in subtitles translated on your PC: a player called Shadow is no longer turned into the word for a shadow, and the Game Awards stay the Game Awards. For English videos.",
             "Those subtitles also understand people better: shouting, stammering, the slang of games and sounds like [laughter] no longer come out as nonsense.",
@@ -1037,6 +1042,16 @@ bool WhatsNewDialog::showIfUpdated(QWidget *parent, const std::function<void(QAb
 {
     QSettings settings;
     const QString now = QStringLiteral(GHOST_VERSION);
+    // An app ahead of its folder's VERSION is one being tried before it is
+    // out: its notes wait for the update itself. Shown on the first try, they
+    // did not come up when the release did, and the bell dated it hours
+    // before (Batin, 2026-12-28).
+    QFile file(QFileInfo(updates::script()).absoluteDir().filePath(QStringLiteral("VERSION")));
+    if (!updates::script().isEmpty() && file.open(QIODevice::ReadOnly)) {
+        const auto folder = QVersionNumber::fromString(withoutV(QString::fromUtf8(file.readAll()).trimmed()));
+        if (!folder.isNull() && folder < QVersionNumber::fromString(now))
+            return false;
+    }
     const QString seen = settings.value("whatsnew/seen").toString();
     // Before 1.3.1 nothing was written here: settings of any other kind
     // mean the app ran before, so this is an update, not an install.

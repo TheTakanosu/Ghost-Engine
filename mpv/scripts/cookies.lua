@@ -213,10 +213,31 @@ mp.add_hook("on_load", 12, function()
         or result.stderr:find("not a bot", 1, true) and "bot" or nil
     if why then mp.set_property("user-data/ghost/wants-login", why) end
 end)
+-- A video its owner made private, or that was taken down: no sign-in opens it,
+-- yet it was asked for three times over and the browser's cookies were blamed
+-- (Batin, 2026-12-28). Asked once signed in, in case it is the user's own;
+-- then the app says what it is, and nothing asks again (ghost.lua). A song of
+-- a song list is looked for by its name instead (songmatch.lua).
+local closed = {}
+mp.add_hook("on_load", 13, function()
+    if mp.get_property_native("user-data/ghost/audio") == true then return end
+    local id = current_entry_id()
+    local result = mp.get_property_native("user-data/mpv/ytdl/json-subprocess-result")
+    if not id or type(result) ~= "table" or result.status == 0 or type(result.stderr) ~= "string" then return end
+    local function said(text) return result.stderr:find(text, 1, true) ~= nil end
+    local why = (said("Private video") or said("This video is private")) and "private"
+        or (said("This video has been removed") or said("This video is no longer available")
+            or said("has been terminated")) and "removed" or nil
+    if not why or ((browser() or cookies) and not needs_login[id]) then return end
+    closed[id] = true
+    mp.msg.info("this video is " .. why .. ", not asking again")
+    mp.set_property("user-data/ghost/wants-login", why)
+end)
 -- Each entry anew: the same answer twice would not be told a second time.
 mp.add_hook("on_load", 4, function() mp.set_property("user-data/ghost/wants-login", "") end)
 
 local function failed(id)
+    if closed[id] then return end
     if answered[id] and not needs_login[id] and (refused[id] or 0) < 2 then
         refused[id] = (refused[id] or 0) + 1
         mp.msg.info("YouTube refused this answer's addresses, asking again without cookies")

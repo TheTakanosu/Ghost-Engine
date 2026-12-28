@@ -148,7 +148,17 @@ protected:
 // The controls over the picture's bottom edge, on a shade that fades into
 // the video, as YouTube's do.
 class ControlsBar : public Floating {
+public:
+    std::function<void()> fit;   // its width or what is in it changed
+
 protected:
+    bool event(QEvent *event) override
+    {
+        const bool done = Floating::event(event);
+        if (fit && (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest))
+            fit();
+        return done;
+    }
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
@@ -1017,10 +1027,16 @@ QPushButton *action(const QString &glyph, const QString &label)
 
 // A button over the video: its glyph or text, and on hover a soft round
 // behind it the size of the button, a circle for glyphs and a pill for text.
+// How much larger than at 100% the video's bar is drawn: the zoom, to 120% as
+// the window's own controls, and no more than there is room for beside the time.
+qreal g_barZoom = 1.0;
+
 class FlatButton : public QPushButton {
 public:
-    FlatButton(const QString &text, bool glyph, int size, qreal pointSize)
-        : QPushButton(text), m_glyph(glyph), m_size(size), m_point(pointSize)
+    // grows: with the app's zoom, as the video's bar does; the small video's
+    // buttons keep to its size.
+    FlatButton(const QString &text, bool glyph, int size, qreal pointSize, bool grows = true)
+        : QPushButton(text), m_glyph(glyph), m_grows(grows), m_size(size), m_point(pointSize)
     {
         setCursor(Qt::PointingHandCursor);
         setAttribute(Qt::WA_Hover);
@@ -1035,12 +1051,13 @@ public:
 
     QSize sizeHint() const override
     {
+        const int side = qRound(m_size * grown());
         if (m_glyph)
-            return {m_size, m_size};
+            return {side, side};
         QFont f = font();
-        f.setPointSizeF(m_point);
+        f.setPointSizeF(m_point * grown());
         f.setWeight(QFont::DemiBold);
-        return {int(QFontMetricsF(f).horizontalAdvance(text())) + 18, m_size};
+        return {int(QFontMetricsF(f).horizontalAdvance(text())) + qRound(18 * grown()), side};
     }
     QSize minimumSizeHint() const override { return sizeHint(); }
 
@@ -1073,7 +1090,7 @@ protected:
         QFont f = font();
         if (m_glyph)
             f.setFamilies({QStringLiteral("Segoe Fluent Icons"), QStringLiteral("Segoe MDL2 Assets")});
-        f.setPointSizeF(m_point);
+        f.setPointSizeF(m_point * grown());
         if (!m_glyph)
             f.setWeight(QFont::DemiBold);
         p.setFont(f);
@@ -1112,7 +1129,9 @@ protected:
     }
 
 private:
+    qreal grown() const { return m_grows ? g_barZoom : 1.0; }
     bool m_glyph;
+    bool m_grows;
     int m_size;
     qreal m_point;
     bool m_on = false;
@@ -1184,7 +1203,7 @@ QPushButton *textButton(const QString &text, const QString &tip)
 
 QPushButton *miniButton(const QString &glyph, const QString &tip)
 {
-    auto *b = new FlatButton(glyph, true, 26, 8.5);
+    auto *b = new FlatButton(glyph, true, 26, 8.5, false);
     b->setToolTip(tip);
     b->setFixedSize(b->sizeHint());   // no layout places these: they keep their size
     return b;
@@ -2250,6 +2269,42 @@ QWidget *VideoPage::buildControls()
     column->setSpacing(2);
     column->addWidget(m_seek);
     column->addLayout(row);
+    // Zoomed, only the time and the chapter grew, beside buttons that stayed
+    // small (2026-12-28). All of the bar goes with the zoom now, to 120% as
+    // the window's own controls do.
+    const auto grow = [this, bar, previous, next, back10, fwd10](qreal z) {
+        g_barZoom = z;
+        for (QWidget *w : std::initializer_list<QWidget *>{previous, next, back10, fwd10})
+            w->setFixedSize(qRound(32 * z), qRound(32 * z));
+        m_play->setFixedSize(qRound(36 * z), qRound(36 * z));
+        m_volume->setFixedWidth(qRound(84 * z));
+        QFont words = QApplication::font();
+        words.setPointSizeF(words.pointSizeF() / theme::zoom() * z);
+        m_time->setFont(words);
+        m_chapter->setFont(words);
+        for (QPushButton *b : bar->findChildren<QPushButton *>())
+            b->updateGeometry();
+    };
+    grow(theme::chromeZoom());
+    theme::whenChanged(bar, [grow] { grow(theme::chromeZoom()); });
+    // A narrow picture: at 120% the buttons left the time no room.
+    bar->fit = [bar, grow] {
+        const int need = bar->layout()->minimumSize().width();
+        if (need <= 0 || bar->width() < 100)
+            return;
+        const qreal most = theme::chromeZoom();
+        const qreal room = std::floor(bar->width() * g_barZoom / need * 20) / 20;
+        const qreal z = qBound(qMin(1.0, most), room, most);
+        // Growing back needs a step more than shrinking: sizes are whole
+        // pixels, and it would go back and forth between two.
+        if (z > g_barZoom - 0.01 && z < g_barZoom + 0.04)
+            return;
+        const int bottom = bar->geometry().bottom();
+        grow(z);
+        bar->layout()->activate();
+        const int height = bar->sizeHint().height();
+        bar->setGeometry(bar->x(), bottom + 1 - height, bar->width(), height);
+    };
     return bar;
 }
 

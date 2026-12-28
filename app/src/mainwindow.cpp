@@ -522,6 +522,14 @@ MainWindow::MainWindow()
             forgetPlay(history[i].id, history[i].title, history[i].artist);
     };
     m_topLists = makeShelf();
+    // The covers on Home and on the profile have the library's menu, as the same lists do there.
+    for (QListWidget *shelf : {m_recentAdded, m_recentPlayed, m_topLists}) {
+        shelf->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(shelf, &QListWidget::customContextMenuRequested, this, [this, shelf](const QPoint &pos) {
+            if (QListWidgetItem *item = shelf->itemAt(pos))
+                showPlaylistMenu(item->data(tiles::kIndexRole).toInt(), shelf->viewport()->mapToGlobal(pos));
+        });
+    }
     m_profilePage->setListsShelf(m_topLists);
     m_profilePage->onOpenPlaying = [this] { if (m_mpv.connected()) openPlayingList(); };
     // The banner behind the profile card (Batin, 2026-12-05), picked here:
@@ -1923,7 +1931,11 @@ MainWindow::MainWindow()
             }
         } else if (name == "user-data/ghost/wants-login") {
             const QString why = m_mpv.property("user-data/ghost/wants-login").toString();
-            if (!why.isEmpty())
+            if (why == QLatin1String("private"))
+                toast(QStringLiteral("This video is private: its owner has hidden it."), 8000);
+            else if (why == QLatin1String("removed"))
+                toast(QStringLiteral("This video is no longer on YouTube."), 8000);
+            else if (!why.isEmpty())
                 toastWithAction(why == QLatin1String("age")
                                     ? QStringLiteral("YouTube shows this one only signed in: it is age-restricted.")
                                     : QStringLiteral("YouTube takes you for a bot and wants a sign-in for this one."),
