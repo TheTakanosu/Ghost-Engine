@@ -30,6 +30,8 @@ class NativeSurface {
 public:
     explicit NativeSurface(QWidget *window);
     WId winId() const { return WId(m_hwnd); }
+    // What a window drew, wherever it is and whatever lies over it.
+    static QPixmap pictureOf(WId window);
     // Into this window (the main window or the mini player), at this place
     // in its client area, in Qt's pixels.
     void place(QWidget *window, const QRect &rect);
@@ -156,6 +158,7 @@ public:
     // tracks (for the subtitles menu), the height cap, the speed, the
     // volume and the picture's shape.
     void setTimes(double position, double duration);
+    void clearTimes();   // another video opens: not the last one's time
     // A stream on air: "LIVE" in red at its edge, "Go live" once behind.
     void setLive(bool live, bool behind);
     void setPaused(bool paused);

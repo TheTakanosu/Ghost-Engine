@@ -534,6 +534,11 @@ private:
     bool m_launchEmbedded = false;  // the one being started will
     bool m_videoPoppedOut = false;  // moved to mpv's own window by the user
     bool m_videoFull = false;
+    bool m_fullSettled = false;     // full screen is reached: the window is kept there
+    QString m_preparedFor;          // the video whose next one was asked for
+    void prepareNextVideo();
+    static QPixmap blackStill();
+    QPixmap waitingCover();
     bool m_wasMaximized = false;
     int m_libraryWidthBeforeFull = 300;
     bool m_compactBeforeFull = false;

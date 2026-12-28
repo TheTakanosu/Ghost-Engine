@@ -123,6 +123,7 @@
 #include <psapi.h>
 #include <tlhelp32.h>
 #include <dwmapi.h>
+#include <shobjidl.h>
 
 namespace {
 // SponsorBlock's names, as a sentence says them.
@@ -1795,6 +1796,7 @@ MainWindow::MainWindow()
         return !m_private && QSettings().value(song ? "presence/songs" : "presence/videos", true).toBool();
     };
     m_card.onShown = [this] { tellPresence(); };
+    m_card.channelOf = [this](const QString &id) { return m_resolver.channelFor(id); };
     connect(&m_mpv, &MpvClient::connectionChanged, this, [this](bool on) { if (!on) m_card.setPlaying({}); });
     m_settings->onPrivateChanged = [this](bool on) { setPrivateSession(on); };
     m_settings->onPresenceChanged = [applyPresence](bool, bool) {
@@ -2336,6 +2338,11 @@ MainWindow::MainWindow()
         repaint();
     });
     connect(&m_covers, &ThumbnailCache::ready, this, repaint);
+    connect(&m_covers, &ThumbnailCache::ready, this, [this](const QString &id) {
+        // The one a video opens behind, here only now.
+        if (!m_frameWaitPath.isEmpty() && !m_surfaceDrag && id == youtube::videoId(m_frameWaitPath))
+            m_videoPage->setStill(waitingCover());
+    });
     connect(&m_covers, &ThumbnailCache::ready, this, [this] {
         updateMedia();   // the media box's cover, once it came
         if (m_panel->isVisible() || m_queuePanel->isVisible())
@@ -2509,14 +2516,15 @@ MainWindow::MainWindow()
             m_frameWaitPath.clear();   // its first frame is up
             schedulePlace();
         }
+        if (name == "time-pos" && timeKnown)
+            prepareNextVideo();
         if (name == "path") {
             const QString path = m_mpv.property("path").toString();
             // Another video in the app: its thumbnail until its first frame.
             if (!path.isEmpty() && path != m_lastPath && m_mpvEmbedded && !m_videoPage->listenOnly() &&
                 !m_mpv.property("user-data/ghost/audio").toBool() && !path.endsWith(QLatin1String(".m3u"), Qt::CaseInsensitive)) {
                 m_frameWaitPath = path;
-                const QString id = youtube::videoId(path);
-                m_videoPage->setStill(id.isEmpty() ? QPixmap() : m_covers.get(id, ThumbnailCache::Size::Hero));
+                m_videoPage->setStill(waitingCover());
                 QTimer::singleShot(8000, this, [this, path] {
                     if (m_frameWaitPath == path) {
                         m_frameWaitPath.clear();
@@ -2526,6 +2534,7 @@ MainWindow::MainWindow()
                 schedulePlace();
             }
             if (!path.isEmpty() && path != m_lastPath) {
+                m_videoPage->clearTimes();
                 if (!m_lastPath.isEmpty())
                     m_videoSeconds.insert(m_lastPath, m_lastPos);
                 // Left for another: its place now, not at the last
@@ -2900,6 +2909,40 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
         }
         *result = 0;
         return true;
+    }
+    // About to be sized: the picture is taken now, while all is in its place.
+    // Told only after it, the page had been laid out anew, and parts of it, or
+    // the desktop, were in the frame held (Batin, 2026-12-28).
+    if (msg->message == WM_WINDOWPOSCHANGING && !m_surfaceDrag && m_pressedStill.isNull() && !IsIconic(msg->hwnd) &&
+        m_videoPage && videoShowing()) {
+        const auto *to = reinterpret_cast<const WINDOWPOS *>(msg->lParam);
+        RECT now{};
+        GetWindowRect(msg->hwnd, &now);
+        if (!(to->flags & SWP_NOSIZE) && (to->cx != now.right - now.left || to->cy != now.bottom - now.top)) {
+            m_pressedStill = grabStill();
+            QTimer::singleShot(300, this, [this] { m_pressedStill = QPixmap(); });   // not for a later one
+        }
+    }
+    // Full screen is the whole screen. The taskbar coming forward had moved
+    // the window by its own width, part of the video off the screen (Batin,
+    // 2026-12-28): whoever asks for another place, it is that screen's.
+    if (msg->message == WM_WINDOWPOSCHANGING && m_videoFull && m_fullSettled && !IsIconic(msg->hwnd)) {
+        auto *to = reinterpret_cast<WINDOWPOS *>(msg->lParam);
+        RECT now{};
+        GetWindowRect(msg->hwnd, &now);
+        const bool stays = to->flags & SWP_NOMOVE, same = to->flags & SWP_NOSIZE;
+        RECT want{stays ? now.left : to->x, stays ? now.top : to->y, 0, 0};
+        want.right = want.left + (same ? now.right - now.left : to->cx);
+        want.bottom = want.top + (same ? now.bottom - now.top : to->cy);
+        MONITORINFO screen{sizeof(screen)};
+        const HMONITOR on = MonitorFromRect(&want, MONITOR_DEFAULTTONULL);   // none: being minimised
+        if (!(stays && same) && on && GetMonitorInfo(on, &screen) && !EqualRect(&want, &screen.rcMonitor)) {
+            to->x = screen.rcMonitor.left;
+            to->y = screen.rcMonitor.top;
+            to->cx = screen.rcMonitor.right - screen.rcMonitor.left;
+            to->cy = screen.rcMonitor.bottom - screen.rcMonitor.top;
+            to->flags &= ~(SWP_NOMOVE | SWP_NOSIZE);
+        }
     }
     if (msg->message == WM_NCHITTEST) {
         // Qt's own DPI handling, as in Elite: Windows' raw pixels drift on a
@@ -10630,7 +10673,11 @@ void MainWindow::startSurfaceDrag()
             if (id.isEmpty())
                 id = idForTarget(m_mpv.property("path").toString());
             still = m_covers.get(id, ThumbnailCache::Size::Hero);
+            if (still.isNull())
+                still = m_covers.get(id, ThumbnailCache::Size::Card);
         }
+        if (still.isNull())
+            still = blackStill();
         m_videoPage->setStill(still);
         if (panelVideo())
             m_panel->setCover(still);
@@ -10638,33 +10685,33 @@ void MainWindow::startSurfaceDrag()
     m_surfaceDragEnd.start();
 }
 
+QPixmap MainWindow::blackStill()
+{
+    // Nothing at all let the page's background through where the video is.
+    QPixmap black(16, 9);
+    black.fill(Qt::black);
+    return black;
+}
+
+// What stands for a video until its first frame: its thumbnail, the small one
+// it had on its card while the large one comes, black while neither is here.
+QPixmap MainWindow::waitingCover()
+{
+    const QString id = youtube::videoId(m_frameWaitPath);
+    QPixmap cover = id.isEmpty() ? QPixmap() : m_covers.get(id, ThumbnailCache::Size::Hero);
+    if (cover.isNull() && !id.isEmpty())
+        cover = m_covers.get(id, ThumbnailCache::Size::Card);
+    return cover.isNull() ? blackStill() : cover;
+}
+
 QPixmap MainWindow::grabStill() const
 {
+    // Asked of mpv's window, not taken off the screen: whatever lay over that
+    // place, or stood there once the window had moved, was held instead.
     NativeSurface *surface = m_videoPage->surface();
-    if (!surface || m_videoArea.isEmpty() || m_videoArea.size() != surface->geometry().size())
-        return {};
-    QScreen *screen = QGuiApplication::screenAt(m_videoArea.center());
-    if (!screen)
-        return {};
-    // The screen is taken, so the app's own windows over the picture (the
-    // controls, the corner player's face and buttons) were taken with it and
-    // stretched with the frame: a big blurred bar for half a second on going
-    // full screen (Batin, 2026-12-18). They step aside while it is taken.
-    QList<QWidget *> away;
-    for (QWidget *w : QApplication::topLevelWidgets())
-        if (w != this && w->isVisible() && (w->windowFlags() & Qt::Tool) == Qt::Tool && w->testAttribute(Qt::WA_TranslucentBackground) &&
-            w->frameGeometry().intersects(m_videoArea) && w != m_videoPage->corners()) {
-            w->hide();
-            away << w;
-        }
-    if (!away.isEmpty())
-        DwmFlush();   // the screen without them
-    QPixmap still = screen->grabWindow(0, m_videoArea.x() - screen->geometry().x(),
-                                       m_videoArea.y() - screen->geometry().y(), m_videoArea.width(), m_videoArea.height());
-    for (QWidget *w : std::as_const(away))
-        if (w != m_videoPage->controls())   // the controls come back with the mouse
-            w->show();
-    return still;
+    if (!surface || !m_frameWaitPath.isEmpty() || !IsWindowVisible(reinterpret_cast<HWND>(surface->winId())))
+        return {};   // still opening: its thumbnail
+    return NativeSurface::pictureOf(surface->winId());
 }
 
 void MainWindow::schedulePlace()
@@ -11377,6 +11424,37 @@ void MainWindow::extendSingleVideo(const QString &list, const QString &id)
     addRelated(list, id, {});
 }
 
+void MainWindow::prepareNextVideo()
+{
+    // The next video of a playlist asked for while this one's last minute
+    // plays, so it opens in about a second (prefetch.lua). Only one that is
+    // to come: a playlist's own next, or what Autoplay goes on to. What is
+    // merely suggested beside a video is not asked for, and each only once
+    // (Batin, 2026-12-28: no needless questions to YouTube).
+    const QString path = m_mpv.property("path").toString();
+    if (path.isEmpty() || path == m_preparedFor || m_mpv.property("user-data/ghost/audio").toBool() ||
+        m_mpv.property("user-data/ghost/live").toBool() || m_mpv.property("pause").toBool())
+        return;
+    const double end = m_mpv.property("duration").toDouble(), at = m_mpv.property("time-pos").toDouble();
+    if (end <= 0 || at < 5 || (end - at) / qMax(0.25, m_mpv.property("speed").toDouble()) > 60)
+        return;
+    m_preparedFor = path;
+    const QStringList disliked = QSettings().value("youtube/disliked").toStringList();
+    const bool autoplay = QSettings().value("video/autoplay", false).toBool();
+    const QVariantList entries = m_mpv.property("playlist").toList();
+    for (int i = m_mpv.property("playlist-pos").toInt() + 1; i > 0 && i < entries.size(); ++i) {
+        const QString target = entries[i].toMap().value("filename").toString();
+        const QString id = youtube::videoId(target);
+        if (disliked.contains(id))
+            continue;   // passed over at the end too
+        const bool own = !m_suggestedTitles.contains(target) &&
+                         QDir::cleanPath(QFileInfo(playingListPath()).absolutePath()).compare(foundFolder(), Qt::CaseInsensitive) != 0;
+        if (!id.isEmpty() && (own || autoplay))
+            m_mpv.command({"script-message", "ghost-prepare", target});
+        return;
+    }
+}
+
 void MainWindow::adoptRelated(const QString &list, const QVector<PlaylistEntry> &entries)
 {
     // A lone video's list already grown in an earlier run (the app was
@@ -11673,6 +11751,7 @@ void MainWindow::describeVideo(const QString &id)
         const QString name = facts.mid(8).join(QLatin1Char('|')).trimmed();
         if (!name.isEmpty() && name != QLatin1String("NA"))
             m_videoPage->setChannelName(name);
+        m_resolver.rememberChannel(id, name);   // the Discord card's too
         m_ratedId = id;
         m_videoPage->setRating(rating(id));
         showVideoChannel();
@@ -12292,6 +12371,7 @@ void MainWindow::setVideoFullScreen(bool full)
     if (full == m_videoFull)
         return;
     m_videoFull = full;
+    m_fullSettled = false;
     startSurfaceDrag();   // the frame on screen now, before anything moves
     // The library's width is kept: hidden, the panel reads as narrowed and
     // would come back in its covers-only form.
@@ -12335,6 +12415,13 @@ void MainWindow::setVideoFullScreen(bool full)
     DwmSetWindowAttribute(hwnd, 33, &corners, sizeof(corners));
     const COLORREF border = full ? 0xFFFFFFFE : 0xFFFFFFFF;   // DWMWA_BORDER_COLOR: none, the default
     DwmSetWindowAttribute(hwnd, 34, &border, sizeof(border));
+    // The taskbar is told, so it stays behind.
+    ITaskbarList2 *bar = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&bar)))) {
+        if (SUCCEEDED(bar->HrInit()))
+            bar->MarkFullscreenWindow(hwnd, full);
+        bar->Release();
+    }
     if (full) {
         m_wasMaximized = isMaximized();
         if (m_wasMaximized) {
@@ -12356,6 +12443,7 @@ void MainWindow::setVideoFullScreen(bool full)
             }
         }
         showFullScreen();
+        QTimer::singleShot(400, this, [this] { m_fullSettled = m_videoFull; });
         m_videoPage->setFocus();
     } else if (m_wasMaximized) {
         // Straight back to maximised: through showNormal() the window stood

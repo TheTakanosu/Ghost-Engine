@@ -13,7 +13,7 @@ if not file then return end
 local written = 0
 local LIMIT = 5 * 1024 * 1024
 
-local KEEP = { ghost = true, songmatch = true, cookies = true, offline = true, quality = true,
+local KEEP = { ghost = true, songmatch = true, cookies = true, offline = true, quality = true, prefetch = true,
                ytdl_hook = true, updatecheck = true }
 local function wanted(prefix, level, text)
     if level == "error" or level == "warn" or level == "fatal" then return true end

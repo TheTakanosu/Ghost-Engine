@@ -93,6 +93,7 @@ DiscordCard::State DiscordCard::stateOf(const QVariantMap &card)
     s.loading = card.value("idle").toBool() && !s.paused;
     s.ended = card.value("ended").toBool();
     s.song = card.value("song").toBool();
+    s.live = card.value("live").toBool();
     s.videoId = id.match(card.value("path").toString()).captured(1);
     s.channel = card.value("channel").toString().trimmed();
     s.list = card.value("list").toString().trimmed().left(100);
@@ -117,18 +118,24 @@ QJsonObject DiscordCard::compose(const State &s, const QString &status, qint64 a
     }
     buttons << QJsonObject{{"label", "Get the app"}, {"url", kAppPage}};
     QJsonObject card{{"type", type}, {"details", s.title}, {"buttons", buttons}, {"instance", true}};
-    if (status == "paused")
+    if (status == "paused" && s.live)
+        state = QStringLiteral("\u23F8\uFE0F Paused");   // where in the stream says nothing
+    else if (status == "paused")
         state = s.ended ? QStringLiteral("\U0001F3C1 End of the video") : QStringLiteral("\u23F8\uFE0F Paused at ") + clock(s.position);
     else if (status == "loading")
         state = QStringLiteral("\u23F3 Loading\u2026");
     else {
         QJsonObject times{{"start", anchor}};
         // Sped up, the bar is as long as the time it will really take.
-        if (s.duration > 0)
+        // On air there is no end: how long it has been watched counts up. It
+        // was a full bar, 59:59 of 59:59 (Batin, 2026-12-28).
+        if (s.live)
+            state = QStringLiteral("\U0001F534 Watching live") + (state == kBrand ? QString() : QStringLiteral(" \u00B7 ") + state);
+        else if (s.duration > 0)
             times["end"] = anchor + qint64(s.duration / s.speed);
         card["timestamps"] = times;
     }
-    card["state"] = state;
+    card["state"] = fits(state, 128);
     if (!assets.isEmpty())
         card["assets"] = assets;
     return card;
@@ -164,8 +171,22 @@ void DiscordCard::look()
         return;
     }
 
+    if (s.live) {
+        if (s.channel.size() < 2 && channelOf)
+            s.channel = channelOf(s.videoId);
+        if (m_liveId != s.videoId || !m_liveSince.isValid()) {
+            m_liveId = s.videoId;
+            m_liveSince.start();
+        }
+        s.position = m_liveSince.elapsed() / 1000.0;
+        s.duration = 0;
+        s.speed = 1;   // catching up with what is on air changes nothing here
+    } else {
+        m_liveId.clear();
+        m_liveSince.invalidate();
+    }
     const bool moving = !s.paused && !s.loading;
-    if (moving)
+    if (moving && !s.live)
         s.position += m_heard.elapsed() / 1000.0 * s.speed;   // since mpv said it
     const double now = QDateTime::currentMSecsSinceEpoch() / 1000.0;
     const bool drifted = m_anchor && moving && std::abs(now - m_anchor - s.position / s.speed) > kDrift;
@@ -175,7 +196,7 @@ void DiscordCard::look()
     m_lastPosition = s.position;
     const bool changed = !m_onProfile || drifted || jumped || s.title != m_last.title || s.paused != m_last.paused ||
         s.loading != m_last.loading || s.ended != m_last.ended || s.picture != m_last.picture || s.speed != m_last.speed ||
-        s.channel != m_last.channel || s.videoId != m_last.videoId;
+        s.live != m_last.live || s.channel != m_last.channel || s.videoId != m_last.videoId;
     if (!changed)
         return;
     m_last = s;

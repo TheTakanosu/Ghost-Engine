@@ -113,6 +113,7 @@ function export_advanced_presence()
             picture = vid ~= "no", idle = core_idle == "yes", duration = tonumber(duration) or 0, path = path,
             channel = uploader, list = list_name(mp.get_property("playlist-path", "")),
             speed = mp.get_property_number("speed", 1), ended = ended, song = song,
+            live = mp.get_property_native("user-data/ghost/live") == true,
             n = mp.get_time(),   -- never the same twice: the app hears that mpv is there
         })
         return   -- a bridge file that is not written ends a ghost_rpc.py that still runs

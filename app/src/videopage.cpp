@@ -567,23 +567,8 @@ public:
         m_surface = FindWindowExW(hwnd, nullptr, L"GhostEngineVideo", nullptr);
         if (!m_surface || !IsWindowVisible(m_surface))
             return;
-        RECT r;
-        GetClientRect(m_surface, &r);
-        const int w = r.right - r.left, h = r.bottom - r.top;
-        if (w <= 0 || h <= 0)
-            return;
-        // PrintWindow asks for what mpv drew, without the face on top.
-        HDC screen = GetDC(nullptr);
-        HDC dc = CreateCompatibleDC(screen);
-        HBITMAP bitmap = CreateCompatibleBitmap(screen, w, h);
-        HGDIOBJ old = SelectObject(dc, bitmap);
-        const bool ok = PrintWindow(m_surface, dc, PW_RENDERFULLCONTENT);
-        SelectObject(dc, old);
-        if (ok)
-            m_still = QPixmap::fromImage(QImage::fromHBITMAP(bitmap));
-        DeleteObject(bitmap);
-        DeleteDC(dc);
-        ReleaseDC(nullptr, screen);
+        // What mpv drew, without the face on top.
+        m_still = NativeSurface::pictureOf(WId(m_surface));
         if (m_still.isNull())
             return;
         repaint();
@@ -1217,6 +1202,29 @@ icons::IconButton *iconButton(icons::Icon icon, int size, const QString &tip)
 }
 
 } // namespace
+
+QPixmap NativeSurface::pictureOf(WId window)
+{
+    const HWND hwnd = reinterpret_cast<HWND>(window);
+    RECT r{};
+    GetClientRect(hwnd, &r);
+    const int w = r.right - r.left, h = r.bottom - r.top;
+    if (w <= 0 || h <= 0)
+        return {};
+    HDC screen = GetDC(nullptr);
+    HDC dc = CreateCompatibleDC(screen);
+    HBITMAP bitmap = CreateCompatibleBitmap(screen, w, h);
+    HGDIOBJ old = SelectObject(dc, bitmap);
+    const bool ok = PrintWindow(hwnd, dc, PW_RENDERFULLCONTENT);
+    SelectObject(dc, old);
+    QPixmap picture;
+    if (ok)
+        picture = QPixmap::fromImage(QImage::fromHBITMAP(bitmap));
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    ReleaseDC(nullptr, screen);
+    return picture;
+}
 
 NativeSurface::NativeSurface(QWidget *window)
 {
@@ -2772,6 +2780,15 @@ double VideoPage::liveOffset(double duration)
     if (m_liveOffset <= 0 || qAbs(before - m_liveOffset) > 20)
         m_liveOffset = before;
     return m_liveOffset;
+}
+
+void VideoPage::clearTimes()
+{
+    // The last one's stood there until the new video played, two seconds or
+    // more (Batin, 2026-12-28).
+    m_timesLink.clear();
+    m_duration = -1;
+    setTimes(-1, -1);
 }
 
 void VideoPage::setTimes(double position, double duration)

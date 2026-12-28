@@ -354,3 +354,125 @@ mp.add_hook("on_preloaded", 11, function()
     end
     tags = nil
 end)
+
+-- The next video of a video list, asked for by the app in this one's last
+-- minute (ghost-prepare <address>). A video needs more than an address: its
+-- subtitles, chapters, dubs and the height wanted by then. So yt-dlp's whole
+-- answer is kept in a file and given back to yt-dlp as ytdl_hook asks for the
+-- video (--load-info-json): the same answer in 0.7-1.1 s instead of 2-4
+-- (measured 2026-12-28), and everything after it goes its usual way.
+local PREPARED = utils.join_path(os.getenv("TEMP") or ".", "ghost-next-" .. utils.getpid() .. ".json")
+local prepared, preparing, opened_with = nil, nil, false
+local prepare_turn = 0
+local when_prepared = nil
+
+local function forget_prepared()
+    prepared = nil
+    os.remove(PREPARED)
+end
+
+local function signed_in(raw)
+    for name in pairs(raw) do
+        if name:find("cookies", 1, true) or name == "js-runtimes" then return true end
+    end
+    return false
+end
+
+local function prepare(id, again)
+    local command = {YTDLP, "--no-warnings", "-J", "--flat-playlist", "--no-playlist",
+                     "--format", mp.get_property("options/ytdl-format", "")}
+    for param, arg in pairs(mp.get_property_native("options/ytdl-raw-options") or {}) do
+        -- Not this video's own sign-in, nor the file it was opened from.
+        if not param:find("cookies", 1, true) and param ~= "js-runtimes" and param ~= "load-info-json" then
+            table.insert(command, "--" .. param)
+            if arg ~= "" or param == "proxy" then table.insert(command, arg) end
+        end
+    end
+    table.insert(command, "--")
+    table.insert(command, "https://www.youtube.com/watch?v=" .. id)
+    prepare_turn = prepare_turn + 1
+    local turn = prepare_turn
+    preparing = id
+    local function finish()
+        if turn ~= prepare_turn then return end
+        preparing = nil
+        local go = when_prepared
+        when_prepared = nil
+        if go then go() end
+    end
+    mp.command_native_async({
+        name = "subprocess", args = command, capture_stdout = true, capture_stderr = true, playback_only = false,
+        capture_size = 64 * 1024 * 1024,
+    }, function(ok, result)
+        if turn ~= prepare_turn then return end
+        local text = ok and result and result.status == 0 and result.stdout or ""
+        local json = text ~= "" and utils.parse_json(text)
+        local _, first, sound
+        if type(json) == "table" and not json.is_live then _, first, sound = both_streams(json.requested_formats) end
+        if not first then
+            mp.msg.verbose("prefetch: the next video, " .. id .. ", is left to ytdl_hook")
+            return finish()
+        end
+        local headers = json.requested_formats[1].http_headers
+        try_address(sound, headers and headers["User-Agent"], function(good)
+            if turn ~= prepare_turn then return end
+            if not good then
+                if again < 2 then return prepare(id, again + 1) end
+                return finish()
+            end
+            local file = io.open(PREPARED, "wb")
+            if file then
+                file:write(text)
+                file:close()
+                prepared = {id = id, expire = tonumber(first:match("expire[=/](%d+)"))}
+                mp.msg.info("prefetch: the next video, " .. id .. ", is ready")
+            end
+            finish()
+        end)
+    end)
+end
+
+mp.register_script_message("ghost-prepare", function(url)
+    local id = video_id(url)
+    if not id or preparing == id or (prepared and prepared.id == id) then return end
+    forget_prepared()
+    prepare(id, 0)
+end)
+
+local function open_prepared(id)
+    if not prepared or prepared.id ~= id then return end
+    local fresh = not prepared.expire or prepared.expire > os.time() + SAFE
+    prepared = nil   -- once: refused, it is asked for anew
+    local raw = mp.get_property_native("options/ytdl-raw-options") or {}
+    if not fresh or signed_in(raw) then return forget_prepared() end
+    raw["load-info-json"] = PREPARED
+    mp.set_property_native("file-local-options/ytdl-raw-options", raw)
+    opened_with = true
+    mp.msg.info("prefetch: " .. id .. " opened from its answer")
+end
+
+mp.add_hook("on_load", 9, function(hook)
+    if mp.get_property_native("user-data/ghost/audio") == true then return end
+    local id = video_id(mp.get_property("stream-open-filename", ""))
+    if not id then return end
+    if preparing ~= id then return open_prepared(id) end
+    -- Gone to while its answer is on its way: that one is waited for.
+    hook:defer()
+    local done = false
+    local function go()
+        if done then return end
+        done = true
+        open_prepared(id)
+        hook:cont()
+    end
+    when_prepared = go
+    mp.add_timeout(8, go)
+end)
+
+mp.add_hook("on_load", 11, function()   -- ytdl_hook (10) has read it
+    if opened_with then
+        opened_with = false
+        os.remove(PREPARED)
+    end
+end)
+mp.register_event("shutdown", function() os.remove(PREPARED) end)
