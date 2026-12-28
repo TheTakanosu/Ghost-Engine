@@ -231,6 +231,7 @@ mp.add_hook("on_load", 13, function()
     if not why or ((browser() or cookies) and not needs_login[id]) then return end
     closed[id] = true
     mp.msg.info("this video is " .. why .. ", not asking again")
+    mp.set_property("user-data/ghost/closed", mp.get_property("path", ""))
     mp.set_property("user-data/ghost/wants-login", why)
 end)
 -- Each entry anew: the same answer twice would not be told a second time.

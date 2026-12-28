@@ -164,7 +164,8 @@ off with `GHOST_NO_SONGMATCH=1`.
 **Slow connection, lower resolution.** Videos open at up to 1080p. If one keeps
 stopping to buffer (twice within a minute), mpv switches to 720p for the rest
 of the session and reopens the video where it was; if it still stalls, 480p.
-It does not switch back up on its own; reopening mpv starts at 1080p again.
+After ten minutes without a stop, the next video you open goes back up a step;
+reopening mpv starts at 1080p again.
 Song lists fetch audio only and are not affected, and a `ytdl-format` you
 wrote yourself without a height limit is left alone. Turn it off with
 `GHOST_NO_AUTO_QUALITY=1`, or by deleting `scripts/quality.lua`.

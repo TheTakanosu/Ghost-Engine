@@ -215,10 +215,14 @@ int Playlist::fillLengths(const QString &path, const QHash<QString, int> &second
     }
     if (!filled)
         return 0;
+    const QDateTime modified = QFileInfo(path).lastModified();
     QSaveFile out(path);   // whole or not at all: it is the user's list
     const QByteArray text = lines.join(QString::fromLatin1(eol)).toUtf8();
     if (!out.open(QIODevice::WriteOnly) || out.write(text) != text.size() || !out.commit())
         return -1;
+    // "Date added" of the list stays what it was.
+    if (file.open(QIODevice::ReadWrite))
+        file.setFileTime(modified, QFileDevice::FileModificationTime);
     return filled;
 }
 

@@ -1115,6 +1115,7 @@ MainWindow::MainWindow()
         // The cap for this and the next videos, this one reopened at the
         // same second (quality.lua does the same when it steps down).
         const QString format = videoFormat(height);
+        m_mpv.command({"script-message", "ghost-quality-picked"});   // quality.lua leaves it alone
         m_mpv.setProperty("ytdl-format", format);
         m_mpv.setProperty("start", QString::number(m_mpv.property("time-pos").toDouble(), 'f', 1));
         armStartReset(m_mpv.property("playlist-pos").toInt());
@@ -1449,12 +1450,19 @@ MainWindow::MainWindow()
             return;
         }
         const QVariantMap e = m_mpv.property("playlist").toList().value(index).toMap();
-        const QString target = e.value("filename").toString();
-        QString name = e.value("title").toString();
-        if (name.isEmpty())
-            name = m_queueTitles.value(target, m_autoplayTitles.value(target));
-        setNever(target, name, true);
+        setNever(e.value("filename").toString(), entryName(e), true);
     };
+    m_queuePanel->onNeverArtist = [this](int index, bool recent) {
+        QString name;
+        if (recent) {
+            const ListeningStats::Entry e = m_stats.history().value(index);
+            name = e.artist + QStringLiteral(" - ") + e.title;
+        } else {
+            name = entryName(m_mpv.property("playlist").toList().value(index).toMap());
+        }
+        setNeverArtist(taste::mainArtist(name), true);
+    };
+    m_queuePanel->onSaveQueue = [this] { saveQueue(); };
     m_queuePanel->onArtist = [this](int index, bool recent) {
         if (recent) {
             const QList<ListeningStats::Entry> history = m_stats.history();
@@ -1467,7 +1475,7 @@ MainWindow::MainWindow()
             const QVariantMap e = entries[index].toMap();
             QString title = e.value("title").toString();
             if (title.isEmpty())
-                title = m_queueTitles.value(e.value("filename").toString());
+                title = addedTitle(e.value("filename").toString());
             const QString artist = splitTitle(title).second;
             if (!artist.isEmpty())
                 goToArtist(artist, idForTarget(e.value("filename").toString()));
@@ -1883,6 +1891,7 @@ MainWindow::MainWindow()
         // instead: it puts this format back when a video list opens.
         if (!m_mpv.connected())
             return;
+        m_mpv.command({"script-message", "ghost-quality-picked"});
         if (m_mpv.property("user-data/ghost/audio").toBool())
             m_mpv.command({"change-list", "script-opts", "append", QStringLiteral("ghost-video-format=") + format});
         else
@@ -1931,6 +1940,9 @@ MainWindow::MainWindow()
             }
         } else if (name == "user-data/ghost/wants-login") {
             const QString why = m_mpv.property("user-data/ghost/wants-login").toString();
+            // Nothing opens it any more: it leaves the bell's menu too.
+            if (why == QLatin1String("private") || why == QLatin1String("removed"))
+                forgetNotice(youtube::videoId(m_mpv.property("user-data/ghost/closed").toString()));
             if (why == QLatin1String("private"))
                 toast(QStringLiteral("This video is private: its owner has hidden it."), 8000);
             else if (why == QLatin1String("removed"))
@@ -4075,7 +4087,7 @@ QWidget *MainWindow::buildPlaylistPage()
     auto *folderButton = new icons::IconButton(icons::Icon::Folder, 40, "Show in folder");
     connect(playButton, &QAbstractButton::clicked, this, [this] {
         // The list's own Play with shuffle on begins anywhere, a song picked at itself.
-        playOpen(0, NowPlayingBar::shuffleMode() && m_library.playlists().value(m_open).audio);
+        playOpen(-1, NowPlayingBar::shuffleMode() && m_library.playlists().value(m_open).audio);
     });
     shuffleButton->setToolTip("Shuffle the order of this list");
     m_pageShuffle = shuffleButton;
@@ -9108,7 +9120,7 @@ void MainWindow::tipSkipped()
     // seconds. Someone who hides songs already knows.
     const double at = m_mpv.property("time-pos").toDouble();
     const QString target = m_mpv.property("path").toString();
-    if (at <= 0 || at > 20 || target.isEmpty() || !taste::hiddenSongs().isEmpty())
+    if (at <= 0 || at > 20 || target.isEmpty() || taste::anyHidden())
         return;
     QSettings settings;
     QVariantMap skips = settings.value("hints/skips").toMap();
@@ -9437,7 +9449,7 @@ void MainWindow::playOpen(int row, bool shuffle)
         return;
     }
     const QVector<int> order = shownOrder();
-    const int entry = order.value(row, 0);
+    const int entry = row < 0 ? -1 : order.value(row, 0);   // -1: from the top
     const bool sorted = m_sortKey != SortKey::Custom;
     play(m_library.playlists()[m_open].path, shuffle, entry, sorted && !shuffle ? order : QVector<int>{});
 }
@@ -9539,7 +9551,7 @@ void MainWindow::applyPendingShuffle()
 
 bool MainWindow::isNever(const QString &target, const QString &name)
 {
-    return !taste::hiddenSongs().isEmpty() && taste::hidden(idForTarget(target), target, name);
+    return taste::anyHidden() && taste::hidden(idForTarget(target), target, name);
 }
 
 void MainWindow::setNever(const QString &target, const QString &name, bool on)
@@ -9561,7 +9573,7 @@ void MainWindow::setNever(const QString &target, const QString &name, bool on)
         for (int i = 0; i < entries.size() && place < 0 && m_mpv.connected(); ++i) {
             const QVariantMap e = entries[i].toMap();
             line = e.value("filename").toString();
-            title = e.value("title").toString();
+            title = entryName(e);
             if (playing ? e.value("current").toBool() : isNever(line, title))
                 place = i;
         }
@@ -9577,6 +9589,7 @@ void MainWindow::setNever(const QString &target, const QString &name, bool on)
             QVariantList command{"loadfile", line, "insert-at", at};
             if (!title.isEmpty())
                 command << QStringLiteral("force-media-title=") + mpvQuoted(title);
+            m_putBack.insert(line, title.trimmed());
             m_mpv.command(command);
             if (playing)
                 m_mpv.command({"playlist-play-index", at});
@@ -9596,18 +9609,159 @@ void MainWindow::setNever(const QString &target, const QString &name, bool on)
     markNeverRows();
 }
 
+QString MainWindow::addedTitle(const QString &target) const
+{
+    for (const QHash<QString, QString> *titles : {&m_queueTitles, &m_autoplayTitles, &m_suggestedTitles, &m_putBack})
+        if (const QString title = titles->value(target); !title.isEmpty())
+            return title;
+    return {};
+}
+
+QString MainWindow::entryName(const QVariantMap &entry) const
+{
+    const QString title = entry.value("title").toString().trimmed();   // "#EXTINF:200, Artist": mpv keeps the space
+    const QString target = entry.value("filename").toString();
+    if (title.contains(QStringLiteral(" - ")))
+        return title;
+    const QString known = addedTitle(target);
+    if (!known.isEmpty())
+        return known;
+    if (entry.value("current").toBool()) {
+        const auto [artist, track] = playingSong();
+        if (!artist.isEmpty() && !track.isEmpty())
+            return artist + QStringLiteral(" - ") + track;
+    }
+    return title;
+}
+
+void MainWindow::setNeverArtist(const QString &artist, bool on)
+{
+    if (artist.isEmpty())
+        return;
+    if (!on) {
+        taste::unhideArtist(artist);
+        toast(QStringLiteral("Plays again: %1").arg(artist));
+        markNeverRows();
+        return;
+    }
+    taste::hideArtist(artist);
+    // Their songs in what plays, and where they stood, for Undo.
+    struct Gone { int at; QString line, title; };
+    QVector<Gone> gone;
+    const QString list = playingListPath();
+    const QVariantList entries = m_mpv.property("playlist").toList();
+    int current = -1, next = -1, first = -1;
+    if (m_mpv.connected() && m_mpv.property("user-data/ghost/audio").toBool()) {
+        for (int i = 0; i < entries.size(); ++i) {
+            const QVariantMap e = entries[i].toMap();
+            const QString line = e.value("filename").toString(), title = entryName(e);
+            const bool theirs = isNever(line, title);
+            if (e.value("current").toBool() && theirs)
+                current = i;
+            if (!theirs && first < 0)
+                first = i;
+            if (!theirs && current >= 0 && next < 0)
+                next = i;
+            if (theirs && !m_queueIds.contains(e.value("id").toLongLong()) && !m_queuePending.contains(line) &&
+                !taste::songHidden(idForTarget(line), line, title))
+                gone << Gone{i, line, title};
+        }
+        // Playing now: on to the next one that is not theirs; none, it stops.
+        if (current >= 0) {
+            if (next < 0 && m_mpv.property("loop-playlist").toString() != QLatin1String("no"))
+                next = first;
+            if (next >= 0)
+                m_mpv.command({"playlist-play-index", next});
+            else
+                m_mpv.setProperty("pause", true);
+        }
+    }
+    const bool wasPlaying = current >= 0 && next >= 0;
+    toastWithAction(QStringLiteral("Won't play again: %1").arg(artist), QStringLiteral("Undo"),
+                    [this, artist, list, gone, wasPlaying, current] {
+        setNeverArtist(artist, false);
+        if (gone.isEmpty() || !m_mpv.connected() || playingListPath() != list)
+            return;
+        QSet<QString> there;
+        for (const QVariant &v : m_mpv.property("playlist").toList())
+            there.insert(v.toMap().value("filename").toString());
+        // From the top, so each finds the place it had.
+        int count = m_mpv.property("playlist-count").toInt();
+        for (const Gone &g : gone) {
+            if (there.contains(g.line))
+                continue;
+            QVariantList command{"loadfile", g.line, "insert-at", qMin(g.at, count++)};
+            if (!g.title.isEmpty())
+                command << QStringLiteral("force-media-title=") + mpvQuoted(g.title);
+            m_putBack.insert(g.line, g.title.trimmed());
+            m_mpv.command(command);
+        }
+        if (wasPlaying)
+            m_mpv.command({"playlist-play-index", qMin(current, count - 1)});
+    });
+    dropNever();
+    markNeverRows();
+}
+
 void MainWindow::neverAction(QMenu *menu, const QString &target, const QString &name)
 {
-    const bool never = isNever(target, name);
-    menu->addAction(never ? QStringLiteral("Play this song again") : QStringLiteral("Don't play this song"), this,
-                    [this, target, name, never] { setNever(target, name, !never); });
+    // Hidden by its artist: the way back is the artist's.
+    const QString by = taste::hiddenArtistOf(name);
+    const bool never = taste::songHidden(idForTarget(target), target, name);
+    if (never || by.isEmpty())
+        menu->addAction(never ? QStringLiteral("Play this song again") : QStringLiteral("Don't play this song"), this,
+                        [this, target, name, never] { setNever(target, name, !never); });
+    if (!by.isEmpty())
+        menu->addAction(QStringLiteral("Play %1 again").arg(QString(by).replace('&', QStringLiteral("&&"))), this,
+                        [this, by] { setNeverArtist(by, false); });
+    else if (const QString artist = taste::mainArtist(name); !artist.isEmpty())
+        menu->addAction(QStringLiteral("Don't play this artist"), this, [this, artist] { setNeverArtist(artist, true); });
+}
+
+void MainWindow::saveQueue()
+{
+    // What plays and all that comes after it, in that order, as it is now:
+    // the list plays on while its name is typed.
+    const QVariantList playing = m_mpv.property("playlist").toList();
+    const int pos = m_mpv.property("playlist-pos").toInt();
+    QHash<QString, int> seconds;   // mpv's list has no lengths; the file it came from may
+    if (const QString list = playingListPath(); !list.isEmpty())
+        for (const PlaylistEntry &e : Playlist::peek(list).readEntries())
+            seconds.insert(e.target, e.seconds);
+    QVector<PlaylistEntry> entries;
+    QSet<QString> has;
+    for (int i = qMax(0, pos); i < playing.size(); ++i) {
+        const QVariantMap e = playing[i].toMap();
+        const QString target = e.value("filename").toString();
+        if (target.isEmpty() || has.contains(target))
+            continue;
+        has << target;
+        const QString name = entryName(e);
+        entries << PlaylistEntry{name.isEmpty() ? target : name, target, {}, seconds.value(target)};
+    }
+    if (entries.isEmpty())
+        return;
+    bool ok = false;
+    const QString name = ghost::getText(this, "Save as playlist",
+                                        entries.size() == 1 ? QStringLiteral("Playlist name:")
+                                                            : QStringLiteral("%1 songs, from the one playing on. Playlist name:").arg(entries.size()),
+                                        QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || name.isEmpty())
+        return;
+    const QString path = m_library.createPlaylist(name);
+    if (path.isEmpty() || !Playlist::append(path, entries)) {
+        ghost::Box::warning(this, "Save as playlist", "The playlist file couldn't be written.");
+        return;
+    }
+    toast(QStringLiteral("Saved to your library: %1").arg(name));
+    rescan();
 }
 
 void MainWindow::dropNever()
 {
     // Out of mpv's list, never out of the file. The one playing stays (it
     // was asked for by hand), and so does one put in the queue.
-    if (taste::hiddenSongs().isEmpty() || m_pendingShuffle || !m_pendingOrder.isEmpty() || !m_mpv.connected() ||
+    if (!taste::anyHidden() || m_pendingShuffle || !m_pendingOrder.isEmpty() || !m_mpv.connected() ||
         !m_mpv.property("user-data/ghost/audio").toBool())
         return;
     QVariantList gone;
@@ -9617,7 +9771,7 @@ void MainWindow::dropNever()
         const QString target = e.value("filename").toString();
         if (e.value("current").toBool() || m_queueIds.contains(e.value("id").toLongLong()) || m_queuePending.contains(target))
             continue;
-        if (isNever(target, e.value("title").toString()))
+        if (isNever(target, entryName(e)))
             gone << e.value("id");
     }
     if (!gone.isEmpty())
@@ -10007,7 +10161,8 @@ QString MainWindow::playingListPath() const
         // file and to mpv's list by hand, so mpv names no list for them):
         // the list they came after. Without it the video page stayed on the
         // first video while the next played (seen, 2026-11-20).
-        return m_mpv.connected() && (playingAdded() || m_suggestedTitles.contains(m_mpv.property("path").toString()))
+        return m_mpv.connected() && (playingAdded() || m_putBack.contains(m_mpv.property("path").toString()) ||
+                                      m_suggestedTitles.contains(m_mpv.property("path").toString()))
                    ? m_lastListPath : QString();
     const QFileInfo info(mpvSays);
     QString path = info.absoluteFilePath();
@@ -10076,6 +10231,17 @@ void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVec
                 startAt = i;
                 break;
             }
+    }
+    if (startAt < 0) {
+        const QVector<PlaylistEntry> entries = songs && taste::anyHidden() ? Playlist::peek(path).readEntries() : QVector<PlaylistEntry>();
+        startAt = order.value(0, 0);
+        for (int place = 0; place < entries.size(); ++place) {
+            const int i = order.value(place, place);
+            if (i < entries.size() && !isNever(entries[i].target, entries[i].title)) {
+                startAt = i;
+                break;
+            }
+        }
     }
     // A video goes on from its red line from a playlist too: it began at
     // 0:00 there, and ten seconds later that was what was kept (Batin,
@@ -10799,7 +10965,7 @@ void MainWindow::offerNextVideo(bool count)
         const QString target = entry.value("filename").toString();
         QString title = entry.value("title").toString();
         if (title.isEmpty())
-            title = m_queueTitles.value(target, m_autoplayTitles.value(target, m_suggestedTitles.value(target)));
+            title = addedTitle(target);
         offer(target, title.isEmpty() ? target : title, i);
     }
     const bool counts = count && !m_upNext.isEmpty() && QSettings().value("video/autoplay", false).toBool();
@@ -11826,7 +11992,7 @@ void MainWindow::refreshPanel()
         const QString target = next.value("filename").toString();
         QString nextTitle = next.value("title").toString();
         if (nextTitle.isEmpty())
-            nextTitle = m_queueTitles.value(target, m_autoplayTitles.value(target, m_suggestedTitles.value(target)));   // queue, Autoplay, a lone video's suggestions
+            nextTitle = addedTitle(target);   // queue, Autoplay, a lone video's suggestions
         auto [nextTrack, nextArtist] = splitTitle(nextTitle);
         if (nextTrack.isEmpty())
             nextTrack = target;
@@ -11949,7 +12115,7 @@ void MainWindow::refreshQueue()
         const QString target = e.value("filename").toString();
         QString title = e.value("title").toString();
         if (title.isEmpty())
-            title = m_queueTitles.value(target, m_autoplayTitles.value(target, m_suggestedTitles.value(target)));
+            title = addedTitle(target);
         auto [track, artist] = splitTitle(title);
         if (i == pos) {
             // The playing one as the bar names it (mpv's own title for a video).
@@ -11969,7 +12135,9 @@ void MainWindow::refreshQueue()
         return r;
     };
     if (pos >= 0 && pos < entries.size()) {
-        rows << header(QStringLiteral("Now playing"));
+        // Songs only: a video list's rest is its channel's or YouTube's.
+        const bool songs = m_mpv.property("user-data/ghost/audio").toBool() && pos + 1 < entries.size();
+        rows << header(QStringLiteral("Now playing"), songs ? QStringLiteral("Save as playlist") : QString());
         rows << song(pos);
     }
     QList<Row> queued, rest;
@@ -12640,6 +12808,22 @@ void MainWindow::checkNotifications()
                 toast(QStringLiteral("%1 new videos from the channels you get notified about").arg(added));
         });
     }
+}
+
+void MainWindow::forgetNotice(const QString &videoId)
+{
+    if (videoId.isEmpty())
+        return;
+    QSettings settings;
+    QJsonArray news = QJsonDocument::fromJson(settings.value("youtube/notifications").toByteArray()).array();
+    const qsizetype before = news.size();
+    for (qsizetype i = before - 1; i >= 0; --i)
+        if (news[i].toObject().value("id").toString() == videoId)
+            news.removeAt(i);
+    if (news.size() == before)
+        return;
+    settings.setValue("youtube/notifications", QJsonDocument(news).toJson(QJsonDocument::Compact));
+    refreshBell();
 }
 
 void MainWindow::refreshBell()
@@ -14098,6 +14282,11 @@ QWidget *MainWindow::buildRecommended()
             setNever(song.target(), song.lineTitle(), true);
             showRecommended(false);   // another in its place
         });
+        if (const QString artist = taste::mainArtist(m_recShown.value(row).lineTitle()); !artist.isEmpty())
+            menu.addAction("Don't play this artist", this, [this, artist] {
+                setNeverArtist(artist, true);
+                showRecommended(false);
+            });
         menu.exec(m_recList->viewport()->mapToGlobal(pos));
     });
     m_recBox->hide();
@@ -14438,20 +14627,65 @@ void MainWindow::importSpotify()
     dialog->onImported = [this](const QString &name, const QVector<spotify::Track> &tracks, bool away) {
         // As the bot writes a Spotify list: each song a YouTube search,
         // found when it plays (songmatch picks the right upload).
-        const QString path = m_library.createPlaylist(name);
-        if (path.isEmpty()) {
-            ghost::Box::warning(this, "Import from Spotify", "The playlist couldn't be made.");
-            return;
-        }
         QVector<PlaylistEntry> entries;
         for (const spotify::Track &t : tracks)
             entries << PlaylistEntry{t.artist.isEmpty() ? t.title : t.artist + QStringLiteral(" - ") + t.title,
                                      QStringLiteral("ytdl://ytsearch1:%1 %2").arg(t.title, t.artist).trimmed(), {}, t.seconds};
-        if (!Playlist::append(path, entries)) {
+        // Brought over before: a list of the same name with at least half its
+        // songs in this one. It is brought up to date, not made twice: what is
+        // new goes to its end, lengths it lacks are filled in, and nothing in
+        // it is moved or taken out.
+        const auto key = [](const QString &title) { return title.simplified().toLower(); };
+        QHash<QString, int> lengths;
+        for (const PlaylistEntry &e : std::as_const(entries))
+            lengths.insert(key(e.title), e.seconds);
+        QString path;
+        QSet<QString> has;
+        const QString home = Library::homeFolder();
+        for (const Playlist &p : m_library.playlists()) {
+            const QString dir = QDir::cleanPath(QFileInfo(p.path).absolutePath());
+            const bool ours = dir.compare(home, Qt::CaseInsensitive) == 0 || dir.startsWith(home + '/', Qt::CaseInsensitive);
+            if (!ours || !p.audio || key(p.name) != key(name))
+                continue;
+            QSet<QString> titles;
+            for (const PlaylistEntry &e : p.readEntries())
+                titles << key(e.title);
+            int both = 0;
+            for (const QString &t : std::as_const(titles))
+                both += lengths.contains(t);
+            if (both > 0 && both * 2 >= titles.size()) {
+                path = p.path;
+                has = titles;
+                break;
+            }
+        }
+        const bool again = !path.isEmpty();
+        int filled = 0;
+        if (again) {
+            filled = Playlist::fillLengths(path, lengths);
+            entries.removeIf([&](const PlaylistEntry &e) { return has.contains(key(e.title)); });
+        } else {
+            path = m_library.createPlaylist(name);
+            if (path.isEmpty()) {
+                ghost::Box::warning(this, "Import from Spotify", "The playlist couldn't be made.");
+                return;
+            }
+        }
+        if (filled < 0 || (!entries.isEmpty() && !Playlist::append(path, entries))) {
             ghost::Box::warning(this, "Import from Spotify", "The playlist file couldn't be written.");
             return;
         }
-        toast(QStringLiteral("Imported %1 songs: %2").arg(tracks.size()).arg(name));
+        if (again) {
+            QStringList news;
+            if (!entries.isEmpty())
+                news << (entries.size() == 1 ? QStringLiteral("1 new song") : QStringLiteral("%1 new songs").arg(entries.size()));
+            if (filled > 0)
+                news << (filled == 1 ? QStringLiteral("1 length filled in") : QStringLiteral("%1 lengths filled in").arg(filled));
+            toast(news.isEmpty() ? QStringLiteral("Already up to date: %1").arg(name)
+                                 : QStringLiteral("Brought up to date: %1 (%2)").arg(name, news.join(QStringLiteral(", "))), 6000);
+        } else {
+            toast(QStringLiteral("Imported %1 songs: %2").arg(tracks.size()).arg(name));
+        }
         // Windows' own notification, when the app was not being looked at.
         if ((away || QGuiApplication::applicationState() != Qt::ApplicationActive)) {
             m_importedPath = path;

@@ -962,9 +962,14 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Fixes: another video opens at the top of its page, not where the last one was scrolled to; a song whose video is gone from YouTube opens from another upload in seconds, without starting the next song first; a song YouTube refuses for a moment, or opens only signed in, is opened again without jumping to the next one and back; the small video no longer covers the song bar's Play button, can't be shrunk to a speck any more, pinned over other windows stays where you put it, and it no longer leaves an empty frame behind; the app no longer closes when a video playlist just fits the window; skipping forward works again after the connection drops for a moment; a click that closes a menu no longer pauses the video.",
         }},
         {QStringLiteral("1.8.9"), {
+            "Don't play this artist, in a song's menu: every song they are on is passed over in lists, shuffles and radios. Settings > Playback > Songs and artists you don't play brings them back.",
+            "Keep the queue: Save as playlist, beside Now playing in the queue, makes a playlist of what plays and all that comes after it.",
+            "Importing a Spotify playlist again brings the one you have up to date instead of making a second: new songs go to its end and the lengths it lacks are filled in. Nothing you added or moved is touched.",
+            "A video playlist's cards say which one of the list they are.",
             "Zoomed in, the buttons of the video's bar grow with everything else, up to 120%.",
             "Right-click a cover on Home, or one of your most played lists on your profile, for the menu it has in the library.",
-            "A video that its owner hid, or that was taken down, says so at once, instead of trying again and again and blaming your sign-in.",
+            "A video that its owner hid, or that was taken down, says so at once, instead of trying again and again and blaming your sign-in. It leaves the bell's menu too.",
+            "When a slow connection has lowered the quality, it goes back up a step after ten minutes without a stop, with the next video you open.",
         }},
         {QStringLiteral("1.8.8"), {
             "Names stay names in subtitles translated on your PC: a player called Shadow is no longer turned into the word for a shadow, and the Game Awards stay the Game Awards. For English videos.",

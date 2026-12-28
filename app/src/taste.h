@@ -27,6 +27,7 @@ QList<Hidden> hiddenSongs();   // the last one first
 // By its video, its line in a list, or its "Artist - Title" (another upload
 // of the same song); a title alone names too many songs to go by.
 bool hidden(const QString &id, const QString &target, const QString &name);
+bool songHidden(const QString &id, const QString &target, const QString &name);   // the song itself, not by its artist
 void hide(const Hidden &song);
 void unhide(const QString &id, const QString &target, const QString &name);
 

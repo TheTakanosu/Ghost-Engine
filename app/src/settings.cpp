@@ -993,7 +993,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
            "The highest resolution a video plays at. Lower uses less data and stalls less on a slow connection.", m_video);
     m_autoQuality = new ToggleSwitch;
     addRow(playback, "Lower quality on a slow connection",
-           "When a video keeps stopping to load, step down to 720p, then 480p, until mpv is closed.", m_autoQuality);
+           "When a video keeps stopping to load, step down to 720p, then 480p. After ten minutes without a stop, the next video goes back up a step.", m_autoQuality);
     // For those who don't want it at all (Batin, 2026-12-05).
     auto *recommended = m_recommended = new ToggleSwitch;
     recommended->setChecked(QSettings().value("recommended/shown", true).toBool());
@@ -1113,17 +1113,28 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     connect(never, &QPushButton::clicked, this, [this, never] {
         FadingMenu menu(never);
         const QList<taste::Hidden> songs = taste::hiddenSongs();
+        const QStringList artists = taste::hiddenArtists();
         // A line of its own: the menu's look leaves a section's title out.
-        menu.addAction(songs.isEmpty() ? QStringLiteral("None yet") : QStringLiteral("Click one to play it again:"))->setEnabled(false);
+        menu.addAction(songs.isEmpty() && artists.isEmpty() ? QStringLiteral("None yet") : QStringLiteral("Click one to play it again:"))->setEnabled(false);
+        for (const QString &artist : artists.mid(0, 25))
+            menu.addAction(QStringLiteral("Everything by ") + QString(artist).replace('&', QStringLiteral("&&")), this, [this, artist] {
+                taste::unhideArtist(artist);
+                if (onNeverChanged)
+                    onNeverChanged();
+            });
+        if (!artists.isEmpty() && !songs.isEmpty())
+            menu.addSeparator();
         for (const taste::Hidden &h : songs.mid(0, 25))
             menu.addAction(QString(h.name).replace('&', QStringLiteral("&&")), this, [this, h] {
                 taste::unhide(h.id, h.target, h.name);
                 if (onNeverChanged)
                     onNeverChanged();
             });
-        if (songs.size() > 1) {
+        if (songs.size() + artists.size() > 1) {
             menu.addSeparator();
-            menu.addAction(QStringLiteral("Play all %1 again").arg(songs.size()), this, [this, songs] {
+            menu.addAction(QStringLiteral("Play all %1 again").arg(songs.size() + artists.size()), this, [this, songs, artists] {
+                for (const QString &artist : artists)
+                    taste::unhideArtist(artist);
                 for (const taste::Hidden &h : songs)
                     taste::unhide(h.id, h.target, h.name);
                 if (onNeverChanged)
@@ -1132,8 +1143,8 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         }
         menu.exec(never->mapToGlobal(QPoint(0, never->height() + 4)));
     });
-    addRow(playback, "Songs you don't play",
-           "Passed over in lists, shuffles and radios. Right-click a song and choose Don't play this song.", never);
+    addRow(playback, "Songs and artists you don't play",
+           "Passed over in lists, shuffles and radios. Right-click a song and choose Don't play this song, or Don't play this artist.", never);
     m_skipSilence = new ToggleSwitch;
     addRow(playback, "Skip silence at the end",
            "When a song ends in silence, the next one starts. Pauses inside a song stay.", m_skipSilence);

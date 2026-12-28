@@ -214,6 +214,11 @@ private:
     // "Don't play this song": passed over wherever it comes up by itself.
     bool isNever(const QString &target, const QString &name);
     void setNever(const QString &target, const QString &name, bool on);
+    void setNeverArtist(const QString &artist, bool on);
+    QString entryName(const QVariantMap &entry) const;   // "Artist - Title" of a song in mpv's list
+    void saveQueue();
+    QHash<QString, QString> m_putBack;   // put back in what plays by an Undo (target -> title): mpv names no list for them
+    QString addedTitle(const QString &target) const;   // of one put in mpv's list by hand: mpv has no title for it until it plays
     void neverAction(QMenu *menu, const QString &target, const QString &name);
     void dropNever();
     void markNeverRows();
@@ -316,6 +321,7 @@ private:
     void setNotify(const QString &channelId, const QString &name, bool on);
     void checkNotifications();
     void refreshBell();
+    void forgetNotice(const QString &videoId);   // a video that is gone, out of the bell's menu
     void showNotifications();
     void bellHand(bool open);
     QPushButton *m_bellButton = nullptr;
@@ -396,8 +402,9 @@ private:
     int compactBelow() const;
     void setLibraryCompact(bool compact);
     // `order`: the entries in the order to play them, when the list is shown
-    // sorted; empty plays the file's order.
-    void play(const QString &path, bool shuffle = false, int startAt = 0, const QVector<int> &order = {});
+    // sorted; empty plays the file's order. `startAt` -1: from the top, which
+    // is the first song not hidden ("Don't play this song", "... artist").
+    void play(const QString &path, bool shuffle = false, int startAt = -1, const QVector<int> &order = {});
     void playOpen(int startAt, bool shuffle = false);
     void addFolder();
     void showLibraryMenu(const QPoint &pos);

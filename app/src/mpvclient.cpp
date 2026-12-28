@@ -22,6 +22,7 @@ const char *const kObserved[] = {
     "user-data/ghost/skipped",   // sponsorblock.lua: a part skipped (the Undo note)
     "user-data/ghost/captions",  // captions.lua: a translation refused, or here after all
     "user-data/ghost/card",         // rpc_exporter.lua: what plays, for the Discord card
+    "user-data/ghost/closed",       // and before it: the address of one that is private or taken down
     "user-data/ghost/wants-login",  // cookies.lua: opens only signed in, and no sign-in is set
     "user-data/ghost/gone",      // songmatch.lua: a song no longer on YouTube, skipped
 };

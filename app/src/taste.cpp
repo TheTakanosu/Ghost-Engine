@@ -66,11 +66,11 @@ QStringList artistsIn(const QString &name)
     const qsizetype dash = name.indexOf(QStringLiteral(" - "));
     if (dash <= 0)
         return {};
-    static const QRegularExpression between(QStringLiteral(R"(\s*(?:,|&|;)\s*|\s+(?:feat\.?|ft\.?|featuring|x)\s+)"),
+    static const QRegularExpression between(QStringLiteral(R"(\s*(?:,(?!\s*the\s)|&|;)\s*|\s+(?:feat\.?|ft\.?|featuring|x)\s+)"),
                                             QRegularExpression::CaseInsensitiveOption);
     const QString whole = name.left(dash).simplified();
     QStringList out = whole.split(between, Qt::SkipEmptyParts);
-    out << whole;   // "Tyler, The Creator" is one
+    out << whole;   // "Earth, Wind & Fire" is one too
     return out;
 }
 
@@ -115,12 +115,17 @@ QList<Hidden> hiddenSongs()
     return kept();
 }
 
-bool hidden(const QString &id, const QString &target, const QString &name)
+bool songHidden(const QString &id, const QString &target, const QString &name)
 {
     for (const Hidden &h : std::as_const(kept()))
         if (same(h, id, target, name))
             return true;
-    return !hiddenArtistOf(name).isEmpty();
+    return false;
+}
+
+bool hidden(const QString &id, const QString &target, const QString &name)
+{
+    return songHidden(id, target, name) || !hiddenArtistOf(name).isEmpty();
 }
 
 QStringList hiddenArtists()
@@ -168,9 +173,8 @@ void unhideArtist(const QString &artist)
 
 void hide(const Hidden &song)
 {
-    for (const Hidden &h : std::as_const(kept()))
-        if (same(h, song.id, song.target, song.name))
-            return;
+    if (songHidden(song.id, song.target, song.name))
+        return;
     kept().prepend(song);
     save();
 }
