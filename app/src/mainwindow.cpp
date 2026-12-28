@@ -12588,17 +12588,27 @@ protected:
 // The bell's menu goes softly: gone within a frame of the press, it felt
 // broken (Batin, 2026-12-28). The menu itself closes at once, so the next
 // click is never kept waiting; its picture fades in its place.
-static void fadeAway(QWidget *menu)
+static QLabel *pictureOf(QWidget *menu)
 {
     auto *left = new QLabel(menu->parentWidget(), Qt::ToolTip | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint |
                                                       Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus);
-    left->setObjectName(QStringLiteral("menuLeaving"));
     left->setAttribute(Qt::WA_TranslucentBackground);
     left->setAttribute(Qt::WA_ShowWithoutActivating);
     left->setStyleSheet(QStringLiteral("QLabel { background: transparent; border: none; padding: 0; }"));
+    left->setGeometry(menu->geometry());
+    left->setWindowOpacity(0.0);
+    left->show();
+    return left;
+}
+
+static void fadeAway(QWidget *menu, QLabel *left)
+{
+    left->setObjectName(QStringLiteral("menuLeaving"));
     left->setPixmap(menu->grab());
     left->setGeometry(menu->geometry());
-    left->show();
+    left->repaint();
+    left->setWindowOpacity(1.0);
+    DwmFlush();   // on the screen before the menu leaves it
     auto *fade = new QVariantAnimation(left);
     fade->setDuration(160);
     fade->setStartValue(1.0);
@@ -12612,6 +12622,30 @@ static void fadeAway(QWidget *menu)
     QObject::connect(fade, &QVariantAnimation::finished, left, &QObject::deleteLater);
     fade->start();
 }
+
+// Its picture is there before it goes, in a window made ready, unseen, while
+// the menu is open: a new window's first picture comes a moment late, and the
+// menu was gone and back before it faded, a flash (Batin, 2026-12-28; seen
+// frame by frame).
+class FadingMenu : public QMenu {
+public:
+    using QMenu::QMenu;
+    ~FadingMenu() override { delete m_left; }
+    void setVisible(bool visible) override
+    {
+        if (!visible && isVisible()) {
+            fadeAway(this, m_left ? m_left.data() : pictureOf(this));
+            m_left = nullptr;   // goes by itself
+        }
+        // Before the menu: a window shown over an open menu closed it.
+        if (visible && !m_left)
+            m_left = pictureOf(this);
+        QMenu::setVisible(visible);
+    }
+
+private:
+    QPointer<QLabel> m_left;
+};
 
 // The hand stays over the bell while its menu is open: it turned to an arrow
 // under a mouse that had not moved.
@@ -12669,7 +12703,7 @@ void MainWindow::showNotifications()
     refreshBell();
 
     // Still a menu, so it opens and closes as every other one does.
-    QMenu menu(this);
+    FadingMenu menu(this);
     menu.setProperty("opener", QVariant::fromValue<QWidget *>(m_bellButton));   // which closes it too
     menu.installEventFilter(new WheelStays(&menu));
     auto *panel = new NotificationsPanel;
@@ -12745,7 +12779,6 @@ void MainWindow::showNotifications()
     menu.addAction(action);
     // The menu measures an action again only when told it changed.
     panel->onResized = [panel, action] { action->setData(panel->height()); };
-    connect(&menu, &QMenu::aboutToHide, &menu, [&menu] { fadeAway(&menu); });
     // The bell stays lit while its menu is open, and under the mouse after.
     const auto lit = [this](bool open) {
         m_bellButton->setAttribute(Qt::WA_UnderMouse, m_bellButton->rect().contains(m_bellButton->mapFromGlobal(QCursor::pos())));
