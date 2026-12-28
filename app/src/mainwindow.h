@@ -758,6 +758,8 @@ private:
     QRect m_miniPages;              // the page, on the screen, when it was put in its corner
     std::optional<QPoint> m_pinnedAt; // where it is while pinned over other programs
     int m_miniWidth = 0;            // as it was sized (0: the default)
+    bool m_miniFresh = true;        // it opens anew next: bottom right, its usual size
+    QRect m_pagesSeen;              // the page on the screen, when last not minimised
     QPointer<QWidget> m_beforeVideo; // the page the video page was opened over
     QPointer<class SpotifyImportDialog> m_spotifyImport;   // Import from Spotify, while open
     QString m_speedPath;   // the file the speed was last put back to 1x for

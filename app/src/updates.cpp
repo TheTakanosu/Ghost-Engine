@@ -965,6 +965,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "Don't play this artist, in a song's menu: every song they are on is passed over in lists, shuffles and radios. Settings > Playback > Songs and artists you don't play brings them back.",
             "Keep the queue: Save as playlist, beside Now playing in the queue, makes a playlist of what plays and all that comes after it.",
             "Importing a Spotify playlist again brings the one you have up to date instead of making a second: new songs go to its end and the lengths it lacks are filled in. Nothing you added or moved is touched.",
+            "The mini player always opens at the bottom right, in one size, instead of where it was last left. You can still drag, size and pin it while it is open.",
             "A video playlist's cards say which one of the list they are.",
             "Zoomed in, the buttons of the video's bar grow with everything else, up to 120%.",
             "Right-click a cover on Home, or one of your most played lists on your profile, for the menu it has in the library.",

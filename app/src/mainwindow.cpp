@@ -1045,7 +1045,6 @@ MainWindow::MainWindow()
                 qAbs(at.y() - corners[i].y()) < reach)
                 corner = i;
         m_miniCorner = corner;
-        QSettings().setValue("video/miniCorner", corner);
         QPoint where = at;
         if (corner >= 0) {
             where = corners[corner];
@@ -1054,7 +1053,6 @@ MainWindow::MainWindow()
                 m_videoPage->surface()->place(mini, QRect(QPoint(0, 0), mini->size()));
         }
         m_miniAt = where;
-        QSettings().setValue("video/miniAt", where);
     };
     m_videoPage->onMiniPinned = [this](bool on) {
         if (on) {
@@ -1064,27 +1062,24 @@ MainWindow::MainWindow()
         // The app's again: back in the corner it had, or, if it was in none,
         // left where it is.
         m_pinnedAt.reset();
-        if (m_miniCorner < 0) {
+        if (m_miniCorner < 0)
             m_miniAt = m_videoPage->miniWindow()->pos();
-            QSettings().setValue("video/miniAt", *m_miniAt);
-        }
         m_miniPages = QRect();
         schedulePlace();
     };
-    m_miniCorner = QSettings().value("video/miniCorner", 3).toInt();
     m_videoPage->onMiniResized = [this](const QSize &size) {
         // mpv's window follows the mini player's edges as they are dragged.
         if (m_videoPage->surface() && m_videoPage->miniWindow()->isVisible()) {
             m_videoPage->surface()->place(m_videoPage->miniWindow(), QRect(QPoint(0, 0), size));
             m_miniWidth = size.width();
-            QSettings().setValue("video/miniWidth", m_miniWidth);
         }
     };
-    if (QSettings().contains("video/miniAt"))
-        m_miniAt = QSettings().value("video/miniAt").toPoint();
-    m_miniWidth = QSettings().value("video/miniWidth", 0).toInt();
+    // Kept until 1.8.8, when it opened where it was last left.
+    for (const char *old : {"video/miniAt", "video/miniCorner", "video/miniWidth"})
+        QSettings().remove(QLatin1String(old));
     m_videoPage->onCloseMini = [this] {
         m_miniClosed = true;
+        m_miniFresh = true;
         m_mpv.setProperty("pause", true);
         schedulePlace();
     };
@@ -10733,6 +10728,10 @@ void MainWindow::placeSurface()
     // The music side keeps the corner player too: kept off it for a day, and
     // wanted back (Batin, 2026-12-19).
     const bool mini = video && !onPage && !inPanel && !m_miniClosed && (!m_pictureAway || previewing) && !listen;
+    if (onPage || inPanel)
+        m_miniFresh = true;
+    if (!minimized)
+        m_pagesSeen = QRect(m_pages->mapToGlobal(QPoint()), m_pages->size());
     QWidget *miniWindow = m_videoPage->miniWindow();
     if ((m_surfaceDrag || m_surfaceHeld) && (onPage || inPanel)) {
         // Put away until the edge is let go; the thumbnail stands in.
@@ -10769,15 +10768,30 @@ void MainWindow::placeSurface()
         surface->place(this, picture);
         m_videoPage->hideMini();
     } else if (mini) {
-        // The video's shape, 384 px wide unless it was resized; bottom right
-        // of the page until it is dragged somewhere else.
+        // Each time it opens: bottom right of the page, in one size. It came
+        // up where it was last left, over another program on another screen,
+        // and had to be looked for (Batin, 2026-12-28). Dragged, sized or
+        // pinned it stays so until the video is back on its page or closed.
+        const bool fresh = m_miniFresh && !miniWindow->isVisible();
+        if (fresh) {
+            m_miniFresh = false;
+            m_miniCorner = 3;
+            m_miniAt.reset();
+            m_pinnedAt.reset();
+            m_miniWidth = 0;
+        }
         const double aspect = qBound(0.5, m_mpv.property("video-params/aspect").isValid()
                                               ? m_mpv.property("video-params/aspect").toDouble() : 16.0 / 9.0, 2.6);
-        // Never smaller than its buttons need: a width kept from when an edge
-        // could shrink it to a speck comes back to its usual size.
-        const int w = m_miniWidth >= VideoPage::kMiniLeast ? m_miniWidth : int(384 * theme::zoom());
+        // Minimised, the page is nowhere: a pinned one goes by where it was.
+        const QRect pages = m_pagesSeen;
+        // By the window, not the page: the same with the menu on the left open
+        // or folded. Between 384 and 573 px; an upright video no
+        // taller than 60% of the page. Never smaller than its buttons need.
+        const double zoom = theme::zoom();
+        const int usual = int(qMin(qBound(384 * zoom, width() * 0.305, 573 * qMax(1.0, zoom)),
+                                   pages.height() * 0.6 * aspect));
+        const int w = m_miniWidth > 0 ? m_miniWidth : qMax(VideoPage::kMiniLeast, usual);
         const QSize size(w, int(w / aspect));
-        const QRect pages(m_pages->mapToGlobal(QPoint()), m_pages->size());
         QPoint at = m_miniAt.value_or(QPoint(pages.right() - size.width() - 16, pages.bottom() - size.height() - 16));
         // Pinned, it is the screen's: where it was left. In a corner: that
         // corner of the page as it is now.
@@ -10788,6 +10802,8 @@ void MainWindow::placeSurface()
                         m_miniCorner >= 2 ? pages.bottom() - size.height() - 16 : pages.top() + 16);
         if (const QScreen *screen = QGuiApplication::screenAt(at + QPoint(size.width() / 2, size.height() / 2)); !screen)
             at = QPoint(pages.right() - size.width() - 16, pages.bottom() - size.height() - 16);
+        if (m_videoPage->miniPinned() && !m_pinnedAt)
+            m_pinnedAt = at;
         if (!miniWindow->isVisible()) {
             miniWindow->setGeometry(QRect(at, size));
             m_miniPages = pages;
