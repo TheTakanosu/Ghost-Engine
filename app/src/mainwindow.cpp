@@ -10734,7 +10734,13 @@ void MainWindow::schedulePlace()
 void MainWindow::keepMiniInCorner()
 {
     QWidget *mini = m_videoPage ? m_videoPage->miniWindow() : nullptr;
-    if (!mini || !mini->isVisible() || isMinimized() || m_videoPage->miniPinned() || m_videoPage->miniSizing() ||
+    if (!mini)
+        return;
+    // But for its first second: the song bar comes in just after it opens, and
+    // a pinned one stood over it.
+    const bool settling = m_miniOpened.isValid() && m_miniOpened.elapsed() < 1000 && m_pinnedAt == mini->pos();
+    const bool pinned = m_videoPage->miniPinned();
+    if (!mini->isVisible() || isMinimized() || (pinned && !settling) || m_videoPage->miniSizing() ||
         m_miniCorner < 0 || m_miniCorner > 3)
         return;
     const QRect pages(m_pages->mapToGlobal(QPoint()), m_pages->size());
@@ -10743,6 +10749,8 @@ void MainWindow::keepMiniInCorner()
     m_miniPages = pages;
     mini->move(m_miniCorner % 2 ? pages.right() - mini->width() - 16 : pages.left() + 16,
                m_miniCorner >= 2 ? pages.bottom() - mini->height() - 16 : pages.top() + 16);
+    if (pinned)
+        m_pinnedAt = mini->pos();
 }
 
 void MainWindow::placeSurface()
@@ -10830,6 +10838,7 @@ void MainWindow::placeSurface()
         const bool fresh = m_miniFresh && !miniWindow->isVisible();
         if (fresh) {
             m_miniFresh = false;
+            m_miniOpened.start();
             m_miniCorner = 3;
             m_miniAt.reset();
             m_pinnedAt.reset();
