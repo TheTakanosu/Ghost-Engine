@@ -110,6 +110,14 @@ QString fromYouTube(const QString &text)
         out.replace(m.capturedStart(), m.capturedLength(),
                     m.captured(2) + QLatin1Char(' ') + unit + QStringLiteral(" önce") + (m.captured(1).isEmpty() ? QString() : QStringLiteral(" yayınlandı")));
     }
+    // A stream's: "Started streaming 4 hours ago", or "on Dec 28, 2026".
+    static const QRegularExpression began(QStringLiteral(R"(Started streaming (?:on ([A-Z][a-z]{2} \d{1,2}, \d{4}))?)"));
+    if (const auto m = began.match(out); m.hasMatch()) {
+        const QDate day = QLocale(QLocale::English).toDate(m.captured(1), QStringLiteral("MMM d, yyyy"));
+        if (day.isValid() || m.captured(1).isEmpty())
+            out.replace(m.capturedStart(), m.capturedLength(), QStringLiteral("Yayın başlangıcı: ") +
+                        (day.isValid() ? QLocale(QLocale::Turkish).toString(day, QStringLiteral("d MMM yyyy")) : QString()));
+    }
     static const QRegularExpression joined(QStringLiteral(R"(Joined ([A-Z][a-z]{2} \d{1,2}, \d{4}))"));
     if (const auto m = joined.match(out); m.hasMatch())
         if (const QDate day = QLocale(QLocale::English).toDate(m.captured(1), QStringLiteral("MMM d, yyyy")); day.isValid())

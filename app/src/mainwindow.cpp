@@ -11681,7 +11681,7 @@ void MainWindow::refreshWatching()
             return;
         const QString what = now.live ? T(" watching now") : T(" views");
         const auto line = [&](const QString &count) {
-            return now.started.isEmpty() ? count + what : count + what + QStringLiteral("  ·  ") + now.started;
+            return now.started.isEmpty() ? count + what : count + what + QStringLiteral("  ·  ") + lang::fromYouTube(now.started);
         };
         m_watchingShort = line(VideoPage::compactCount(now.count));
         m_watchingFull = line((lang::turkish() ? QLocale(QLocale::Turkish) : QLocale(QLocale::English)).toString(now.count));

@@ -118,7 +118,9 @@ QJsonObject DiscordCard::compose(const State &s, const QString &status, qint64 a
     }
     buttons << QJsonObject{{"label", "Get the app"}, {"url", kAppPage}};
     QJsonObject card{{"type", type}, {"details", s.title}, {"buttons", buttons}, {"instance", true}};
-    if (status == "paused" && s.live)
+    if (status == "paused" && s.live && s.ended)
+        state = QStringLiteral("\U0001F3C1 The stream has ended");
+    else if (status == "paused" && s.live)
         state = QStringLiteral("\u23F8\uFE0F Paused");   // where in the stream says nothing
     else if (status == "paused")
         state = s.ended ? QStringLiteral("\U0001F3C1 End of the video") : QStringLiteral("\u23F8\uFE0F Paused at ") + clock(s.position);
