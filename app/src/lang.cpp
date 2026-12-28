@@ -91,11 +91,17 @@ QString fromYouTube(const QString &text)
         {"watching", QStringLiteral("kişi izliyor")}, {"play", QStringLiteral("çalma")}};
     static const QRegularExpression count(QStringLiteral(
         R"(([\d.,]*\d)\s?([KMB]?)\s+(view|subscriber|follower|monthly audience|monthly listener|video|song|track|watching now|watching|play)s?\b)"));
-    for (auto m = count.match(out); m.hasMatch(); m = count.match(out))
-        out.replace(m.capturedStart(), m.capturedLength(), figure(m.captured(1), m.captured(2)) + QLatin1Char(' ') + things.value(m.captured(3)));
+    // On from what was just written, never over it again: "27 video" is the
+    // Turkish too, and "1,5 B video" would read as billions.
+    for (auto m = count.match(out); m.hasMatch();) {
+        const QString said = figure(m.captured(1), m.captured(2)) + QLatin1Char(' ') + things.value(m.captured(3));
+        const qsizetype at = m.capturedStart();
+        out.replace(at, m.capturedLength(), said);
+        m = count.match(out, at + said.size());
+    }
     static const QRegularExpression ago(QStringLiteral(
         R"((Streamed |Premiered )?(\d+)\s*(second|minute|min|hour|day|week|month|mo|year|s|m|h|d|w|y)s?\s+ago)"));
-    for (auto m = ago.match(out); m.hasMatch(); m = ago.match(out)) {
+    for (auto m = ago.match(out); m.hasMatch(); m = ago.match(out)) {   // no "ago" is left in it
         const QString u = m.captured(3);
         const QString unit = u == QLatin1String("month") || u == QLatin1String("mo") ? QStringLiteral("ay")
             : u.startsWith(QLatin1Char('s')) ? QStringLiteral("saniye") : u.startsWith(QLatin1Char('m')) ? QStringLiteral("dakika")

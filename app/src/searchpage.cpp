@@ -880,7 +880,7 @@ void SearchPage::fill(QListWidget *list, const QVector<ytmusic::Item> &items, in
     for (int i = 0; i < qMin(shown, int(items.size())); ++i) {
         const ytmusic::Item &it = items[i];
         auto *row = new QListWidgetItem(it.title);
-        QString byline = it.artist;
+        QString byline = it.kind == ytmusic::Kind::Artist ? lang::fromYouTube(it.artist) : it.artist;
         if (it.kind == ytmusic::Kind::Video && !it.extra.isEmpty())
             byline += QStringLiteral("  •  ") + lang::fromYouTube(it.extra);
         row->setData(tiles::kArtistRole, byline);

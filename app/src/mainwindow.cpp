@@ -6047,7 +6047,7 @@ void MainWindow::changeZoom(qreal step)
     // The theme's raised card and its line: dark on dark was not seen.
     m_zoomPill->setStyleSheet(theme::css(QStringLiteral("QLabel { background: transparent; color: @textBright; border: none;"
                                                         " font-size: 15px; font-weight: 700; padding: 0 22px; }")));
-    m_zoomPill->setText(QStringLiteral("%1%").arg(qRound(m_zoomTarget * 100)));
+    m_zoomPill->setText(T("%1%").arg(qRound(m_zoomTarget * 100)));
     m_zoomPill->resize(120, 44);
     m_zoomPill->move(centralWidget()->mapToGlobal(QPoint((centralWidget()->width() - 120) / 2, 70)));
     m_zoomPill->show();
@@ -11881,7 +11881,7 @@ void MainWindow::fillCurious(SongInfoDialog *dialog)
             add(T("Sound"), sound);
             add(T("Sound bitrate"), kbps(m.value("audio-bitrate")));
             if (!m.value("demuxer-cache-duration").isNull())
-                add(T("Loaded ahead"), QStringLiteral("%1 s").arg(m.value("demuxer-cache-duration").toDouble(), 0, 'f', 1));
+                add(T("Loaded ahead"), T("%1 s").arg(m.value("demuxer-cache-duration").toDouble(), 0, 'f', 1));
             add(T("Container"), m.value("file-format").toString());
             add(T("Format asked"), m.value("ytdl-format").toString());
             add(T("Sound output"), m.value("current-ao").toString());

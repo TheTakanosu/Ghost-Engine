@@ -867,7 +867,7 @@ QWidget *SettingsPage::buildSubtitles()
             font->addItem(QString::fromLatin1(family), QString::fromLatin1(family));
     auto *size = new QComboBox;
     for (int percent : {50, 75, 100, 125, 150, 200, 300})
-        size->addItem(QStringLiteral("%1%").arg(percent), percent);
+        size->addItem(T("%1%").arg(percent), percent);
     auto *color = new QComboBox;
     for (const auto &[label, value] : std::initializer_list<std::pair<const char *, QColor>>{
              {"White", QColor(255, 255, 255)}, {"Yellow", QColor(255, 255, 0)}, {"Green", QColor(0, 255, 0)},
@@ -877,11 +877,11 @@ QWidget *SettingsPage::buildSubtitles()
     color->addItem(T("Custom..."), QStringLiteral("custom"));
     auto *opacity = new QComboBox;
     for (int percent : {25, 50, 75, 100})
-        opacity->addItem(QStringLiteral("%1%").arg(percent), percent);
+        opacity->addItem(T("%1%").arg(percent), percent);
     auto *back = new QComboBox;
     back->addItem(T("None"), 0);
     for (int percent : {25, 50, 75, 100})
-        back->addItem(QStringLiteral("%1%").arg(percent), percent);
+        back->addItem(T("%1%").arg(percent), percent);
     auto *place = new QComboBox;
     for (const auto &[label, at] : std::initializer_list<std::pair<const char *, int>>{
              {"Bottom", 100}, {"A little higher", 90}, {"Middle", 55}, {"Top", 0}, {"Custom", -1}})
@@ -902,10 +902,10 @@ QWidget *SettingsPage::buildSubtitles()
     const auto showLook = [=] {
         const QSignalBlocker b1(font), b2(size), b3(color), b4(opacity), b5(back), b6(place), b7(outline);
         pick(font, look->font, look->font);
-        pick(size, qRound(look->size * 100), QStringLiteral("%1%").arg(qRound(look->size * 100)));
+        pick(size, qRound(look->size * 100), T("%1%").arg(qRound(look->size * 100)));
         pick(color, look->color.name(), look->color.name());
-        pick(opacity, look->opacity, QStringLiteral("%1%").arg(look->opacity));
-        pick(back, look->box, QStringLiteral("%1%").arg(look->box));
+        pick(opacity, look->opacity, T("%1%").arg(look->opacity));
+        pick(back, look->box, T("%1%").arg(look->box));
         const int known = look->side ? -1 : place->findData(look->position);
         place->setCurrentIndex(known >= 0 ? known : place->findData(-1));
         pick(outline, look->outline, QString());
@@ -1071,7 +1071,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
         auto *about = new QLabel(T("How far the seek keys (Left and Right) and the video's jump buttons go."));
         about->setObjectName("statLabel");
         about->setWordWrap(true);
-        auto *bar = new StepBar({5, 10, 15, 20, 30, 60}, 10, QStringLiteral(" s"));
+        auto *bar = new StepBar({5, 10, 15, 20, 30, 60}, 10, T(" s"));
         bar->setValue(QSettings().value("playback/seekStep", 10).toInt());
         bar->onPicked = [](int seconds) {
             QSettings().setValue("playback/seekStep", seconds);

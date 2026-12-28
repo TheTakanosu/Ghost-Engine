@@ -279,7 +279,7 @@ NowPlayingBar::NowPlayingBar(MpvClient *mpv, ThumbnailCache *covers, QWidget *pa
     m_volumeNumber->setVisible(false);
     right->addWidget(m_volumeNumber, 0, Qt::AlignVCenter);
     connect(m_volume, &QSlider::valueChanged, this, [this](int v) {
-        m_volumeNumber->setText(QStringLiteral("%1%").arg(v));
+        m_volumeNumber->setText(T("%1%").arg(v));
         static_cast<SpeakerIcon *>(m_speaker)->setLevel(v);
     });
     static_cast<SpeakerIcon *>(m_speaker)->setLevel(m_volume->value());   // before mpv says anything
@@ -526,7 +526,7 @@ void NowPlayingBar::fitVolume()
 
 void NowPlayingBar::setVolumeNumber(bool shown)
 {
-    m_volumeNumber->setText(QStringLiteral("%1%").arg(m_volume->value()));
+    m_volumeNumber->setText(T("%1%").arg(m_volume->value()));
     m_volumeNumber->setVisible(shown);
 }
 
