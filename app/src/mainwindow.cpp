@@ -2258,6 +2258,11 @@ MainWindow::MainWindow()
     QSettings settings;
     m_firstRun = !settings.contains("window/geometry");   // nothing saved yet: a new install
     restoreGeometry(settings.value("window/geometry").toByteArray());
+    // Ended by force during a full-screen video, that was kept as the window's
+    // place (until 1.8.9): it opened with no video, in full screen's style, off
+    // the screen by a taskbar on the left (Batin, 2026-12-29). Maximised then.
+    if (windowState() & Qt::WindowFullScreen)
+        setWindowState((windowState() & ~Qt::WindowFullScreen) | Qt::WindowMaximized);
     m_split->restoreState(settings.value("window/split").toByteArray());
     setSearchMiddle(settings.value("search/middle", false).toBool());
     // A theme, accent or zoom put the YouTube menu's buttons back to their
@@ -2871,7 +2876,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
         closeExtraPlayers(true);
     }
     QSettings settings;
-    settings.setValue("window/geometry", saveGeometry());
+    if (!m_videoFull)   // the place it had before is kept
+        settings.setValue("window/geometry", saveGeometry());
     settings.setValue("window/split", m_split->saveState());
     settings.setValue("window/panelSplit", m_rightSplit->saveState());
     QMainWindow::closeEvent(event);
@@ -2923,9 +2929,11 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
             QTimer::singleShot(300, this, [this] { m_pressedStill = QPixmap(); });   // not for a later one
         }
     }
-    // Full screen is the whole screen. The taskbar coming forward had moved
-    // the window by its own width, part of the video off the screen (Batin,
-    // 2026-12-28): whoever asks for another place, it is that screen's.
+    // Full screen is the whole screen. Windows counts a window's kept place
+    // from the work area's corner: put back at it, with the taskbar on the
+    // left, the window came out moved by the taskbar's width, part of the
+    // video off the screen (Batin, 2026-12-28). Whoever asks for another
+    // place, it is that screen's.
     if (msg->message == WM_WINDOWPOSCHANGING && m_videoFull && m_fullSettled && !IsIconic(msg->hwnd)) {
         auto *to = reinterpret_cast<WINDOWPOS *>(msg->lParam);
         RECT now{};
@@ -5381,7 +5389,7 @@ void MainWindow::saveGeometrySoon()
         m_geometrySave->setSingleShot(true);
         m_geometrySave->setInterval(800);
         connect(m_geometrySave, &QTimer::timeout, this, [this] {
-            if (isVisible() && !isMinimized())
+            if (isVisible() && !isMinimized() && !m_videoFull)
                 QSettings().setValue("window/geometry", saveGeometry());
         });
     }
