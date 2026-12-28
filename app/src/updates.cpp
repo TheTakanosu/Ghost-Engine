@@ -968,7 +968,7 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "A video playlist's cards say which one of the list they are.",
             "Zoomed in, the buttons of the video's bar grow with everything else, up to 120%.",
             "Right-click a cover on Home, or one of your most played lists on your profile, for the menu it has in the library.",
-            "A video that its owner hid, or that was taken down, says so at once, instead of trying again and again and blaming your sign-in. It leaves the bell's menu too.",
+            "A video that its owner hid, that was taken down, or that is not shown in your country, says so at once, instead of trying again and again and blaming your sign-in. A hidden or removed one leaves the bell's menu too, and with Autoplay off no other video starts in its place.",
             "When a slow connection has lowered the quality, it goes back up a step after ten minutes without a stop, with the next video you open.",
         }},
         {QStringLiteral("1.8.8"), {
@@ -1031,7 +1031,8 @@ static QString tryFor(const QString &line)
         {QStringLiteral("Video playlists work as"), QStringLiteral("playlists")},
         {QStringLiteral("An update that goes wrong"), QStringLiteral("settings:updates")},
         {QStringLiteral("Tips:"), QStringLiteral("settings:Tips")},
-        {QStringLiteral("Don't play this song"), QStringLiteral("settings:Songs you don't play")},
+        {QStringLiteral("Don't play this song"), QStringLiteral("settings:artists you don't play")},
+        {QStringLiteral("Don't play this artist"), QStringLiteral("settings:artists you don't play")},
         {QStringLiteral("Skip silence at the end"), QStringLiteral("settings:Skip silence")},
         {QStringLiteral("Click a video with the mouse wheel"), QStringLiteral("keys")},
         {QStringLiteral("New settings: Video card size"), QStringLiteral("settings:Video card size")},
