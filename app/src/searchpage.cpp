@@ -1,4 +1,5 @@
 #include "searchpage.h"
+#include "searchpopup.h"
 #include "episodes.h"
 #include "interests.h"
 
@@ -967,7 +968,8 @@ void SearchPage::setQuery(const QString &text)
     // its own (2026-11-12).
     if (!m_youtube && !query.isEmpty() && query != m_lastQuery) {
         m_lastQuery = query;
-        QSettings().setValue("search/last", query);
+        if (!SearchPopup::isPrivate())
+            QSettings().setValue("search/last", query);
     }
     const int serial = ++m_serial;
     showResults();

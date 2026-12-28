@@ -31,6 +31,7 @@ public:
     static void setYouTube(bool youtube);
     // In a private session none are kept.
     static void setPrivate(bool on);
+    static bool isPrivate();
 
 protected:
     void paintEvent(QPaintEvent *) override;

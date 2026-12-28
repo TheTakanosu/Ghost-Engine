@@ -143,6 +143,11 @@ void SearchPopup::setPrivate(bool on)
     g_private = on;
 }
 
+bool SearchPopup::isPrivate()
+{
+    return g_private;
+}
+
 void SearchPopup::remember(const QString &query)
 {
     const QString q = query.simplified();
