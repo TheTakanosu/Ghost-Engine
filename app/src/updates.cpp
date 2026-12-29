@@ -963,6 +963,10 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "A playlist brought over from Spotify now keeps each song's length, and the upload that runs as long is the one that plays, not a slowed or a live one. Import a list again to give it the lengths.",
             "Fixes: another video opens at the top of its page, not where the last one was scrolled to; a song whose video is gone from YouTube opens from another upload in seconds, without starting the next song first; a song YouTube refuses for a moment, or opens only signed in, is opened again without jumping to the next one and back; the small video no longer covers the song bar's Play button, can't be shrunk to a speck any more, pinned over other windows stays where you put it, and it no longer leaves an empty frame behind; the app no longer closes when a video playlist just fits the window; skipping forward works again after the connection drops for a moment; a click that closes a menu no longer pauses the video.",
         }},
+        {QStringLiteral("1.9.2"), {
+            "Uninstalling asks first: only the app, or everything. Only the app leaves your playlists, history and settings for when you install it again, and says where they are. Enter or a wrong key removes nothing.",
+            "Everything is shown line by line before it goes, and asks for a word. Playlists go to the Recycle Bin; the folders you added yourself are never touched.",
+        }},
         {QStringLiteral("1.9.1"), {
             "Ghost Engine has a place of its own: it moves from C:\\mpv to your Programs folder by itself the first time it opens, and shows you where. The app, the player and its tools each have a folder there. Your playlists and settings stay as they are.",
             "Setup, the updater and uninstall speak Turkish too.",

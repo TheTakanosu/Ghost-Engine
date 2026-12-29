@@ -87,6 +87,24 @@ yourself, `D:\mpv` say, stays where it is; only its inside is put in order.
 Something else on your PC that starts `C:\mpv\mpv.exe` has to be pointed at
 `player\mpv.exe` in the new folder.
 
+## Uninstalling
+
+`uninstall.bat` from the download, or **Installed apps** in Windows. It asks
+what should go, and nothing goes until you pick; Enter or a wrong key asks
+again.
+
+| You pick | What goes | What stays |
+|---|---|---|
+| **1, only the app** | the folder above with all that is in it (`cookies.txt` and your `mpv.conf` changes too), the shortcuts, its line in Installed apps, starting with Windows, file associations | your playlists, history, downloads and settings; it says where. Install again and they are found by themselves |
+| **2, everything** | all of that, and your history, downloads, pictures, settings and Ghost Engine's temporary files, for good; your playlists (`Music\Ghost Engine`) to the Recycle Bin | folders you added to the library, and backups you made |
+| **Q** | nothing | everything |
+
+**2** first shows each thing that would go, with its size, and then wants the
+word `DELETE` typed. Where Windows has no Recycle Bin for your playlists (a
+network drive, a USB stick, a bin turned off) they are left where they are
+rather than deleted for good. `uninstall.bat -Unattended` asks nothing and
+removes only the app.
+
 ## Staying current
 
 Two things fall behind: yt-dlp, which breaks when YouTube changes its player,

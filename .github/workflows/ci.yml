@@ -52,6 +52,10 @@ jobs:
         shell: powershell
         run: .\.github\scripts\try-setup-screen.ps1
 
+      - name: Uninstall removes only what was asked for
+        shell: powershell
+        run: .\.github\scripts\try-uninstall.ps1
+
       - name: No binaries in the tree
         # The whole point of this repo is that it ships no executables and
         # fetches them from the projects that publish them, verified. A stray

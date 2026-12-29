@@ -29,8 +29,11 @@ Discord bot is a separate project.
 The history can be turned off or cleared in Settings > Privacy; turning it
 off deletes it. Both empty `interests.json` too, a private session writes
 nothing to it, and **Start over** there empties it alone. Deleting these removes everything Ghost Engine knows.
-`uninstall.bat`, or Installed apps in Windows, removes Ghost Engine's folder and the shortcuts only; the rest stays
-until you delete it, so your playlists and downloads survive a reinstall.
+`uninstall.bat`, or Installed apps in Windows, asks what should go. **Only the
+app** removes Ghost Engine's folder (with `cookies.txt` in it) and the
+shortcuts; the rest stays, so your playlists and downloads survive a
+reinstall. **Everything** removes the rest of this table too: your playlists
+go to the Recycle Bin, folders you added and backups you made are not touched.
 
 ## Who Ghost Engine talks to
 

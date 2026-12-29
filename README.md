@@ -91,8 +91,9 @@ install time, checked against their published checksums.
 
 It goes to `%LOCALAPPDATA%\Programs\Ghost Engine`
 ([what is where](docs/details.md#where-it-lives)). Undo it with
-**`uninstall.bat`**, or from Installed apps in Windows. Your playlists in
-`Music\Ghost Engine` stay.
+**`uninstall.bat`**, or from Installed apps in Windows: it asks whether only
+the app goes, or your playlists, history and settings too
+([what each removes](docs/details.md#uninstalling)).
 
 ### Updates
 
