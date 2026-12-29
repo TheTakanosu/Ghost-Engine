@@ -50,7 +50,8 @@ const YOUTUBE_WATCH_RE = /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{1
 
 const MPV_CANDIDATES: Record<string, string[]> = {
     win32: [
-        "C:\\mpv\\mpv.exe",
+        join(process.env.LOCALAPPDATA ?? "", "Programs", "Ghost Engine", "player", "mpv.exe"),
+        "C:\\mpv\\mpv.exe",   // Ghost Engine until 1.9.0
         "C:\\Program Files\\mpv\\mpv.exe",
         join(process.env.LOCALAPPDATA ?? "", "Programs", "mpv", "mpv.exe"),
         "mpv.exe",

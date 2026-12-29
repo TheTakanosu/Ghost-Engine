@@ -88,7 +88,7 @@ this repository's source; mpv, yt-dlp and node come from their own projects at
 install time, checked against their published checksums.
 [What gets installed, and where it comes from](docs/details.md#what-gets-installed-and-where-it-comes-from).
 
-Undo it with **`uninstall.bat`**. Your playlists in `Music\Ghost Engine` stay.
+Undo it with **`uninstall.bat`**, or from Installed apps in Windows. Your playlists in `Music\Ghost Engine` stay.
 
 ### Updates
 

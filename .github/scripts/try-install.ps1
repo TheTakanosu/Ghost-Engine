@@ -17,6 +17,7 @@ param(
     [string]$InstallDir
 )
 $ErrorActionPreference = "Stop"
+$env:GHOST_LANG = "en"   # what is looked for in the output is
 $ProgressPreference = "SilentlyContinue"
 
 $problems = New-Object System.Collections.Generic.List[string]
@@ -25,7 +26,7 @@ function Pass([string]$What) { Write-Host "  ok    $What" -ForegroundColor Green
 function Hash([string]$Path) { (Get-FileHash $Path -Algorithm SHA256).Hash.ToLower() }
 
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("ghost-try-install-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
-if (-not $InstallDir) { $InstallDir = Join-Path $work "mpv" }
+if (-not $InstallDir) { $InstallDir = Join-Path $work "Ghost Engine" }
 $oldPath = $env:Path
 try {
     $setup = Join-Path $work "setup"
@@ -57,15 +58,18 @@ try {
     if ($code -eq 0) { Pass "install.bat exited with 0" } else { Fail "install.bat exited with $code" }
     if ($out -match 'was not installed|did not finish|not match') { Fail "setup reported a step that failed" }
 
-    foreach ($file in "mpv.exe", "yt-dlp.exe", "node.exe", "GhostEngine.exe", "mpv.conf", "VERSION", "update.ps1") {
+    foreach ($file in "player\mpv.exe", "tools\yt-dlp\yt-dlp.exe", "tools\node\node.exe", "app\GhostEngine.exe", "player\mpv.conf",
+                      "update\VERSION", "update\update.ps1", "update\uninstall.ps1") {
         if (Test-Path (Join-Path $InstallDir $file)) { Pass "$file is there" } else { Fail "$file is missing" }
     }
-    $node = Join-Path $InstallDir "node.exe"
+    $loose = @(Get-ChildItem $InstallDir -File -Force | Where-Object { $_.Name -ne ".ghost-engine" })
+    if ($loose.Count) { Fail "files beside the folders: $($loose.Name -join ', ')" } else { Pass "only folders at the top" }
+    $node = Join-Path $InstallDir "tools\node\node.exe"
     if (Test-Path $node) {
         $v = "$(& $node --version 2>$null)"
         if ($v -match '^v(\d+)\.' -and [int]$Matches[1] -ge 22) { Pass "node $v runs" } else { Fail "node does not run ('$v')" }
     }
-    $yt = Join-Path $InstallDir "yt-dlp.exe"
+    $yt = Join-Path $InstallDir "tools\yt-dlp\yt-dlp.exe"
     if (Test-Path $yt) {
         $v = (& $yt --version 2>$null) -join ""
         if ($v -match '^\d{4}\.') { Pass "yt-dlp $v runs" } else { Fail "yt-dlp does not run ('$v')" }
@@ -73,7 +77,8 @@ try {
 
     $payload = Join-Path $setup "mpv"
     $wrong = @(Get-ChildItem $payload -Recurse -File | Where-Object { $_.Name -ne "mpv.conf" } | Where-Object {
-        $there = Join-Path $InstallDir $_.FullName.Substring($payload.Length + 1)
+        $name = $_.FullName.Substring($payload.Length + 1)
+        $there = Join-Path $InstallDir $(if ($name -in "update.ps1", "update.bat", "uninstall.ps1", "conf-merge.ps1", "VERSION") { "update\$name" } else { "player\$name" })
         -not (Test-Path $there) -or (Hash $there) -ne (Hash $_.FullName)
     })
     if ($wrong.Count) { Fail "not this release's: $(($wrong | Select-Object -First 5).Name -join ', ')" }
@@ -81,8 +86,8 @@ try {
 
     $app = Join-Path $work "app"
     Expand-Archive $appZip $app -Force
-    if ((Test-Path (Join-Path $InstallDir "GhostEngine.exe")) -and
-        (Hash (Join-Path $InstallDir "GhostEngine.exe")) -eq (Hash (Join-Path $app "GhostEngine.exe"))) {
+    if ((Test-Path (Join-Path $InstallDir "app\GhostEngine.exe")) -and
+        (Hash (Join-Path $InstallDir "app\GhostEngine.exe")) -eq (Hash (Join-Path $app "GhostEngine.exe"))) {
         Pass "GhostEngine.exe is this build's"
     } else { Fail "GhostEngine.exe is not this build's" }
 } finally {

@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 #  Ghost Engine MPV Setup
 # =============================================================================
 #  Installs mpv with the Ghost Engine configuration: audio-only playlists that
@@ -24,7 +24,7 @@
 # =============================================================================
 [CmdletBinding()]
 param(
-    [string]$InstallDir = "C:\mpv",
+    [string]$InstallDir = "$env:LOCALAPPDATA\Programs\Ghost Engine",
     [switch]$SkipNode,
     [switch]$SkipRichPresence,
     [switch]$SkipApp,
@@ -50,6 +50,16 @@ $APP_RELEASES  = "https://api.github.com/repos/TheTakanosu/Ghost-Engine/releases
 $NODE_INDEX    = "https://nodejs.org/dist/index.json"
 $DISCORD       = "https://discord.gg/w6cR8JU3qP"
 
+# In the app's language, else Windows' (GHOST_LANG: for trying it).
+$Turkish = $(
+    $said = $env:GHOST_LANG
+    if (-not $said) { $said = try { (Get-ItemProperty "HKCU:\Software\TheTakanosu\Ghost Engine\look" -ErrorAction Stop).language } catch { "" } }
+    if (-not $said) { $said = (Get-UICulture).TwoLetterISOLanguageName }
+    $said -eq "tr"
+)
+function L([string]$English, [string]$InTurkish) { if ($Turkish) { $InTurkish } else { $English } }
+if ($Turkish) { try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { } }
+
 function Say([string]$Text, [string]$Colour = "Gray") { Write-Host "  $Text" -ForegroundColor $Colour }
 function Rule([string]$Mark = "-", [string]$Colour = "DarkGray") { Write-Host ("  " + $Mark * 68) -ForegroundColor $Colour }
 function Title([string]$Text, [string]$Colour) { Write-Host ""; Rule "=" $Colour; Write-Host "   $Text" -ForegroundColor $Colour; Rule "=" $Colour }
@@ -59,7 +69,7 @@ function Read-Answer { Write-Host "   > " -ForegroundColor Cyan -NoNewline; Read
 function Clear-Screen { if (-not [Console]::IsOutputRedirected) { Clear-Host } }
 function Ask([string]$Question, [bool]$Default = $true) {
     if ($Unattended) { return $Default }
-    $hint = if ($Default) { "[Y/n]" } else { "[y/N]" }
+    $hint = if ($Default) { L "[Y/n]" "[E/h]" } else { L "[y/N]" "[e/H]" }
     $answer = Read-Host "  $Question $hint"
     if ([string]::IsNullOrWhiteSpace($answer)) { return $Default }
     return $answer -match '^(y|e|yes|evet)$'
@@ -70,8 +80,16 @@ function Ask([string]$Question, [bool]$Default = $true) {
 # working, so a newer one is not worth 100 MB, and an older one is the risk.
 $MIN_NODE = 22
 
+# Where things go under the install's folder (1.9.1; app/src/places.h). One
+# from before has all of it in one place and gets it so again: the app puts
+# it in order itself when it opens (app/src/mover.cpp).
+function In-Dir([string]$Dir, [string]$Folder) {
+    if ((Test-Path -LiteralPath (Join-Path $Dir "mpv.exe")) -or (Test-Path -LiteralPath (Join-Path $Dir "GhostEngine.exe"))) { return $Dir }
+    return Join-Path $Dir $Folder
+}
+
 function Find-Node([string]$Dir) {
-    foreach ($path in @((Join-Path $Dir "node.exe"),
+    foreach ($path in @((Join-Path (In-Dir $Dir "tools\node") "node.exe"),
                         (Get-Command node.exe -ErrorAction SilentlyContinue).Source)) {
         if (-not $path -or -not (Test-Path $path)) { continue }
         try { $v = & $path --version 2>$null } catch { continue }
@@ -91,8 +109,8 @@ function Install-Node([string]$Target, [string]$Temp) {
     try {
         Install-NodeFrom $Target $Temp
     } catch {
-        Say "node was not installed: $($_.Exception.Message)" "Yellow"
-        Say "Everything else works without it; run install.bat again later to add it." "Yellow"
+        Say (L "node was not installed: $($_.Exception.Message)" "node kurulamadı: $($_.Exception.Message)") "Yellow"
+        Say (L "Everything else works without it; run install.bat again later to add it." "Geri kalan her şey onsuz çalışır; eklemek için sonra install.bat'ı yeniden çalıştır.") "Yellow"
     }
 }
 
@@ -107,12 +125,12 @@ function Install-NodeFrom([string]$Target, [string]$Temp) {
                  Select-Object -First 1) -split '\s+' | Select-Object -First 1
     $actual = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
     if (-not $expected -or $actual -ne $expected.ToLower()) {
-        Say "node.exe does not match its published checksum - not installed." "Red"
+        Say (L "node.exe does not match its published checksum - not installed." "node.exe yayınlanan sağlamasıyla tutmadı - kurulmadı.") "Red"
         return
     }
-    Say "checksum verified" "Green"
+    Say (L "checksum verified" "sağlama doğrulandı") "Green"
     Copy-Item $file $Target -Force
-    Say "node installed" "Green"
+    Say (L "node installed" "node kuruldu") "Green"
 }
 
 function Get-Json([string]$Url) {
@@ -153,7 +171,7 @@ function Save-Asset($Asset, [string]$To) {
 }
 
 function Fetch($Asset, [string]$Path, [string]$Label) {
-    Say "downloading $Label ..."
+    Say (L "downloading $Label ..." "$Label indiriliyor ...")
     Save-Asset $Asset $Path
     $mb = [math]::Round((Get-Item $Path).Length / 1MB, 1)
     Say "  $mb MB" "DarkGray"
@@ -170,7 +188,7 @@ $SEVENZR_SHA256 = "9bf582b894dfa665f852d7e9112b02290a1c303c2d95a21fcdc41ffcb0314
 function Expand-7z([string]$Archive, [string]$To, [string]$Temp) {
     & $tar -xf $Archive -C $To
     if ($LASTEXITCODE -eq 0) { return }
-    Say "(the tar error above is expected on older Windows 10) unpacking with 7-Zip instead" "DarkGray"
+    Say (L "(the tar error above is expected on older Windows 10) unpacking with 7-Zip instead" "(yukarıdaki tar hatası eski Windows 10'da olağan) bunun yerine 7-Zip ile açılıyor") "DarkGray"
     Get-ChildItem $To -Force | Remove-Item -Recurse -Force
     $seven = @("$env:ProgramFiles\7-Zip\7z.exe", "${env:ProgramFiles(x86)}\7-Zip\7z.exe") |
         Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -179,7 +197,7 @@ function Expand-7z([string]$Archive, [string]$To, [string]$Temp) {
         Fetch $SEVENZR_URL $seven "7zr.exe (7-Zip)"
         $actual = (Get-FileHash $seven -Algorithm SHA256).Hash.ToLower()
         if ($actual -ne $SEVENZR_SHA256) { throw "7zr.exe does not match its pinned checksum (got $actual)." }
-        Say "checksum verified" "Green"
+        Say (L "checksum verified" "sağlama doğrulandı") "Green"
     }
     & $seven x -y "-o$To" $Archive | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "7-Zip could not unpack $(Split-Path $Archive -Leaf)." }
@@ -192,7 +210,7 @@ function Expand-7z([string]$Archive, [string]$To, [string]$Temp) {
 function Install-App([string]$Dir, [string]$Temp, [string]$Version) {
     if ($AppZip) {
         $zip = $AppZip
-        Say "from $AppZip (not checked: a local file you chose)" "Yellow"
+        Say (L "from $AppZip (not checked: a local file you chose)" "$AppZip dosyasından (denetlenmedi: senin seçtiğin yerel dosya)") "Yellow"
     } else {
         # Stored first: Windows PowerShell hands a JSON array down a pipeline
         # as one object, and every release was filtered out together - the
@@ -204,7 +222,7 @@ function Install-App([string]$Dir, [string]$Temp, [string]$Version) {
         $asset = if ($release) { $release.assets | Where-Object { $_.name -eq "GhostEngine-win64.zip" } | Select-Object -First 1 }
         if (-not $asset) { throw "No release has GhostEngine-win64.zip yet." }
 
-        Say "release $($release.tag_name)" "DarkGray"
+        Say (L "release $($release.tag_name)" "sürüm $($release.tag_name)") "DarkGray"
         $zip = Join-Path $Temp $asset.name
         Fetch $asset $zip "the app"
         $expected = "$($asset.digest)" -replace '^sha256:', ''
@@ -212,15 +230,16 @@ function Install-App([string]$Dir, [string]$Temp, [string]$Version) {
         if (-not $expected -or $actual -ne $expected.ToLower()) {
             throw "GhostEngine-win64.zip does not match the checksum GitHub recorded.`n       expected $expected`n       got      $actual"
         }
-        Say "checksum verified against GitHub's SHA-256" "Green"
+        Say (L "checksum verified against GitHub's SHA-256" "GitHub'ın SHA-256 sağlamasıyla doğrulandı") "Green"
     }
 
     $unpacked = Join-Path $Temp "app"
     Expand-Archive $zip $unpacked -Force
     if (-not (Test-Path (Join-Path $unpacked "GhostEngine.exe"))) { throw "the zip has no GhostEngine.exe" }
-    # Beside mpv.exe, where the app looks for the player.
+    $Dir = In-Dir $Dir "app"
+    New-Item -ItemType Directory -Force $Dir | Out-Null
     Copy-Item (Join-Path $unpacked "*") $Dir -Recurse -Force
-    Say "app installed" "Green"
+    Say (L "app installed" "uygulama kuruldu") "Green"
 
     $exe = Join-Path $Dir "GhostEngine.exe"
     $shell = New-Object -ComObject WScript.Shell
@@ -232,7 +251,7 @@ function Install-App([string]$Dir, [string]$Temp, [string]$Version) {
         $link.WorkingDirectory = $Dir
         $link.Save()
     }
-    Say "shortcut in the Start menu$(if ($places.Count -gt 1) { ' and on the desktop' })" "DarkGray"
+    Say (L "shortcut in the Start menu$(if ($places.Count -gt 1) { ' and on the desktop' })" "kısayol Başlat menüsünde$(if ($places.Count -gt 1) { ' ve masaüstünde' })") "DarkGray"
 }
 
 # -- where ---------------------------------------------------------------------
@@ -245,21 +264,23 @@ $NEEDED_MB = 600
 # goes into one that holds somebody's own files.
 $MARKER = ".ghost-engine"
 function Test-OurFolder([string]$Dir) {
-    foreach ($name in $MARKER, "GhostEngine.exe", "scripts\ghost.lua", "ghost_rpc.py") {
+    foreach ($name in $MARKER, "app\GhostEngine.exe", "player\scripts\ghost.lua", "GhostEngine.exe", "scripts\ghost.lua", "ghost_rpc.py") {
         if (Test-Path -LiteralPath (Join-Path $Dir $name)) { return $true }
     }
     return $false
 }
 
 # Where it is installed already, by the Start menu shortcut setup made: run
-# again, setup must not put a second copy in C:\mpv.
+# again, setup must not put a second copy elsewhere.
 function Find-Installed {
     try {
         $link = Join-Path ([Environment]::GetFolderPath("Programs")) "Ghost Engine.lnk"
         if (-not (Test-Path -LiteralPath $link)) { return $null }
         $exe = (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
         if ($exe -and (Split-Path $exe -Leaf) -eq "GhostEngine.exe" -and (Test-Path -LiteralPath $exe)) {
-            return Split-Path $exe -Parent
+            $dir = Split-Path $exe -Parent
+            if ((Split-Path $dir -Leaf) -eq "app" -and (Test-Path -LiteralPath (Join-Path $dir "..\player"))) { $dir = Split-Path $dir -Parent }
+            return $dir
         }
     } catch { }
     return $null
@@ -270,8 +291,8 @@ function Get-Drives {
 }
 
 function Format-Room([long]$Bytes) {
-    if ($Bytes -ge 1GB) { return "{0:N0} GB free" -f [math]::Floor($Bytes / 1GB) }
-    return "{0:N0} MB free" -f [math]::Floor($Bytes / 1MB)
+    if ($Bytes -ge 1GB) { return (L "{0:N0} GB free" "{0:N0} GB boş") -f [math]::Floor($Bytes / 1GB) }
+    return (L "{0:N0} MB free" "{0:N0} MB boş") -f [math]::Floor($Bytes / 1MB)
 }
 
 # What was typed, as a full path, or why it can't be used. Nothing is left
@@ -280,37 +301,37 @@ function Format-Room([long]$Bytes) {
 function Resolve-Place([string]$Typed) {
     $no = { param($why) [pscustomobject]@{ Path = $null; Problem = $why; Instead = $null } }
     $text = [Environment]::ExpandEnvironmentVariables($Typed.Trim().Trim('"').Trim()) -replace '/', '\'
-    if ($text -match '^([A-Za-z]):?\\*$') { $text = "$($Matches[1].ToUpper()):\mpv" }   # a drive on its own
-    if ($text -match '^\\\\') { return & $no "A network folder won't do: pick one on a drive of this PC." }
-    if ($text -notmatch '^[A-Za-z]:\\') { return & $no "Type the whole path with its drive, such as D:\mpv, or just the drive's letter." }
-    if ($text.Substring(2) -match '[<>:"|?*\x00-\x1f]') { return & $no "A folder's name can't have any of  < > : `" | ? *  in it." }
+    if ($text -match '^([A-Za-z]):?\\*$') { $text = "$($Matches[1].ToUpper()):\Ghost Engine" }   # a drive on its own
+    if ($text -match '^\\\\') { return & $no (L "A network folder won't do: pick one on a drive of this PC." "Ağ klasörü olmaz: bu bilgisayarın bir diskinde klasör seç.") }
+    if ($text -notmatch '^[A-Za-z]:\\') { return & $no (L "Type the whole path with its drive, such as D:\mpv, or just the drive's letter." "Yolun tamamını diskiyle yaz, örneğin D:\Ghost Engine, ya da yalnız disk harfini.") }
+    if ($text.Substring(2) -match '[<>:"|?*\x00-\x1f]') { return & $no (L "A folder's name can't have any of  < > : `" | ? *  in it." "Klasör adında  < > : `" | ? *  olamaz.") }
     foreach ($part in $text.Substring(3).Split('\')) {
-        if ($part -match '^(con|prn|aux|nul|com\d|lpt\d)(\.|$)') { return & $no "Windows keeps the name `"$part`" for itself." }
+        if ($part -match '^(con|prn|aux|nul|com\d|lpt\d)(\.|$)') { return & $no (L "Windows keeps the name `"$part`" for itself." "Windows `"$part`" adını kendine ayırıyor.") }
     }
-    try { $path = [System.IO.Path]::GetFullPath($text).TrimEnd('\') } catch { return & $no "Windows does not take that as a path." }
-    if ($path.Length -gt 150) { return & $no "That path is too long: Windows has trouble with what goes under it." }
+    try { $path = [System.IO.Path]::GetFullPath($text).TrimEnd('\') } catch { return & $no (L "Windows does not take that as a path." "Windows bunu yol olarak kabul etmiyor.") }
+    if ($path.Length -gt 150) { return & $no (L "That path is too long: Windows has trouble with what goes under it." "Bu yol çok uzun: Windows altına girecek dosyalarda zorlanır.") }
 
     $letter = $path.Substring(0, 1).ToUpper()
     $drive = Get-Drives | Where-Object { $_.Name[0] -eq $letter } | Select-Object -First 1
     if (-not $drive) {
-        return & $no "There is no drive $($letter): to install to. This PC has $((Get-Drives | ForEach-Object { $_.Name.Substring(0, 2) }) -join ', ')."
+        return & $no (L "There is no drive $($letter): to install to. This PC has $((Get-Drives | ForEach-Object { $_.Name.Substring(0, 2) }) -join ', ')." "Kurulacak bir $($letter): diski yok. Bu bilgisayardaki diskler: $((Get-Drives | ForEach-Object { $_.Name.Substring(0, 2) }) -join ', ').")
     }
     # Setup and every later update work without an administrator.
     foreach ($closed in $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, $env:SystemRoot) {
         if ($closed -and "$path\" -like "$($closed.TrimEnd('\'))\*") {
-            return & $no "Windows guards $closed and would ask for an administrator at every update. Pick a folder outside it."
+            return & $no (L "Windows guards $closed and would ask for an administrator at every update. Pick a folder outside it." "Windows $closed klasörünü koruyor ve her güncellemede yönetici izni isterdi. Dışında bir klasör seç.")
         }
     }
-    if (Test-Path -LiteralPath $path -PathType Leaf) { return & $no "$path is a file, not a folder." }
+    if (Test-Path -LiteralPath $path -PathType Leaf) { return & $no (L "$path is a file, not a folder." "$path bir dosya, klasör değil.") }
 
     $there = Test-Path -LiteralPath $path
     if ($there -and -not (Test-OurFolder $path) -and @(Get-ChildItem -LiteralPath $path -Force -ErrorAction SilentlyContinue).Count) {
-        $other = if (Test-Path -LiteralPath (Join-Path $path "mpv.exe")) { "$path-ghost" } else { "$path\mpv" }
+        $other = if (Test-Path -LiteralPath (Join-Path $path "mpv.exe")) { "$path-ghost" } else { "$path\Ghost Engine" }
         return [pscustomobject]@{ Path = $null; Instead = $other
-            Problem = "$path has files in it that are not Ghost Engine's. It gets a folder of its own, as uninstalling removes the whole folder." }
+            Problem = (L "$path has files in it that are not Ghost Engine's. It gets a folder of its own, as uninstalling removes the whole folder." "$path içinde Ghost Engine'e ait olmayan dosyalar var. Kaldırma bütün klasörü sildiği için ona ayrı bir klasör açılır.") }
     }
     if (-not ($there -and (Test-OurFolder $path)) -and $drive.AvailableFreeSpace -lt $NEEDED_MB * 1MB) {
-        return & $no "Drive $($letter): has $(Format-Room $drive.AvailableFreeSpace); about $NEEDED_MB MB is needed."
+        return & $no (L "Drive $($letter): has $(Format-Room $drive.AvailableFreeSpace); about $NEEDED_MB MB is needed." "$($letter): diskinde $(Format-Room $drive.AvailableFreeSpace); yaklaşık $NEEDED_MB MB gerekiyor.")
     }
 
     # Can a file be made there? Tried, and what was made for it taken away.
@@ -323,7 +344,7 @@ function Resolve-Place([string]$Typed) {
         [System.IO.File]::WriteAllText($probe, "")
         [System.IO.File]::Delete($probe)
     } catch {
-        return & $no "Windows does not let you write to $path. Pick another folder."
+        return & $no (L "Windows does not let you write to $path. Pick another folder." "Windows $path içine yazmana izin vermiyor. Başka bir klasör seç.")
     } finally {
         foreach ($dir in $made) { try { [System.IO.Directory]::Delete($dir) } catch { } }   # only empty ones go
     }
@@ -333,15 +354,15 @@ function Resolve-Place([string]$Typed) {
 # Asks until there is a folder that will do; Enter keeps the one shown.
 function Read-Place([string]$Now) {
     Write-Host ""
-    Say "Drives on this PC:" "Cyan"
+    Say (L "Drives on this PC:" "Bu bilgisayardaki diskler:") "Cyan"
     foreach ($d in Get-Drives) {
         $name = if ($d.VolumeLabel) { "  $($d.VolumeLabel)" } else { "" }
         Say ("  {0}  {1}{2}" -f $d.Name.Substring(0, 2), (Format-Room $d.AvailableFreeSpace), $name)
     }
-    Say "A letter is enough (D is D:\mpv), or type a whole path." "DarkGray"
+    Say (L "A letter is enough (D is D:\mpv), or type a whole path." "Harf yeter (D, D:\Ghost Engine demek) ya da yolun tamamını yaz.") "DarkGray"
     $offer = $Now
     while ($true) {
-        $typed = Read-Host "  Install where? [$offer]"
+        $typed = Read-Host (L "  Install where? [$offer]" "  Nereye kurulsun? [$offer]")
         if ([string]::IsNullOrWhiteSpace($typed)) { $typed = $offer }
         $place = Resolve-Place $typed
         if ($place.Path) { return $place.Path }
@@ -359,34 +380,34 @@ function Show-Plan($Plan) {
               Write-Host $what -ForegroundColor $colour -NoNewline }
     Title "Ghost Engine $VERSION" "Magenta"
     Write-Host ""
-    $script:n = 1; & $item "Ghost Engine" "the app: your library, lyrics and videos"
-    $script:n++;   & $item "mpv" "the player under it"
-    $script:n++;   & $item "yt-dlp" "opens what is on YouTube"
+    $script:n = 1; & $item "Ghost Engine" (L "the app: your library, lyrics and videos" "uygulama: kitaplığın, sözler ve videolar")
+    $script:n++;   & $item "mpv" (L "the player under it" "altındaki oynatıcı")
+    $script:n++;   & $item "yt-dlp" (L "opens what is on YouTube" "YouTube'dakini açar")
     if (-not $SkipNode) {
-        $script:n++; & $item "node" "yt-dlp needs it"
-        & $more $(if ($Plan.Node) { "you have $($Plan.Node), so that one is used" } else { "kept in Ghost Engine's own folder" })
+        $script:n++; & $item "node" (L "yt-dlp needs it" "yt-dlp'ye gerekli")
+        & $more $(if ($Plan.Node) { (L "you have $($Plan.Node), so that one is used" "sende $($Plan.Node) var, o kullanılır") } else { (L "kept in Ghost Engine's own folder" "Ghost Engine'in kendi klasöründe durur") })
     }
     if ($Plan.Discord) {
-        $script:n++; & $item "Discord card" "shows what you play on your Discord profile"
-        & $more "turn it off any time in Settings > Discord"
+        $script:n++; & $item (L "Discord card" "Discord kartı") (L "shows what you play on your Discord profile" "çaldığını Discord profilinde gösterir")
+        & $more (L "turn it off any time in Settings > Discord" "Ayarlar > Discord'dan istediğin an kapat")
     }
     Write-Host ""
     $drive = Get-Drives | Where-Object { $_.Name[0] -eq $Plan.Dir[0] } | Select-Object -First 1
-    & $side "Folder" $Plan.Dir "Green"
-    Write-Host "   $(if ($Plan.Again) { 'over the one that is there' } elseif ($drive) { Format-Room $drive.AvailableFreeSpace })" -ForegroundColor DarkGray
-    & $side "Shortcuts" $(if ($Plan.Desktop) { "Start menu and desktop" } else { "Start menu" }) "Gray"
+    & $side (L "Folder" "Klasör") $Plan.Dir "Green"
+    Write-Host "   $(if ($Plan.Again) { L "over the one that is there" "var olanın üzerine" } elseif ($drive) { Format-Room $drive.AvailableFreeSpace })" -ForegroundColor DarkGray
+    & $side (L "Shortcuts" "Kısayollar") $(if ($Plan.Desktop) { (L "Start menu and desktop" "Başlat menüsü ve masaüstü") } else { L "Start menu" "Başlat menüsü" }) "Gray"
     Write-Host ""
-    if (-not $Plan.Discord) { & $side "Discord card" "no" "Gray"; Write-Host "" }
+    if (-not $Plan.Discord) { & $side (L "Discord card" "Discord kartı") (L "no" "yok") "Gray"; Write-Host "" }
     Write-Host ""
-    Write-Host "   These are about to be downloaded and installed. Are you sure?" -ForegroundColor Yellow
+    Write-Host (L "   These are about to be downloaded and installed. Are you sure?" "   Bunlar indirilip kurulacak. Emin misin?") -ForegroundColor Yellow
     Write-Host ""
     Rule
     $key = { param($name, $what) Write-Host ("   {0,-8}" -f $name) -ForegroundColor Cyan -NoNewline; Write-Host $what -ForegroundColor Gray }
-    & $key "Enter" "yes, install"
-    & $key "C" "customise: folder or drive, Discord card, desktop shortcut"
-    & $key "Q" "quit, nothing is installed"
+    & $key "Enter" (L "yes, install" "evet, kur")
+    & $key "C" (L "customise: folder or drive, Discord card, desktop shortcut" "özelleştir: klasör ya da disk, Discord kartı, masaüstü kısayolu")
+    & $key "Q" (L "quit, nothing is installed" "çık, hiçbir şey kurulmaz")
     Rule
-    Write-Host "   No administrator rights needed. uninstall.bat undoes it." -ForegroundColor DarkGray
+    Write-Host (L "   No administrator rights needed. uninstall.bat undoes it." "   Yönetici izni gerekmez. uninstall.bat geri alır.") -ForegroundColor DarkGray
 }
 
 function Edit-Plan($Plan) {
@@ -395,16 +416,16 @@ function Edit-Plan($Plan) {
     $wrong = $false
     while ($true) {
         Clear-Screen
-        Title "Customise" "Magenta"
+        Title (L "Customise" "Özelleştir") "Magenta"
         Write-Host ""
-        & $row 1 "Folder" $Plan.Dir
-        & $row 2 "Discord card" $(if ($Plan.Discord) { "yes" } else { "no" })
-        & $row 3 "Desktop shortcut" $(if ($Plan.Desktop) { "yes" } else { "no" })
+        & $row 1 (L "Folder" "Klasör") $Plan.Dir
+        & $row 2 (L "Discord card" "Discord kartı") $(if ($Plan.Discord) { L "yes" "evet" } else { L "no" "hayır" })
+        & $row 3 (L "Desktop shortcut" "Masaüstü kısayolu") $(if ($Plan.Desktop) { L "yes" "evet" } else { L "no" "hayır" })
         Write-Host ""
         Rule
-        Write-Host "   A number changes that line. Enter when it is right." -ForegroundColor Gray
+        Write-Host (L "   A number changes that line. Enter when it is right." "   Numara o satırı değiştirir. Doğruysa Enter.") -ForegroundColor Gray
         Rule
-        if ($wrong) { Say " 1, 2, 3 or Enter." "Yellow" }
+        if ($wrong) { Say (L " 1, 2, 3 or Enter." " 1, 2, 3 ya da Enter.") "Yellow" }
         $wrong = $false
         $pick = "$(Read-Answer)".Trim()
         switch ($pick) {
@@ -421,9 +442,9 @@ function Edit-Plan($Plan) {
 # downloaded, not half way through it.
 function Close-Open([string]$Dir) {
     $open = @(Get-Process GhostEngine, mpv, yt-dlp -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $Dir })
+        Where-Object { $_.Path -and $_.Path -like "$([WildcardPattern]::Escape($Dir))\*" })
     if (-not $open.Count) { return $true }
-    if (-not (Ask "Ghost Engine is open. Close it to install?" $true)) { return $false }
+    if (-not (Ask (L "Ghost Engine is open. Close it to install?" "Ghost Engine açık. Kurmak için kapatılsın mı?") $true)) { return $false }
     $open | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 1
     return $true
@@ -432,8 +453,8 @@ function Close-Open([string]$Dir) {
 # -- what we need from Windows ------------------------------------------------
 $tar = Join-Path $env:SystemRoot "System32\tar.exe"
 if (-not (Test-Path $tar)) {
-    Say "This needs tar.exe, which Windows has shipped since Windows 10 1803." "Red"
-    Say "On an older Windows, install 7-Zip and unpack mpv by hand instead." "Red"
+    Say (L "This needs tar.exe, which Windows has shipped since Windows 10 1803." "Bunun için tar.exe gerekiyor; Windows 10 1803'ten beri Windows'la gelir.") "Red"
+    Say (L "On an older Windows, install 7-Zip and unpack mpv by hand instead." "Daha eski Windows'ta 7-Zip kurup mpv'yi elle aç.") "Red"
     exit 1
 }
 
@@ -443,8 +464,8 @@ if (-not (Test-Path $tar)) {
 $root = Split-Path $PSScriptRoot -Parent
 $payload = Join-Path $root "mpv"
 if (-not (Test-Path (Join-Path $payload "mpv.conf"))) {
-    Say "Could not find the mpv folder next to this script." "Red"
-    Say "Unpack the whole release zip and run install.bat from inside it." "Red"
+    Say (L "Could not find the mpv folder next to this script." "Bu betiğin yanında mpv klasörü bulunamadı.") "Red"
+    Say (L "Unpack the whole release zip and run install.bat from inside it." "Zip'in tamamını çıkar ve install.bat'ı onun içinden çalıştır.") "Red"
     exit 1
 }
 
@@ -458,12 +479,12 @@ $VERSION = (Get-Content (Join-Path $payload "VERSION") -Raw).Trim()
 $sacState = try { (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy" -ErrorAction Stop).VerifiedAndReputablePolicyState } catch { 0 }
 if ($sacState -eq 1) {
     Write-Host ""
-    Say "Smart App Control is on in Windows Security." "Yellow"
-    Say "It only lets signed programs run, and Ghost Engine, mpv and yt-dlp are" "Yellow"
-    Say "not signed: while it is on, the app may not open and nothing will play." "Yellow"
-    Say "Turning it off is in Windows Security > App & browser control, but on" "Yellow"
-    Say "many Windows versions it can't be turned back on without a reset." "Yellow"
-    if (-not (Ask "Install anyway?" $true)) { exit 0 }
+    Say (L "Smart App Control is on in Windows Security." "Windows Güvenliği'nde Akıllı Uygulama Denetimi açık.") "Yellow"
+    Say (L "It only lets signed programs run, and Ghost Engine, mpv and yt-dlp are" "Yalnız imzalı programları çalıştırır; Ghost Engine, mpv ve yt-dlp imzalı") "Yellow"
+    Say (L "not signed: while it is on, the app may not open and nothing will play." "değil: açıkken uygulama açılmayabilir ve hiçbir şey çalmaz.") "Yellow"
+    Say (L "Turning it off is in Windows Security > App & browser control, but on" "Kapatmak için: Windows Güvenliği > Uygulama ve tarayıcı denetimi. Ama") "Yellow"
+    Say (L "many Windows versions it can't be turned back on without a reset." "birçok Windows sürümünde sıfırlamadan yeniden açılamaz.") "Yellow"
+    if (-not (Ask (L "Install anyway?" "Yine de kurulsun mu?") $true)) { exit 0 }
 }
 
 if (-not $PSBoundParameters.ContainsKey("InstallDir")) {
@@ -492,7 +513,7 @@ if ($Unattended) {
     if (-not $place.Path) { Say $place.Problem "Red"; exit 1 }
     $plan.Dir = $place.Path
 } else {
-    # C:\mpv itself may not do: somebody's own mpv, a full drive. The next
+    # The usual folder may not do: somebody's own files, a full drive. The next
     # best is shown, and said; only without one is it asked.
     if (-not $place.Path) {
         Write-Host ""
@@ -514,8 +535,8 @@ if ($Unattended) {
             $plan.Dir = Read-Place $plan.Dir
         }
         elseif ($go -match '^(c|customi[sz]e)$') { Edit-Plan $plan; Clear-Screen }
-        elseif ($go -match '^(q|quit|exit|n|no)$') { Say "Nothing was installed." "Yellow"; exit 0 }
-        else { Say "Enter, C or Q." "Yellow" }
+        elseif ($go -match '^(q|quit|exit|n|no)$') { Say (L "Nothing was installed." "Hiçbir şey kurulmadı.") "Yellow"; exit 0 }
+        else { Say (L "Enter, C or Q." "Enter, C ya da Q.") "Yellow" }
     }
 }
 $InstallDir = $plan.Dir
@@ -524,10 +545,10 @@ if ($PlanOnly) {
     Write-Host "PLAN dir=$InstallDir discord=$($plan.Discord) desktop=$($plan.Desktop) again=$($plan.Again) setcard=$setCard"
     exit 0
 }
-if (-not (Close-Open $InstallDir)) { Say "Nothing was changed. Close it and run install.bat again." "Yellow"; exit 0 }
+if (-not (Close-Open $InstallDir)) { Say (L "Nothing was changed. Close it and run install.bat again." "Bir şey değişmedi. Kapatıp install.bat'ı yeniden çalıştır.") "Yellow"; exit 0 }
 
 Clear-Screen
-Title "Ghost Engine $VERSION   installing to $InstallDir" "Magenta"
+Title (L "Ghost Engine $VERSION   installing to $InstallDir" "Ghost Engine $VERSION   kuruluyor: $InstallDir") "Magenta"
 New-Item -ItemType Directory -Force $InstallDir | Out-Null
 $mark = Join-Path $InstallDir $MARKER
 if (-not (Test-Path -LiteralPath $mark)) {
@@ -539,9 +560,13 @@ $temp = Join-Path ([System.IO.Path]::GetTempPath()) ("ghost-mpv-" + [guid]::NewG
 New-Item -ItemType Directory -Force $temp | Out-Null
 
 try {
+    $playerDir = In-Dir $InstallDir "player"; $ytDir = In-Dir $InstallDir "tools\yt-dlp"
+    $nodeDir = In-Dir $InstallDir "tools\node"; $updateDir = In-Dir $InstallDir "update"
+    foreach ($dir in $playerDir, $ytDir, $nodeDir, $updateDir) { New-Item -ItemType Directory -Force $dir | Out-Null }
+
     # -- mpv ------------------------------------------------------------------
     Step "1/6  mpv"
-    $existingMpv = Join-Path $InstallDir "mpv.exe"
+    $existingMpv = Join-Path $playerDir "mpv.exe"
     if (Test-Path $existingMpv) {
         # An old build is worth replacing: a December 2025 one lost its
         # playlist menu whenever the window was minimised during a song
@@ -556,10 +581,10 @@ try {
             $built = [datetime]::ParseExact("$($Matches[1]) $($Matches[2]) $($Matches[3])", "MMM d yyyy",
                                             [System.Globalization.CultureInfo]::InvariantCulture)
             $stale = ((Get-Date) - $built).TotalDays -gt 30
-            Say "the mpv there was built $($built.ToString('yyyy-MM-dd'))$(if ($stale) { ' - over a month old' })" "DarkGray"
+            Say (L "the mpv there was built $($built.ToString('yyyy-MM-dd'))$(if ($stale) { ' - over a month old' })" "oradaki mpv $($built.ToString('yyyy-MM-dd')) derlemesi$(if ($stale) { ' - bir aydan eski' })") "DarkGray"
         }
         if (-not $stale) {
-            Say "keeping the mpv you have" "DarkGray"
+            Say (L "keeping the mpv you have" "sendeki mpv kalıyor") "DarkGray"
             $skipMpv = $true
         }
     }
@@ -571,23 +596,25 @@ try {
             Select-Object -First 1
         if (-not $asset) { throw "No x86_64 mpv build in release $($release.tag_name)." }
 
-        Say "build $($release.tag_name)" "DarkGray"
+        Say (L "build $($release.tag_name)" "derleme $($release.tag_name)") "DarkGray"
         $archive = Join-Path $temp $asset.name
         Fetch $asset $archive "mpv"
 
-        Say "unpacking ..."
+        Say (L "unpacking ..." "açılıyor ...")
         $unpacked = Join-Path $temp "mpv"
         New-Item -ItemType Directory -Force $unpacked | Out-Null
         Expand-7z $archive $unpacked $temp
 
-        Copy-Item (Join-Path $unpacked "*") $InstallDir -Recurse -Force
-        Say "mpv installed" "Green"
+        # Its manual and its own installer and updater are of no use here.
+        Get-ChildItem $unpacked | Where-Object { $_.Name -eq "mpv" -or $_.Extension -in ".exe", ".com", ".dll" } |
+            Copy-Item -Destination $playerDir -Recurse -Force
+        Say (L "mpv installed" "mpv kuruldu") "Green"
     }
 
     # -- yt-dlp ---------------------------------------------------------------
-    Step "2/6  yt-dlp  (this is what actually resolves YouTube links)"
+    Step (L "2/6  yt-dlp  (this is what actually resolves YouTube links)" "2/6  yt-dlp  (YouTube bağlantılarını çözen bu)")
     $ytRelease = Get-Json $YTDLP_RELEASE
-    Say "release $($ytRelease.tag_name)" "DarkGray"
+    Say (L "release $($ytRelease.tag_name)" "sürüm $($ytRelease.tag_name)") "DarkGray"
     # The folder build, not the single yt-dlp.exe. The single file unpacks ~140
     # files into %TEMP% on every run, and Defender scans all of them again each
     # time: a second of CPU per song. The folder build is scanned once.
@@ -606,65 +633,68 @@ try {
             Select-Object -First 1) -split '\s+' | Select-Object -First 1
         $actual = (Get-FileHash $ytTemp -Algorithm SHA256).Hash.ToLower()
         if ($expected -and $actual -eq $expected.ToLower()) {
-            Say "checksum verified against the published SHA-256" "Green"
+            Say (L "checksum verified against the published SHA-256" "yayınlanan SHA-256 ile doğrulandı") "Green"
         } else {
             # A mismatch means the file is not the one yt-dlp released. It does
             # not get installed, and the reason is printed rather than guessed.
             throw "yt-dlp_win.zip does not match its published checksum.`n       expected $expected`n       got      $actual"
         }
     } else {
-        Say "no SHA2-256SUMS in this release, so nothing to verify against" "Yellow"
+        Say (L "no SHA2-256SUMS in this release, so nothing to verify against" "bu sürümde SHA2-256SUMS yok, doğrulanacak bir şey yok") "Yellow"
     }
     $ytUnpacked = Join-Path $temp "yt-dlp"
     New-Item -ItemType Directory -Force $ytUnpacked | Out-Null
     & $tar -xf $ytTemp -C $ytUnpacked
     if ($LASTEXITCODE -ne 0) { throw "tar could not unpack yt-dlp_win.zip." }
-    $ytInternal = Join-Path $InstallDir "_internal"
+    $ytInternal = Join-Path $ytDir "_internal"
     if (Test-Path $ytInternal) { Remove-Item $ytInternal -Recurse -Force }
-    Copy-Item (Join-Path $ytUnpacked "*") $InstallDir -Recurse -Force
-    Say "yt-dlp installed" "Green"
+    Copy-Item (Join-Path $ytUnpacked "*") $ytDir -Recurse -Force
+    Say (L "yt-dlp installed" "yt-dlp kuruldu") "Green"
 
     # -- node -----------------------------------------------------------------
-    Step "3/6  node  (YouTube asks the player to run JavaScript)"
+    Step (L "3/6  node  (YouTube asks the player to run JavaScript)" "3/6  node  (YouTube oynatıcıdan JavaScript çalıştırmasını istiyor)")
     # yt-dlp finds node beside it or on PATH, so either one already there
     # saves a 100 MB download, as long as yt-dlp accepts it.
     $node = Find-Node $InstallDir
     if ($SkipNode) {
-        Say "skipped" "DarkGray"
+        Say (L "skipped" "atlandı") "DarkGray"
     } elseif ($node -and $node.Major -ge $MIN_NODE) {
-        Say "node $($node.Version) at $($node.Path) is used" "DarkGray"
+        Say (L "node $($node.Version) at $($node.Path) is used" "$($node.Path) konumundaki node $($node.Version) kullanılır") "DarkGray"
     } else {
-        if ($node) { Say "node $($node.Version) is too old for yt-dlp (needs $MIN_NODE or newer): yours stays, Ghost Engine gets its own." "DarkGray" }
-        Install-Node (Join-Path $InstallDir "node.exe") $temp
+        if ($node) { Say (L "node $($node.Version) is too old for yt-dlp (needs $MIN_NODE or newer): yours stays, Ghost Engine gets its own." "node $($node.Version) yt-dlp için eski ($MIN_NODE ya da yenisi gerekir): seninki kalır, Ghost Engine kendininkini alır.") "DarkGray" }
+        Install-Node (Join-Path $nodeDir "node.exe") $temp
     }
 
     # -- the Ghost Engine layer ----------------------------------------------
-    Step "4/6  Ghost Engine configuration"
+    Step (L "4/6  Ghost Engine configuration" "4/6  Ghost Engine ayarları")
     # mpv.conf goes through the merge, so running the installer again keeps
     # what someone changed in it (volume=20 stays 20).
-    Copy-Item (Join-Path $payload "*") $InstallDir -Recurse -Force -Exclude "mpv.conf"
+    $ofUpdate = "update.ps1", "update.bat", "uninstall.ps1", "conf-merge.ps1", "VERSION"
+    foreach ($item in Get-ChildItem $payload | Where-Object { $_.Name -ne "mpv.conf" }) {
+        Copy-Item $item.FullName $(if ($item.Name -in $ofUpdate) { $updateDir } else { $playerDir }) -Recurse -Force
+    }
     . (Join-Path $payload "conf-merge.ps1")
-    $confNote = Install-MpvConf (Join-Path $payload "mpv.conf") $InstallDir
+    $confNote = Install-MpvConf (Join-Path $payload "mpv.conf") $playerDir
     if ($confNote) { Say $confNote "Yellow" }
     Say "mpv.conf, scripts\*.lua, ghost_rpc.py" "DarkGray"
-    Say "configuration installed" "Green"
+    Say (L "configuration installed" "ayarlar kuruldu") "Green"
 
     # -- the app --------------------------------------------------------------
-    Step "5/6  Ghost Engine app  (your library, lyrics, videos)"
+    Step (L "5/6  Ghost Engine app  (your library, lyrics, videos)" "5/6  Ghost Engine uygulaması  (kitaplığın, sözler, videolar)")
     if ($SkipApp) {
-        Say "skipped" "DarkGray"
+        Say (L "skipped" "atlandı") "DarkGray"
     } else {
         try {
             Install-App $InstallDir $temp $VERSION
         } catch {
             # The player and the scripts work without it; say why and go on.
-            Say "The app was not installed: $($_.Exception.Message)" "Yellow"
-            Say "mpv still plays .m3u files on its own; run install.bat again later." "Yellow"
+            Say (L "The app was not installed: $($_.Exception.Message)" "Uygulama kurulamadı: $($_.Exception.Message)") "Yellow"
+            Say (L "mpv still plays .m3u files on its own; run install.bat again later." "mpv .m3u dosyalarını tek başına da çalar; sonra install.bat'ı yeniden çalıştır.") "Yellow"
         }
     }
 
     # -- Rich Presence --------------------------------------------------------
-    Step "6/6  Discord card"
+    Step (L "6/6  Discord card" "6/6  Discord kartı")
     if ($setCard) {
         if (-not (Test-Path $CARD_KEY)) { New-Item $CARD_KEY -Force | Out-Null }
         foreach ($kind in "songs", "videos") { Set-ItemProperty $CARD_KEY $kind "$($plan.Discord)".ToLower() }
@@ -673,9 +703,9 @@ try {
     if ($plan.Discord) {
         # The app shows it by itself since 1.8.8; Python, once most of setup's
         # time, is no longer fetched.
-        Say "on: it comes while Discord is open and something plays"
+        Say (L "on: it comes while Discord is open and something plays" "açık: Discord açıkken ve bir şey çalarken görünür")
     } else {
-        Say "off. To have it later: Settings > Discord in the app." "DarkGray"
+        Say (L "off. To have it later: Settings > Discord in the app." "kapalı. Sonra istersen: uygulamada Ayarlar > Discord.") "DarkGray"
     }
 
 } finally {
@@ -684,17 +714,17 @@ try {
 
 $size = [math]::Round((Get-ChildItem $InstallDir -Recurse -File | Measure-Object Length -Sum).Sum / 1MB, 0)
 
-Title "Ghost Engine $VERSION is ready   $InstallDir  ($size MB)" "Green"
+Title (L "Ghost Engine $VERSION is ready   $InstallDir  ($size MB)" "Ghost Engine $VERSION hazır   $InstallDir  ($size MB)") "Green"
 Write-Host ""
-if (Test-Path (Join-Path $InstallDir "GhostEngine.exe")) {
-    Say "Open Ghost Engine from the Start menu: import your playlists from"
-    Say "Spotify, or search for a song and start a list of your own."
+if (Test-Path (Join-Path (In-Dir $InstallDir "app") "GhostEngine.exe")) {
+    Say (L "Open Ghost Engine from the Start menu: import your playlists from" "Ghost Engine'i Başlat menüsünden aç: listelerini Spotify'dan aktar")
+    Say (L "Spotify, or search for a song and start a list of your own." "ya da bir şarkı arayıp kendi listeni başlat.")
 } else {
-    Say "Drag a .m3u onto mpv.exe. An audio export switches itself to"
-    Say "audio-only and opens a window you can seek and change the volume in."
+    Say (L "Drag a .m3u onto mpv.exe. An audio export switches itself to" "Bir .m3u dosyasını mpv.exe'nin üstüne sürükle. Ses listesi kendiliğinden")
+    Say (L "audio-only and opens a window you can seek and change the volume in." "yalnız sese geçer; açılan pencerede sarabilir, sesi değiştirebilirsin.")
 }
 Write-Host ""
-Say "Questions, or something broke:" "Cyan"
+Say (L "Questions, or something broke:" "Soru ya da sorun olursa:") "Cyan"
 Say "  $DISCORD" "White"
 Write-Host ""
-if (-not $Unattended) { Read-Host "  Press Enter to close" | Out-Null }
+if (-not $Unattended) { Read-Host (L "  Press Enter to close" "  Kapatmak için Enter'a bas") | Out-Null }

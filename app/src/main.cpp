@@ -140,6 +140,7 @@ int main(int argc, char *argv[])
         return mover::run(files);
     }
     places::toolsOnPath();
+    mover::listInWindows(QStringLiteral("Ghost Engine"));
     {
         // Kept pointing at this exe, wherever an update or a move put it.
         QSettings run(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"), QSettings::NativeFormat);

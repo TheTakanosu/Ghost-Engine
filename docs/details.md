@@ -75,7 +75,7 @@ has a newer release:
 yt-dlp is out of date (2026.08.19 → 2026.09.11)
 Videos may stop resolving.
 Ghost Engine 1.3.0 is out (you have 1.2.5).
-Run update.bat in your mpv folder.
+Run update.bat in Ghost Engine's update folder.
 ```
 
 The app checks too, once a day: when something is behind, a download icon

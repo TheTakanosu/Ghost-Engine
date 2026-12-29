@@ -26,6 +26,7 @@ namespace ghost {
 // A frameless window moves when dragged from anywhere but its buttons,
 // fields and scroll bars.
 void dragFromAnywhere(QWidget *window);
+void styleButton(QPushButton *button, bool main);
 
 class Box : public QDialog {
 public:

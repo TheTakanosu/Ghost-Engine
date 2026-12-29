@@ -9,6 +9,7 @@
 #  Run with Windows PowerShell 5.1, which is what install.bat uses.
 # =============================================================================
 $ErrorActionPreference = "Stop"
+if (-not $env:GHOST_LANG) { $env:GHOST_LANG = "en" }   # what is looked for is
 $setup = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) "lib\install.ps1"
 $work = Join-Path $env:SystemDrive ("\ghost-screen-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $drive = "QRSTUVW".ToCharArray() | Where-Object { -not (Test-Path "$($_):\") } | Select-Object -First 1
@@ -30,9 +31,9 @@ $cases = @(
     @("a wrong key",          "$work\start\mpv", @("x", ""), "$work\start\mpv", "Enter, C or Q", ""),
     @("no card, no shortcut", "$work\start\mpv", @("c", "2", "3", "", ""), "$work\start\mpv", "", "discord=False desktop=False"),
     @("there and back",       "$work\start\mpv", @("c", "2", "2", "", ""), "$work\start\mpv", "", "discord=True desktop=True"),
-    @("a drive's letter",     "$work\start\mpv", @("c", "1", "$drive", "", ""), "$($drive):\mpv", "", ""),
-    @("a drive with colon",   "$work\start\mpv", @("c", "1", "$($drive):", "", ""), "$($drive):\mpv", "", ""),
-    @("a drive's root",       "$work\start\mpv", @("c", "1", "$($drive):\", "", ""), "$($drive):\mpv", "", ""),
+    @("a drive's letter",     "$work\start\mpv", @("c", "1", "$drive", "", ""), "$($drive):\Ghost Engine", "", ""),
+    @("a drive with colon",   "$work\start\mpv", @("c", "1", "$($drive):", "", ""), "$($drive):\Ghost Engine", "", ""),
+    @("a drive's root",       "$work\start\mpv", @("c", "1", "$($drive):\", "", ""), "$($drive):\Ghost Engine", "", ""),
     @("quotes and slashes",   "$work\start\mpv", @("c", "1", "`"$work/start/a b/`"", "", ""), "$work\start\a b", "", ""),
     @("Enter keeps it",       "$work\start\mpv", @("c", "1", "", "", ""), "$work\start\mpv", "", ""),
     @("no such drive",        "$work\start\mpv", @("c", "1", "$($none):\mpv", "$work\start\b", "", ""), "$work\start\b", "There is no drive", ""),
@@ -45,7 +46,7 @@ $cases = @(
     @("climbing into it",     "$work\start\mpv", @("c", "1", "$sys\x\..\Windows\mpv", "$work\start\b", "", ""), "$work\start\b", "administrator", ""),
     @("a file",               "$work\start\mpv", @("c", "1", "$work\afile", "$work\start\b", "", ""), "$work\start\b", "is a file", ""),
     @("no right to write",    "$work\start\mpv", @("c", "1", "$work\shut\mpv", "$work\start\b", "", ""), "$work\start\b", "let you write", ""),
-    @("somebody's files",     "$work\start\mpv", @("c", "1", "$work\full", "", "", ""), "$work\full\mpv", "not Ghost Engine's", ""),
+    @("somebody's files",     "$work\start\mpv", @("c", "1", "$work\full", "", "", ""), "$work\full\Ghost Engine", "not Ghost Engine's", ""),
     @("somebody's own mpv",   "$work\own", @(""), "$work\own-ghost", "not Ghost Engine's", ""),
     @("an empty folder",      "$work\empty", @(""), "$work\empty", "", "again=False"),
     @("Ghost Engine's own",   "$work\ours", @(""), "$work\ours", "over the one", "again=True"),
@@ -65,7 +66,7 @@ try {
             -RedirectStandardOutput "$env:TEMP\ghost-screen-$n.out" -RedirectStandardError "$env:TEMP\ghost-screen-$n.err" `
             -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$setup`"", "-PlanOnly", "-InstallDir", "`"$($case[1])`""
         $null = $p.Handle
-        # Five at a time; those that end in the drive's one \mpv, one by one.
+        # Five at a time; those that end in the drive's one folder, one by one.
         if ($n % 5 -eq 0 -or $case[3] -like "$($drive):*") { $p.WaitForExit(60000) | Out-Null }
         [pscustomobject]@{ Case = $case; Process = $p; N = $n }
     }

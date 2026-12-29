@@ -22,6 +22,7 @@ param(
     [ValidateSet("powershell", "pwsh")] [string]$Shell = "powershell"
 )
 $ErrorActionPreference = "Stop"
+$env:GHOST_LANG = "en"   # what is looked for in the output is
 $ProgressPreference = "SilentlyContinue"
 
 $problems = New-Object System.Collections.Generic.List[string]
@@ -197,6 +198,45 @@ try {
             if ($handed -match 'using that one' -and (Get-Content (Join-Path $second "VERSION") -Raw).Trim() -eq ($feedTag -replace '^v', '')) {
                 Pass "a stale updater hands over to the published one"
             } else { Fail "the published updater did not take over: $handed" }
+        }
+
+        # An install in folders (1.9.1): each file goes to its own, a broken
+        # update is undone and -Back works there too. From a release behind
+        # this one, made of this one's files with one of each kind changed.
+        if ((Get-Content $new -Raw) -match 'function Name-Here') {
+            $third = Join-Path $work "in folders"
+            $ofUpdate = "update.ps1", "update.bat", "uninstall.ps1", "conf-merge.ps1", "VERSION"
+            New-Item -ItemType Directory -Force "$third\app", "$third\player", "$third\update", "$third\tools" | Out-Null
+            Copy-Item (Join-Path $newApp "*") "$third\app" -Recurse
+            Get-ChildItem $payload | ForEach-Object { Copy-Item $_.FullName $(if ($_.Name -in $ofUpdate) { "$third\update" } else { "$third\player" }) -Recurse }
+            "not mpv" | Set-Content "$third\player\mpv.exe"
+            Copy-Item "$third\player\mpv.conf" "$third\player\.mpv.conf.shipped"
+            [System.IO.File]::WriteAllText("$third\update\VERSION", "0.9.0`n")
+            foreach ($old in "app\Qt6Svg.dll", "player\scripts\ghost.lua", "update\update.bat") { "old" | Set-Content "$third\$old" }
+            Add-Content "$third\player\mpv.conf" "sub-font-size=41"
+            $olds = @{}; Get-ChildItem $third -Recurse -File | ForEach-Object { $olds[$_.FullName] = Hash $_.FullName }
+            function Changed { @($olds.Keys | Where-Object { -not (Test-Path $_) -or (Hash $_) -ne $olds[$_] }) }
+            $run = { & $Shell -NoProfile -ExecutionPolicy Bypass -File "$third\update\update.ps1" @args 2>&1 | Out-String }
+
+            $held = [System.IO.File]::Open("$third\app\Qt6Widgets.dll", "Open", "Read", "Read")
+            try { $broke = & $run -Unattended -Only ghost -Feed $feed } finally { $held.Dispose() }
+            $off = @(Changed)
+            if ($broke -match 'back as it was' -and -not $off.Count) { Pass "in folders: an update that breaks is undone" } else { Fail "in folders: not undone ($off): $broke" }
+
+            $done = & $run -Unattended -Only ghost -Feed $feed
+            $wrong = @(Get-ChildItem $newApp -Recurse -File | Where-Object { (Hash $_.FullName) -ne (Hash ("$third\app" + $_.FullName.Substring($newApp.Length))) })
+            $wrong += @(Get-ChildItem $payload -Recurse -File | Where-Object { $_.Name -notin "mpv.conf", "VERSION" } | Where-Object {
+                $name = $_.FullName.Substring($payload.Length + 1)
+                $there = Join-Path $third $(if ($name -in $ofUpdate) { "update\$name" } else { "player\$name" })
+                -not (Test-Path $there) -or (Hash $there) -ne (Hash $_.FullName) })
+            $loose = @(Get-ChildItem $third -File -Force)
+            if (-not $wrong.Count -and -not $loose.Count -and (Get-Content "$third\update\VERSION" -Raw).Trim() -eq ($feedTag -replace '^v', '') -and
+                (Get-Content "$third\player\mpv.conf" -Raw) -match 'sub-font-size=41') { Pass "in folders: updated, each file in its own" }
+            else { Fail "in folders: wrong $($wrong.Name -join ', '), loose $($loose.Name -join ', '): $done" }
+
+            $went = & $run -Back -Unattended
+            $off = @(Changed)
+            if (-not $off.Count) { Pass "in folders: -Back" } else { Fail "in folders: -Back left $($off -join ', '): $went" }
         }
     }
 } finally {

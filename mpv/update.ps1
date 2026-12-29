@@ -59,7 +59,9 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } c
 # Where things are. Until 1.9.0 all in one folder, and updates go on leaving
 # them so there: the app puts them in order itself when it opens
 # (app/src/mover.cpp). Since 1.9.1 app, player, tools and update are folders.
-$ordered = (Test-Path (Join-Path $Root "app\GhostEngine.exe")) -and (Test-Path (Join-Path $Root "player\mpv.exe"))
+$ordered = (Test-Path (Join-Path $Root "player\mpv.exe")) -and
+           # Not a copy the app was making inside the old folder, broken off.
+           ((Test-Path (Join-Path $Root "app\GhostEngine.exe")) -or -not (Test-Path (Join-Path $Root "mpv.exe")))
 function In-Root([string]$Folder) { if ($ordered) { Join-Path $Root $Folder } else { $Root } }
 $appHome = In-Root "app"; $playerHome = In-Root "player"; $updateHome = In-Root "update"
 $ytHome = In-Root "tools\yt-dlp"; $nodeHome = In-Root "tools\node"
@@ -67,7 +69,7 @@ $ytHome = In-Root "tools\yt-dlp"; $nodeHome = In-Root "tools\node"
 function Name-Here([string]$Name, [bool]$OfApp) {
     if (-not $ordered) { return $Name }
     if ($OfApp) { return "app\$Name" }
-    if ($Name -in "update.ps1", "update.bat", "conf-merge.ps1", "VERSION") { return "update\$Name" }
+    if ($Name -in "update.ps1", "update.bat", "uninstall.ps1", "conf-merge.ps1", "VERSION") { return "update\$Name" }
     return "player\$Name"
 }
 

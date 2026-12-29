@@ -69,7 +69,7 @@ std::optional<QString> newPlace(const QString &rel)
     static const QSet<QString> player{"mpv.exe", "mpv.com", "d3dcompiler_43.dll", "vulkan-1.dll", "mpv.conf.bak", ".mpv.conf.shipped",
                                       ".mpv.conf.bak-checked", "cookies.txt", "ghost_rpc.py", "ghost_rpc.bat",
                                       "ghost_rpc_python.txt", "requirements.txt", "ghost-matches.tsv"};
-    static const QSet<QString> update{"update.ps1", "update.bat", "conf-merge.ps1", "version"};
+    static const QSet<QString> update{"update.ps1", "update.bat", "uninstall.ps1", "conf-merge.ps1", "version"};
     static const QSet<QString> gone{"mpv-register.bat", "mpv-unregister.bat", "updater.bat", "ghost_rpc.txt", "ghost_rpc.lock",
                                     ".ytdlp-checked", "yt-dlp.exe.old", ".ghost-engine"};
     if (low == QFileInfo(QCoreApplication::applicationFilePath()).fileName().toLower() || low == QLatin1String("ghostengine.exe") ||
@@ -350,11 +350,17 @@ public:
     QPushButton *button(const QString &words, bool main)
     {
         auto *b = new QPushButton(words);
-        b->setObjectName(main ? "primary" : "pill");
+        ghost::styleButton(b, main);
         b->setCursor(Qt::PointingHandCursor);
         row->addWidget(b);
         buttons << b;
         return b;
+    }
+    // As tall as what it says now.
+    void fit()
+    {
+        layout()->activate();
+        resize(width(), layout()->totalHeightForWidth(width()));
     }
     void clearButtons()
     {
@@ -494,6 +500,7 @@ void sayMoved(QWidget *parent, const QString &old, const QString &fresh, const C
     window.text->setText(lines.join("<br><br>"));
     QObject::connect(window.text, &QLabel::linkActivated, [](const QString &url) { QDesktopServices::openUrl(QUrl(url)); });
     QObject::connect(window.button(T("OK"), true), &QPushButton::clicked, &window, &QDialog::accept);
+    window.fit();
     window.exec();
 }
 
@@ -518,7 +525,8 @@ int run(const QStringList &files)
     const QString fresh = targetFor(old);
     const QString exe = fresh + "/app/" + QFileInfo(QCoreApplication::applicationFilePath()).fileName();
 
-    Window window(same(old, fresh) ? T("Ghost Engine is putting its folder in order") : T("Ghost Engine is moving to its new place"));
+    const QString heading = same(old, fresh) ? T("Ghost Engine is putting its folder in order") : T("Ghost Engine is moving to its new place");
+    Window window(heading);
     const QString about = (same(old, fresh) ? QString() : native(old) + QStringLiteral("\n\u2192  ") + native(fresh) + "\n\n") +
                           T("This takes a moment and happens once. Your playlists and settings stay as they are.");
     QPointer<QThread> worker;
@@ -527,10 +535,12 @@ int run(const QStringList &files)
     const bool ours = !QFileInfo::exists(fresh) || QDir(fresh).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
     std::function<void()> begin = [&] {
         window.clearButtons();
+        window.title->setText(heading);
         window.text->setText(about);
         window.bar->show();
         window.bar->setValue(0);
         window.closable = false;
+        window.fit();
         // Everything by reference is this function's, which waits for the thread:
         // a copy of the thread's own is gone by the time its answer is read.
         worker = QThread::create([&] {
@@ -552,7 +562,8 @@ int run(const QStringList &files)
                     QDir(fresh).removeRecursively();
                 window.closable = true;
                 window.bar->hide();
-                window.text->setText(T("It could not be moved, and nothing was changed.") + "\n\n" +
+                window.title->setText(same(old, fresh) ? T("The folder could not be put in order") : T("Ghost Engine could not be moved"));
+                window.text->setText(T("Nothing was changed; all of it is where it was.") + "\n\n" +
                                      (wrong.isEmpty() ? T("The copy could not be opened.") : wrong));
                 QObject::connect(window.button(T("Close"), false), &QPushButton::clicked, &window, [&] { window.done(0); });
                 if (const QString before = versionIn(old + "/.previous/files/VERSION"); !before.isEmpty() && QFileInfo::exists(old + "/update.ps1"))
@@ -562,7 +573,7 @@ int run(const QStringList &files)
                         window.done(0);
                     });
                 QObject::connect(window.button(T("Try again"), true), &QPushButton::clicked, &window, [&] { begin(); });
-                window.adjustSize();
+                window.fit();
             });
         });
         QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
@@ -614,6 +625,27 @@ void finish(QWidget *window)
     });
     QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
     worker->start();
+}
+
+void listInWindows(const QString &name)
+{
+    const QString script = places::update() + "/uninstall.ps1";
+    if (!places::settled() || !QFileInfo::exists(script))
+        return;
+    QSettings key("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + name, QSettings::NativeFormat);
+    const auto say = [&key](const char *what, const QVariant &value) {
+        if (key.value(what) != value)
+            key.setValue(what, value);
+    };
+    say("DisplayName", name);
+    say("DisplayVersion", QStringLiteral(GHOST_VERSION));
+    say("DisplayIcon", native(QCoreApplication::applicationFilePath()));
+    say("Publisher", QStringLiteral("TheTakanosu"));
+    say("InstallLocation", native(places::root()));
+    say("UninstallString", QStringLiteral("powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"%1\"").arg(native(script)));
+    say("URLInfoAbout", QStringLiteral("https://github.com/TheTakanosu/Ghost-Engine"));
+    say("NoModify", 1);
+    say("NoRepair", 1);
 }
 
 } // namespace mover

@@ -123,6 +123,8 @@ void paintCard(QWidget *w)
     p.drawRoundedRect(QRectF(w->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 14, 14);
 }
 
+} // namespace
+
 // The main button in the accent, the others quiet: as the Updated window.
 void styleButton(QPushButton *button, bool main)
 {
@@ -136,6 +138,8 @@ void styleButton(QPushButton *button, bool main)
                          " font-size: 10.5pt; font-weight: 600; color: @textBright; background: @card; border: 1px solid @line; }"
                          "QPushButton:hover { background: @raised; }"));
 }
+
+namespace {
 
 QString standardText(QMessageBox::StandardButton b)
 {

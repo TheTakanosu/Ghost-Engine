@@ -1817,6 +1817,12 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     connect(openConf, &QPushButton::clicked, this, [] {
         QDesktopServices::openUrl(QUrl::fromLocalFile(mpvconf::path()));
     });
+    auto *openPlace = new QPushButton(T("Open Ghost Engine's folder"));
+    openPlace->setObjectName("link");
+    openPlace->setCursor(Qt::PointingHandCursor);
+    connect(openPlace, &QPushButton::clicked, this, [] {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(places::root()));
+    });
     // What the app keeps and who it talks to, written out on GitHub.
     auto *privacy = new QPushButton(T("Privacy"));
     privacy->setObjectName("link");
@@ -1828,6 +1834,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     });
     auto *footer = new QHBoxLayout;
     footer->addWidget(m_confPath, 1);
+    footer->addWidget(openPlace);
     footer->addWidget(privacy);
     footer->addWidget(openConf);
 

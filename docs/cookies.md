@@ -48,7 +48,7 @@ help.
 5. **Close the private window** without signing out. YouTube replaces the
    cookies of a session that stays in use, and signing out ends it, so either
    would make the file useless within hours.
-6. In Ghost Engine, **Settings → YouTube sign-in → Open the mpv folder**, and
+6. In Ghost Engine, **Settings → YouTube sign-in → Open the player folder**, and
    put `cookies.txt` there, next to `mpv.exe`.
 
 That is all: the next song that fails is retried with it.

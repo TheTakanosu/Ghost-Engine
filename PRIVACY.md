@@ -21,7 +21,7 @@ Discord bot is a separate project.
 | Lyrics pictures you make | only where you save them, or the clipboard; a picture of your own you use for one is not kept |
 | Your Discord name and avatar, for the profile card | `%LOCALAPPDATA%\TheTakanosu\Ghost Engine` |
 | Settings | the registry, `HKEY_CURRENT_USER\Software\TheTakanosu\Ghost Engine` |
-| Player settings and `cookies.txt`, if you add one | the mpv folder (`C:\mpv` by default); yt-dlp is given a copy in `%TEMP%`, so the file itself is never rewritten |
+| Player settings and `cookies.txt`, if you add one | the player folder (`%LOCALAPPDATA%\Programs\Ghost Engine\player` by default); yt-dlp is given a copy in `%TEMP%`, so the file itself is never rewritten |
 | A short log of what the player did, only if you turn it on in mpv.conf (`script-opts-append=ghost-log=<path>`); off by default | where that line says; it starts empty each time and stops at 5 MB |
 | A crash report, if the app ever crashes | `%TEMP%\GhostEngine-crash.txt`; it is never sent anywhere |
 | A backup, if you make one (Settings > Backup): your lists, listening history, what your YouTube home is made from, profile pictures, playlist covers and settings; not your downloads or cookies | only the zip you choose; a restore first keeps what you had in `Documents\Ghost Engine before restore <date>.zip` |
@@ -29,7 +29,7 @@ Discord bot is a separate project.
 The history can be turned off or cleared in Settings > Privacy; turning it
 off deletes it. Both empty `interests.json` too, a private session writes
 nothing to it, and **Start over** there empties it alone. Deleting these removes everything Ghost Engine knows.
-`uninstall.bat` removes the mpv folder and the shortcuts only; the rest stays
+`uninstall.bat`, or Installed apps in Windows, removes Ghost Engine's folder and the shortcuts only; the rest stays
 until you delete it, so your playlists and downloads survive a reinstall.
 
 ## Who Ghost Engine talks to

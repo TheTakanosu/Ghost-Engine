@@ -22,5 +22,7 @@ namespace mover {
 bool needed();
 int run(const QStringList &files);
 void finish(QWidget *window);
+// Its line in Windows' Installed apps, with the way to uninstall it.
+void listInWindows(const QString &name);
 
 } // namespace mover
