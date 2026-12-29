@@ -80,9 +80,12 @@ if (Test-Path $mpv) {
 # A folder a window or this script's own shell stands in cannot go.
 Set-Location $env:SystemRoot
 Remove-Item -LiteralPath $InstallDir -Recurse -Force
-# Its line in Installed apps, and its start with Windows.
-Remove-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Ghost Engine" -Recurse -Force -ErrorAction SilentlyContinue
-Remove-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" "Ghost Engine" -ErrorAction SilentlyContinue
+# Its line in Installed apps, and its start with Windows: this install's only.
+$inside = "*$([WildcardPattern]::Escape($InstallDir))\*"
+$listed = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Ghost Engine"
+$starts = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+if ((Get-ItemProperty $listed -ErrorAction SilentlyContinue).UninstallString -like $inside) { Remove-Item $listed -Recurse -Force -ErrorAction SilentlyContinue }
+if ((Get-ItemProperty $starts -ErrorAction SilentlyContinue)."Ghost Engine" -like $inside) { Remove-ItemProperty $starts "Ghost Engine" -ErrorAction SilentlyContinue }
 Say (L "removed $InstallDir" "$InstallDir silindi") "Green"
 Write-Host ""
 if (-not $Unattended) { Read-Host (L "  Press Enter to close" "  Kapatmak için Enter'a bas") | Out-Null }
