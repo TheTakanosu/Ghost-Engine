@@ -1,5 +1,7 @@
 #include "autoscroll.h"
 #include "mainwindow.h"
+#include "mover.h"
+#include "places.h"
 #include "lang.h"
 #include "theme.h"
 
@@ -130,6 +132,14 @@ int main(int argc, char *argv[])
     QDir::setCurrent(QDir::tempPath());
     if (handOver(files.isEmpty() ? QStringList{""} : files))
         return 0;
+    // Everything in one folder, as until 1.9.0: moved to its new place, and
+    // opened from there.
+    if (mover::needed()) {
+        lang::load();
+        theme::apply(app);
+        return mover::run(files);
+    }
+    places::toolsOnPath();
     {
         // Kept pointing at this exe, wherever an update or a move put it.
         QSettings run(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"), QSettings::NativeFormat);
@@ -182,5 +192,6 @@ int main(int argc, char *argv[])
     else if (!QSettings().value("tray/keepRunning", false).toBool())
         window.showMinimizedAtStartup();
     window.importFiles(files);
+    mover::finish(&window);   // the old folder goes, now that this one opens
     return app.exec();
 }

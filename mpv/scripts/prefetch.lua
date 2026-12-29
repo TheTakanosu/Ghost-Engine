@@ -16,7 +16,7 @@
 -- and ghost.lua's retry take it from there, and the retry asks yt-dlp again.
 local utils = require 'mp.utils'
 
-local YTDLP = mp.find_config_file("yt-dlp.exe") or "yt-dlp"
+local YTDLP = mp.find_config_file("../tools/yt-dlp/yt-dlp.exe") or mp.find_config_file("yt-dlp.exe") or "yt-dlp"
 local AFTER = 4          -- seconds into a song before the next one is asked for
 local KEEP = 6           -- answers kept at most
 local SAFE = 120         -- seconds an address must still be good for

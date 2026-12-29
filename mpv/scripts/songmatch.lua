@@ -23,7 +23,7 @@ end
 
 local utils = require 'mp.utils'
 
-local YTDLP = mp.find_config_file("yt-dlp.exe") or "yt-dlp"
+local YTDLP = mp.find_config_file("../tools/yt-dlp/yt-dlp.exe") or mp.find_config_file("yt-dlp.exe") or "yt-dlp"
 local GIVE_UP_AFTER = 15     -- seconds before a YouTube Music pick still being checked plays
 -- With nothing left to bet on, the search goes on this long before the entry
 -- plays as is: YouTube's first result for an unknown song is someone else's.
@@ -654,8 +654,11 @@ local told_gone = {}      -- playlist entry id -> how often yt-dlp said "gone" s
 
 -- What cookies.lua asks its second time with: the sign-in, if there is one,
 -- and node.
+-- node by its place: beside the player it is not (1.9.1).
+local NODE = mp.find_config_file("../tools/node/node.exe")
+NODE = "node" .. (NODE and ":" .. NODE or "")
 local function login_args()
-    local args = {"--js-runtimes", "node"}
+    local args = {"--js-runtimes", NODE}
     local browser = mp.get_opt("ghost-cookies-browser") or ""
     local cookies = mp.find_config_file("cookies.txt")
     local dir = os.getenv("TEMP") or os.getenv("TMP")

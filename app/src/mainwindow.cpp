@@ -1,4 +1,5 @@
 #include "lang.h"
+#include "places.h"
 #include "fadingmenu.h"
 #include "mainwindow.h"
 
@@ -1689,7 +1690,7 @@ MainWindow::MainWindow()
         if (updates::goBack())
             quitForReal();
         else
-            toast(T("It couldn't be started. Run update.bat -Back in the mpv folder instead."));
+            toast(T("It couldn't be started. Run update.bat -Back in the update folder instead."));
     };
     m_settings->onReleaseNotes = [this] {
         WhatsNewDialog::showLatest(this, [](QAbstractScrollArea *area) { new SmoothScroll(area); });
@@ -2314,9 +2315,9 @@ MainWindow::MainWindow()
     m_rightSplit->restoreState(settings.value("window/panelSplit").toByteArray());
     setLibraryCompact(m_split->sizes().value(0) < compactBelow());
 
-    m_resolver.setYtDlp(QFileInfo(findMpv()).absoluteDir().filePath("yt-dlp.exe"));
+    m_resolver.setYtDlp(places::ytDlp());
     m_resolver.watching = [this] { return videoShowing() && !m_mpv.property("pause").toBool(); };
-    m_offline.setYtDlp(QFileInfo(findMpv()).absoluteDir().filePath("yt-dlp.exe"));
+    m_offline.setYtDlp(places::ytDlp());
     // The same video mpv would play: the entry's own, songmatch's match for
     // a search, the one found for its cover, else the search itself.
     m_offline.sourceFor = [this](const QString &target) -> QString {
@@ -2752,7 +2753,7 @@ MainWindow::MainWindow()
         m_updateAsked = false;
         if (!ok)
             ghost::Box::information(this, T("Updates"), T("Couldn't check for updates. Check your connection, "
-                                                      "or run update.bat in the mpv folder."));
+                                                      "or run update.bat in the update folder."));
         else
             showUpdates();
     });
@@ -7906,7 +7907,7 @@ void MainWindow::subscriptionsFromBrowser(const QString &browser, const QString 
             *read = nullptr;
             followImported(*found, browserName);
         });
-        proc->start(QFileInfo(findMpv()).absoluteDir().filePath("yt-dlp.exe"),
+        proc->start(places::ytDlp(),
                     {QStringLiteral("--no-warnings"), QStringLiteral("--cookies-from-browser"), browser,
                      QStringLiteral("--flat-playlist"), QStringLiteral("-J"),
                      QStringLiteral("https://www.youtube.com/feed/channels")});
@@ -9381,7 +9382,7 @@ void MainWindow::sponsorCheck()
 bool MainWindow::cookiesSignedOut() const
 {
     // The Netscape file's account cookies, as cookies.lua counts them.
-    QFile file(QFileInfo(findMpv()).absoluteDir().filePath("cookies.txt"));
+    QFile file(places::cookies());
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
         return false;
     static const QSet<QString> session{"SID", "HSID", "SSID", "APISID", "SAPISID", "LOGIN_INFO",
@@ -9421,7 +9422,7 @@ void MainWindow::songFailed(int entryId)
     if (m_failedSongs.size() < 2)
         return;
     m_failNoticeShown = true;
-    const bool haveCookies = QFileInfo::exists(QFileInfo(findMpv()).absoluteDir().filePath("cookies.txt"));
+    const bool haveCookies = QFileInfo::exists(places::cookies());
     if (!mpvconf::option("ghost-cookies-browser").isEmpty()) {
         toast(T("Songs aren't opening, even with your browser's cookies.\n"
                              "Check that you're signed in to YouTube in that browser."), 20000);
@@ -10330,13 +10331,7 @@ void MainWindow::explainSmartAppControl()
 
 QString MainWindow::findMpv() const
 {
-    // The installer puts the app in the mpv folder; C:\mpv is its default.
-    for (const QString &dir : {QCoreApplication::applicationDirPath(), QStringLiteral("C:/mpv")}) {
-        const QString exe = QDir(dir).filePath("mpv.exe");
-        if (QFileInfo::exists(exe))
-            return exe;
-    }
-    return {};
+    return places::mpv();
 }
 
 void MainWindow::play(const QString &path, bool shuffle, int startAt, const QVector<int> &order)
@@ -11902,7 +11897,7 @@ void MainWindow::describeVideo(const QString &id)
         if (shown())
             show(text);
     });
-    proc->start(QFileInfo(findMpv()).absoluteDir().filePath("yt-dlp.exe"),
+    proc->start(places::ytDlp(),
                 {"--skip-download", "--no-playlist", "--no-warnings", "--encoding", "utf-8",
                  // First line: the first formats, where the storyboards are.
                  "--print", "%(formats.0:6)j",
@@ -12045,7 +12040,7 @@ void MainWindow::fetchSongInfo(const QString &key, const QString &url, std::func
             m_songInfo.insert(key, printed);
         done(printed);
     });
-    proc->start(QFileInfo(findMpv()).absoluteDir().filePath("yt-dlp.exe"), songinfo::ytDlpArguments(url));
+    proc->start(places::ytDlp(), songinfo::ytDlpArguments(url));
 }
 
 // -- the now playing view ----------------------------------------------------------

@@ -1,4 +1,5 @@
 #include "offline.h"
+#include "places.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -128,12 +129,7 @@ void OfflineStore::startNext()
         auto run = std::make_shared<std::function<void(bool)>>();
         *run = [this, job, source, run](bool withLogin) {
             auto *proc = new QProcess(this);
-            // node and cookies.txt sit next to yt-dlp in the mpv folder.
-            const QString mpvDir = QFileInfo(m_ytdlp).absolutePath();
-            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-            env.insert("PATH", QDir::toNativeSeparators(mpvDir) + ';' + env.value("PATH"));
-            proc->setProcessEnvironment(env);
-            proc->setWorkingDirectory(mpvDir);
+            proc->setWorkingDirectory(QFileInfo(m_ytdlp).absolutePath());
             QStringList args{"--no-playlist", "--no-progress", "--no-warnings", "--fixup", "never",
                              "-f", format(), "-o", folder() + QStringLiteral("/%(id)s.%(ext)s"),
                              "--print", "after_move:filepath"};
@@ -143,7 +139,7 @@ void OfflineStore::startNext()
                 // A copy, as cookies.lua gives mpv: yt-dlp writes its jar
                 // back, which emptied the user's export of its sign-in once
                 // YouTube had ended the session (2026-12-05).
-                const QString cookies = QDir(mpvDir).filePath("cookies.txt");
+                const QString cookies = places::cookies();
                 const QString copy = QDir::temp().filePath(QStringLiteral("ghost-cookies-offline.txt"));
                 QFile::remove(copy);
                 if (QFileInfo::exists(cookies) && QFile::copy(cookies, copy))

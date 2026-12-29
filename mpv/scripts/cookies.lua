@@ -52,6 +52,13 @@ local function how_to_renew()
 end
 
 local cookies = mp.find_config_file("cookies.txt")
+-- node by its place: beside the player it is not (1.9.1).
+local NODE = mp.find_config_file("../tools/node/node.exe")
+NODE = "node" .. (NODE and ":" .. NODE or "")
+-- And yt-dlp by its, for mpv's own ytdl_hook: it looks beside the player only.
+if mp.find_config_file("../tools/yt-dlp/yt-dlp.exe") then
+    mp.commandv("change-list", "script-opts", "append", "ytdl_hook-ytdl_path=../tools/yt-dlp/yt-dlp")
+end
 local checked_dates = false
 local asked_youtube = false
 
@@ -139,7 +146,7 @@ local function resolve_raw_options()
         else
             mp.msg.info("retrying with node for YouTube's JS challenges")
         end
-        options[#options + 1] = "js-runtimes=node"
+        options[#options + 1] = "js-runtimes=%" .. #NODE .. "%" .. NODE   -- its length: a path may have a comma
     end
 
     -- Videos get their subtitles. Most YouTube videos only have automatic
@@ -169,7 +176,7 @@ local function ask_youtube_about_cookies(url)
     asked_youtube = true
     mp.command_native_async({
         name = "subprocess",
-        args = {mp.find_config_file("yt-dlp.exe") or "yt-dlp", "--cookies", working_copy(),
+        args = {mp.find_config_file("../tools/yt-dlp/yt-dlp.exe") or mp.find_config_file("yt-dlp.exe") or "yt-dlp", "--cookies", working_copy(),
                 "--simulate", "--no-playlist", url},
         capture_stdout = true,
         capture_stderr = true,

@@ -31,7 +31,7 @@ end
 -- The portable install keeps yt-dlp next to mpv. find_config_file looks there
 -- too, where "~~/" would only mean %APPDATA%\mpv once that folder exists.
 -- Falling back to the bare name lets a system-wide yt-dlp on PATH be checked.
-local YTDLP = mp.find_config_file("yt-dlp.exe") or "yt-dlp"
+local YTDLP = mp.find_config_file("../tools/yt-dlp/yt-dlp.exe") or mp.find_config_file("yt-dlp.exe") or "yt-dlp"
 
 local function checked_recently()
     local file = io.open(STAMP, "r")
@@ -65,7 +65,7 @@ end
 -- Ghost Engine's own version is in a VERSION file in the install folder.
 -- Installs from before 1.2.5 have none and are not checked: their update.bat
 -- only knows yt-dlp, so pointing them at it would not help.
-local VERSION_FILE = mp.find_config_file("VERSION")
+local VERSION_FILE = mp.find_config_file("../update/VERSION") or mp.find_config_file("VERSION")
 local GHOST_API = "https://api.github.com/repos/TheTakanosu/Ghost-Engine/releases/latest"
 
 local function read_version()
@@ -106,7 +106,7 @@ local function check()
         if line then lines[#lines + 1] = line end
         waiting = waiting - 1
         if waiting > 0 or #lines == 0 then return end
-        mp.osd_message(table.concat(lines, "\n") .. say("\nRun update.bat in your mpv folder.", "\nmpv klasöründeki update.bat'ı çalıştır."), 10)
+        mp.osd_message(table.concat(lines, "\n") .. say("\nRun update.bat in Ghost Engine's update folder.", "\nGhost Engine'in update klasöründeki update.bat'ı çalıştır."), 10)
     end
 
     run({YTDLP, "--version"}, function(out)

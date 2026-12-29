@@ -1,5 +1,6 @@
 #include "lang.h"
 #include "updates.h"
+#include "places.h"
 
 #include "settings.h"
 #include "ghostdialog.h"
@@ -46,7 +47,7 @@ namespace updates {
 
 QString script()
 {
-    const QString path = QFileInfo(mpvconf::path()).absoluteDir().filePath(QStringLiteral("update.ps1"));
+    const QString path = places::update() + QStringLiteral("/update.ps1");
     return QFileInfo::exists(path) ? path : QString();
 }
 
@@ -63,21 +64,21 @@ QStringList powershell(const QStringList &args)
 
 QString previousVersion()
 {
-    QFile file(QFileInfo(mpvconf::path()).absoluteDir().filePath(QStringLiteral(".previous/files/VERSION")));
+    QFile file(places::update() + QStringLiteral("/.previous/files/update/VERSION"));
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
 }
 
 bool goBack()
 {
-    const QString app = QFileInfo(script()).absoluteDir().filePath("GhostEngine.exe");
+    const QString app = places::root() + QStringLiteral("/app/GhostEngine.exe");
     return !script().isEmpty() &&
            QProcess::startDetached("powershell.exe", powershell({"-Back", "-Unattended", "-Reopen", QDir::toNativeSeparators(app)}));
 }
 
 void mendScript(QObject *owner, std::function<void(bool changed)> done)
 {
-    const QDir dir = QFileInfo(mpvconf::path()).absoluteDir();
-    if (!dir.exists("mpv.exe")) {
+    const QDir dir(places::update());
+    if (!dir.exists("update.ps1") && !dir.exists("VERSION")) {
         done(false);
         return;   // no install here to mend
     }
@@ -200,7 +201,7 @@ void UpdateChecker::check()
         return;
     }
     m_checking = true;
-    const QDir dir = QFileInfo(updates::script()).absoluteDir();
+    const QDir dir(places::root());
     const auto answers = std::make_shared<Answers>();
     const auto done = [this, answers, dir] {
         if (--answers->left > 0)
@@ -208,7 +209,7 @@ void UpdateChecker::check()
         m_checking = false;
         m_parts.clear();
 
-        QFile file(dir.filePath("VERSION"));
+        QFile file(dir.filePath("update/VERSION"));
         const QString installed = file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
         m_parts.append({"ghost", "Ghost Engine", withoutV(installed), withoutV(answers->ghostTag),
                         !answers->ghostTag.isEmpty() && isNewer(readTag(answers->ghostTag), readTag(installed)),
@@ -216,9 +217,9 @@ void UpdateChecker::check()
 
         m_parts.append({"ytdlp", "yt-dlp", answers->ytdlp, answers->ytdlpTag,
                         !answers->ytdlpTag.isEmpty() && !answers->ytdlpBlocked &&
-                            (answers->ytdlp != answers->ytdlpTag || !dir.exists("_internal")), QString()});
+                            (answers->ytdlp != answers->ytdlpTag || !dir.exists("tools/yt-dlp/_internal")), QString()});
 
-        if (dir.exists("mpv.exe")) {
+        if (dir.exists("player/mpv.exe")) {
             static const QRegularExpression builtOn(QStringLiteral("built on (\\w{3})\\s+(\\d{1,2})\\s+(\\d{4})"));
             const QRegularExpressionMatch m = builtOn.match(answers->mpv);
             const QDate built = m.hasMatch() ? QLocale::c().toDate(m.captured(1) + ' ' + m.captured(2) + ' ' + m.captured(3),
@@ -230,7 +231,7 @@ void UpdateChecker::check()
                             QString()});
         }
 
-        if (dir.exists("node.exe")) {
+        if (dir.exists("tools/node/node.exe")) {
             const QVersionNumber version = QVersionNumber::fromString(withoutV(answers->node));
             m_parts.append({"node", "node", withoutV(answers->node), QString(),
                             !version.isNull() && version.majorVersion() < 22, QString()});
@@ -259,11 +260,11 @@ void UpdateChecker::check()
         QTimer::singleShot(30000, process, [process] { process->kill(); });
         process->start(dir.filePath(exe), {"--version"});
     };
-    ask("yt-dlp.exe", &Answers::ytdlp, &Answers::ytdlpBlocked);
+    ask("tools/yt-dlp/yt-dlp.exe", &Answers::ytdlp, &Answers::ytdlpBlocked);
     // mpv.exe built since 2026-12-10 is a window program and prints nothing;
     // mpv.com beside it is its console front.
-    ask(dir.exists("mpv.com") ? "mpv.com" : "mpv.exe", &Answers::mpv, &Answers::mpvBlocked);
-    ask("node.exe", &Answers::node, &Answers::nodeBlocked);
+    ask(dir.exists("player/mpv.com") ? "player/mpv.com" : "player/mpv.exe", &Answers::mpv, &Answers::mpvBlocked);
+    ask("tools/node/node.exe", &Answers::node, &Answers::nodeBlocked);
 
     // What is out, from GitHub. One that cannot be reached has no "latest".
     if (!m_net)
@@ -654,7 +655,7 @@ void UpdateDialog::run(const QStringList &keys)
     // The app replaces itself: it cannot stay open for that, so the script
     // runs in a window of its own, then opens the app (the installed one).
     if (keys.contains("ghost")) {
-        const QString installed = QFileInfo(updates::script()).absoluteDir().filePath("GhostEngine.exe");
+        const QString installed = places::root() + QStringLiteral("/app/GhostEngine.exe");
         const QString reopen = QFileInfo::exists(installed) ? installed : QCoreApplication::applicationFilePath();
         const QStringList args = updates::powershell({"-Only", keys.join(','), "-Unattended",
                                                       "-Reopen", QDir::toNativeSeparators(reopen)});
@@ -672,7 +673,7 @@ void UpdateDialog::run(const QStringList &keys)
         } else {
             QSettings().remove("updates/pending");
             QSettings().remove("updates/pendingPage");
-            m_status->setText(T("Could not start update.ps1. Run update.bat in the mpv folder instead."));
+            m_status->setText(T("Could not start update.ps1. Run update.bat in the update folder instead."));
             m_status->show();
         }
         return;
@@ -707,7 +708,7 @@ void UpdateDialog::run(const QStringList &keys)
         // update.ps1 exits with 1 when a part was not updated (1.6; before, 0 always).
         m_status->setText(code == 0 ? T("Done. A list that is playing picks the new yt-dlp up from its next song.")
                                     : T("Something was not updated; the lines above say why. Try again later, or run "
-                                      "update.bat in the mpv folder."));
+                                      "update.bat in the update folder."));
         m_status->show();
         m_update->hide();
         m_later->setText(T("Close"));
@@ -962,6 +963,10 @@ const QList<QPair<QString, QStringList>> &allNotes()
             "A playlist brought over from Spotify now keeps each song's length, and the upload that runs as long is the one that plays, not a slowed or a live one. Import a list again to give it the lengths.",
             "Fixes: another video opens at the top of its page, not where the last one was scrolled to; a song whose video is gone from YouTube opens from another upload in seconds, without starting the next song first; a song YouTube refuses for a moment, or opens only signed in, is opened again without jumping to the next one and back; the small video no longer covers the song bar's Play button, can't be shrunk to a speck any more, pinned over other windows stays where you put it, and it no longer leaves an empty frame behind; the app no longer closes when a video playlist just fits the window; skipping forward works again after the connection drops for a moment; a click that closes a menu no longer pauses the video.",
         }},
+        {QStringLiteral("1.9.1"), {
+            "Ghost Engine has a place of its own: it moves from C:\\mpv to your Programs folder by itself the first time it opens, and shows you where. The app, the player and its tools each have a folder there. Your playlists and settings stay as they are.",
+            "Setup, the updater and uninstall speak Turkish too.",
+        }},
         {QStringLiteral("1.9.0"), {
             "Ghost Engine speaks Turkish: Settings > Appearance > Language. Tell us about a word that reads wrong.",
             "The next video of a playlist opens in about a second: it is made ready while the last minute of this one plays. The same for what Autoplay goes on to.",
@@ -1061,7 +1066,7 @@ bool WhatsNewDialog::showIfUpdated(QWidget *parent, const std::function<void(QAb
     // out: its notes wait for the update itself. Shown on the first try, they
     // did not come up when the release did, and the bell dated it hours
     // before (Batin, 2026-12-28).
-    QFile file(QFileInfo(updates::script()).absoluteDir().filePath(QStringLiteral("VERSION")));
+    QFile file(places::update() + QStringLiteral("/VERSION"));
     if (!updates::script().isEmpty() && file.open(QIODevice::ReadOnly)) {
         const auto folder = QVersionNumber::fromString(withoutV(QString::fromUtf8(file.readAll()).trimmed()));
         if (!folder.isNull() && folder < QVersionNumber::fromString(now))

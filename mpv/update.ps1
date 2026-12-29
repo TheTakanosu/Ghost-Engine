@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 #  Updates Ghost Engine, mpv and yt-dlp in place.
 # =============================================================================
 #  scripts/updatecheck.lua notices when either has fallen behind and puts a
@@ -35,14 +35,46 @@
 param([switch]$Unattended, [string[]]$Only, [switch]$Check, [string]$Reopen, [string]$Feed,
       [string]$Root, [switch]$Own, [switch]$Back)
 $ErrorActionPreference = "Stop"
-if (-not $Root) { $Root = $PSScriptRoot }
+if (-not $Root) {
+    $Root = $PSScriptRoot
+    # Since 1.9.1 this lies in a folder of its own inside the install.
+    if ((Split-Path $Root -Leaf) -eq "update" -and (Test-Path (Join-Path (Split-Path $Root -Parent) "app\GhostEngine.exe"))) {
+        $Root = Split-Path $Root -Parent
+    }
+}
 $Root = $Root.TrimEnd('\')
 $ProgressPreference = "SilentlyContinue"
+
+# In the app's language, else Windows' (GHOST_LANG: for trying it).
+$Turkish = $(
+    $said = $env:GHOST_LANG
+    if (-not $said) { $said = try { (Get-ItemProperty "HKCU:\Software\TheTakanosu\Ghost Engine\look" -ErrorAction Stop).language } catch { "" } }
+    if (-not $said) { $said = (Get-UICulture).TwoLetterISOLanguageName }
+    $said -eq "tr"
+)
+function L([string]$English, [string]$InTurkish) { if ($Turkish) { $InTurkish } else { $English } }
+# The app reads these lines as UTF-8.
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
+
+# Where things are. Until 1.9.0 all in one folder, and updates go on leaving
+# them so there: the app puts them in order itself when it opens
+# (app/src/mover.cpp). Since 1.9.1 app, player, tools and update are folders.
+$ordered = (Test-Path (Join-Path $Root "app\GhostEngine.exe")) -and (Test-Path (Join-Path $Root "player\mpv.exe"))
+function In-Root([string]$Folder) { if ($ordered) { Join-Path $Root $Folder } else { $Root } }
+$appHome = In-Root "app"; $playerHome = In-Root "player"; $updateHome = In-Root "update"
+$ytHome = In-Root "tools\yt-dlp"; $nodeHome = In-Root "tools\node"
+# The name, under $Root, of a file of the release's mpv folder or of its app.
+function Name-Here([string]$Name, [bool]$OfApp) {
+    if (-not $ordered) { return $Name }
+    if ($OfApp) { return "app\$Name" }
+    if ($Name -in "update.ps1", "update.bat", "conf-merge.ps1", "VERSION") { return "update\$Name" }
+    return "player\$Name"
+}
 
 function Say([string]$T, [string]$C = "Gray") { Write-Host "  $T" -ForegroundColor $C }
 function Ask([string]$Question, [bool]$Default) {
     if ($Unattended) { return $Default }
-    $hint = if ($Default) { "[Y/n]" } else { "[y/N]" }
+    $hint = if ($Default) { L "[Y/n]" "[E/h]" } else { L "[y/N]" "[e/H]" }
     $answer = Read-Host "  $Question $hint"
     if ([string]::IsNullOrWhiteSpace($answer)) { return $Default }
     return $answer -match '^(y|e|yes|evet)$'
@@ -60,27 +92,28 @@ if ((Test-Path (Join-Path $setupRoot "install.bat")) -and (Test-Path (Join-Path 
     -not (Test-Path (Join-Path $Root "mpv.exe"))) {
     if ($Check) { exit 1 }
     Write-Host ""
-    Say "This is the setup folder you downloaded, not Ghost Engine itself." "Yellow"
-    Say "Updates are made where it is installed; nothing here was changed." "Yellow"
+    Say (L "This is the setup folder you downloaded, not Ghost Engine itself." "Burası indirdiğin kurulum klasörü, Ghost Engine'in kendisi değil.") "Yellow"
+    Say (L "Updates are made where it is installed; nothing here was changed." "Güncelleme kurulu olduğu yerde yapılır; burada bir şey değişmedi.") "Yellow"
     $installed = $null
     $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Ghost Engine.lnk"
     if (Test-Path $menu) {
         $dir = Split-Path ((New-Object -ComObject WScript.Shell).CreateShortcut($menu).TargetPath) -Parent
+        if ($dir -and (Test-Path (Join-Path $dir "..\update\update.ps1"))) { $dir = [System.IO.Path]::GetFullPath((Join-Path $dir "..\update")) }
         if ($dir -and $dir -ne $Root -and (Test-Path (Join-Path $dir "update.ps1"))) { $installed = $dir }
     }
     $code = 1
     if ($installed) {
-        Say "Ghost Engine is installed in $installed" "Gray"
-        if (Ask "Update that one instead?" $true) {
+        Say (L "Ghost Engine is installed in $installed" "Ghost Engine şurada kurulu: $installed") "Gray"
+        if (Ask (L "Update that one instead?" "Onun yerine o güncellensin mi?") $true) {
             $passOn = @{}
             foreach ($key in $PSBoundParameters.Keys) { $passOn[$key] = $PSBoundParameters[$key] }
             & (Join-Path $installed "update.ps1") @passOn
             exit $LASTEXITCODE
         }
     } else {
-        Say "To install it, run install.bat in the folder above this one." "Gray"
+        Say (L "To install it, run install.bat in the folder above this one." "Kurmak için bir üst klasördeki install.bat'ı çalıştır.") "Gray"
     }
-    if (-not $Unattended) { Read-Host "  Press Enter to close" | Out-Null }
+    if (-not $Unattended) { Read-Host (L "  Press Enter to close" "  Kapatmak için Enter'a bas") | Out-Null }
     exit $code
 }
 
@@ -116,7 +149,7 @@ function Get-Checked($Asset, [string]$To) {
     if (-not $expected -or $actual -ne $expected.ToLower()) {
         throw "checksum mismatch for $($Asset.name) (expected $expected, got $actual)"
     }
-    Say "checksum verified" "Green"
+    Say (L "checksum verified" "sağlama doğrulandı") "Green"
 }
 # mpv is released as .7z (LZMA), which the tar.exe in older Windows 10 builds
 # cannot unpack ("LZMA codec is unsupported"). Then 7-Zip does it: an
@@ -150,26 +183,33 @@ function Expand-7z([string]$Archive, [string]$To) {
 
 # Copies over files that may be held for a moment: the app that has just
 # closed, or Defender reading a file it just saw written.
-function Copy-Retry([string]$From, [string]$To, [string[]]$Except) {
+function Copy-Retry([string]$From, [string]$To) {
+    New-Item -ItemType Directory -Force (Split-Path $To -Parent) | Out-Null
     for ($try = 1; ; $try++) {
-        try { Copy-Item $From $To -Recurse -Force -Exclude $Except -ErrorAction Stop; return }
+        try { Copy-Item -LiteralPath $From $To -Force -ErrorAction Stop; return }
         catch { if ($try -ge 5) { throw }; Start-Sleep -Seconds 2 }
     }
+}
+# The files under $Dir, each with the name it has here.
+function Get-Bringing([string]$Dir, [bool]$OfApp) {
+    $Dir = (Get-Item -LiteralPath $Dir).FullName.TrimEnd('\')
+    @(Get-ChildItem -LiteralPath $Dir -Recurse -File -Force | ForEach-Object {
+        [pscustomobject]@{ From = $_.FullName; Name = Name-Here $_.FullName.Substring($Dir.Length + 1) $OfApp }
+    })
 }
 
 # The files an update replaces, kept in .previous so it can be undone: those
 # of the new release's folders that are here already, and the names of those
 # that are not. Made beside the last one and swapped in when whole.
-$previous = Join-Path $Root ".previous"
-function Save-Previous([string[]]$From) {
+$previous = Join-Path $updateHome ".previous"
+$confNames = @("mpv.conf", ".mpv.conf.shipped", ".mpv.conf.bak-checked") | ForEach-Object { Name-Here $_ $false }
+$versionName = Name-Here "VERSION" $false
+function Save-Previous([string[]]$Replaced) {
     $fresh = "$previous.new"
     Remove-Item $fresh -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force (Join-Path $fresh "files") | Out-Null
     (Get-Item $fresh -Force).Attributes = "Directory, Hidden"
-    $names = @("mpv.conf", "VERSION", ".mpv.conf.shipped", ".mpv.conf.bak-checked")
-    foreach ($dir in $From) {
-        $names += Get-ChildItem $dir -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($dir.TrimEnd('\').Length + 1) }
-    }
+    $names = $confNames + $versionName + $Replaced
     $added = @()
     foreach ($name in ($names | Select-Object -Unique)) {
         $here = Join-Path $Root $name
@@ -187,9 +227,9 @@ function Save-Previous([string[]]$From) {
 # last, as in an update: until then this is not called done.
 function Restore-Previous([bool]$WithConf) {
     $files = Join-Path $previous "files"
-    $conf = @("mpv.conf", ".mpv.conf.shipped", ".mpv.conf.bak-checked")
+    $conf = $confNames
     $names = @(Get-ChildItem $files -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($files.Length + 1) } |
-        Where-Object { $_ -ne "VERSION" -and ($WithConf -or $conf -notcontains $_) })
+        Where-Object { $_ -ne $versionName -and ($WithConf -or $conf -notcontains $_) })
     $stuck = @()
     foreach ($name in $names) {
         $to = Join-Path $Root $name
@@ -207,18 +247,18 @@ function Restore-Previous([bool]$WithConf) {
         }
     }
     if ($stuck.Count) { throw "could not put back $($stuck -join ', ')" }
-    $version = Join-Path $files "VERSION"
-    if (Test-Path $version) { Copy-Item $version $Root -Force }
+    $version = Join-Path $files $versionName
+    if (Test-Path $version) { Copy-Item $version (Join-Path $Root $versionName) -Force }
 }
 # The app closes itself before it starts this; one that has not gone yet gets
 # a few seconds, then is closed.
 function Close-App {
     $open = @(Get-Process GhostEngine -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $Root })
+        Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $appHome })
     if ($open.Count) {
         $open | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue
         $open = @($open | Where-Object { -not $_.HasExited })
-        if ($open.Count -and -not (Ask "Ghost Engine is open. Close it to update it?" $true)) { throw "the app is open" }
+        if ($open.Count -and -not (Ask (L "Ghost Engine is open. Close it to update it?" "Ghost Engine açık. Güncellemek için kapatılsın mı?") $true)) { throw "the app is open" }
         $open | Stop-Process -Force -ErrorAction SilentlyContinue
         $open | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
     }
@@ -254,7 +294,7 @@ function Get-GhostReleases {
                else { Get-Json "https://api.github.com/repos/TheTakanosu/Ghost-Engine/releases?per_page=20" }
         return @($all | Where-Object { -not $_.draft })
     } catch {
-        Say "Could not reach GitHub: $($_.Exception.Message)" "Yellow"
+        Say (L "Could not reach GitHub: $($_.Exception.Message)" "GitHub'a ulaşılamadı: $($_.Exception.Message)") "Yellow"
         return @()
     }
 }
@@ -300,7 +340,7 @@ function Get-MpvBuilt([string]$Exe) {
     return $null
 }
 
-$versionFile = Join-Path $Root "VERSION"
+$versionFile = Join-Path $updateHome "VERSION"
 $installed = if (Test-Path $versionFile) { Read-Tag (Get-Content $versionFile -Raw) } else { $null }
 $releases = if ($Back) { @() } else { Get-GhostReleases }
 $stable = $null; $preview = $null
@@ -323,16 +363,16 @@ if ($Check) {
         newer = [bool]($stable -and (Is-Newer $stable $installed))
         notes = if ($stable) { "$($stable.Release.html_url)" } else { "" }
     }
-    $ytExe = Join-Path $Root "yt-dlp.exe"
+    $ytExe = Join-Path $ytHome "yt-dlp.exe"
     $ytNow = if (Test-Path $ytExe) { (Get-VersionOutput $ytExe) -join "" } else { "" }
     $ytLatest = try { (Get-Json "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest").tag_name } catch { "" }
     $report.ytdlp = [ordered]@{
         installed = "$ytNow"; latest = "$ytLatest"
         newer = [bool]($ytLatest -and -not (Is-Blocked $ytExe) -and
-                       ($ytNow -ne $ytLatest -or -not (Test-Path (Join-Path $Root "_internal"))))
+                       ($ytNow -ne $ytLatest -or -not (Test-Path (Join-Path $ytHome "_internal"))))
         blocked = [bool](Is-Blocked $ytExe)
     }
-    $mpvExe = Join-Path $Root "mpv.exe"
+    $mpvExe = Join-Path $playerHome "mpv.exe"
     if (Test-Path $mpvExe) {
         $built = Get-MpvBuilt $mpvExe
         $tagName = try { (Get-Json "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases?per_page=1")[0].tag_name } catch { "" }
@@ -344,7 +384,7 @@ if ($Check) {
             blocked = [bool](Is-Blocked $mpvExe)
         }
     }
-    $nodeExe = Join-Path $Root "node.exe"
+    $nodeExe = Join-Path $nodeHome "node.exe"
     if (Test-Path $nodeExe) {
         $nodeVersion = try { "$(& $nodeExe --version 2>$null)" } catch { "" }
         $report.node = [ordered]@{
@@ -366,14 +406,14 @@ if (-not $Own -and -not $Back -and $stable -and -not (Is-Newer $installed $stabl
         $next = Temp-Path ".ps1"
         $ready = $false
         try {
-            Say "a newer updater is out, using that one" "DarkGray"
+            Say (L "a newer updater is out, using that one" "daha yeni bir güncelleyici var, o kullanılıyor") "DarkGray"
             Get-Checked $theirs $next
             $wrong = $null
             [System.Management.Automation.Language.Parser]::ParseFile($next, [ref]$null, [ref]$wrong) | Out-Null
             if ($wrong) { throw "it cannot be read" }
             $ready = $true
         } catch {
-            Say "it could not be used ($($_.Exception.Message)); going on with this one" "Yellow"
+            Say (L "it could not be used ($($_.Exception.Message)); going on with this one" "kullanılamadı ($($_.Exception.Message)); bununla devam ediliyor") "Yellow"
         }
         if ($ready) {
             $passOn = @{}
@@ -392,22 +432,22 @@ if (-not $Own -and -not $Back -and $stable -and -not (Is-Newer $installed $stabl
 $failed = $false
 try {
     Write-Host ""
-    Say "Ghost Engine update" "Magenta"
+    Say (L "Ghost Engine update" "Ghost Engine güncellemesi") "Magenta"
 
     # -- back to the version before -------------------------------------------------
     if ($Back) {
         $parts = @("none")   # nothing else is looked at
-        $keptVersion = Join-Path $previous "files\VERSION"
+        $keptVersion = Join-Path (Join-Path $previous "files") $versionName
         if (-not (Test-Path $keptVersion)) {
-            Say "No earlier version is kept here." "Yellow"
+            Say (L "No earlier version is kept here." "Burada saklanan eski bir sürüm yok.") "Yellow"
             $failed = $true
         } else {
             $was = (Get-Content $keptVersion -Raw).Trim()
-            Say "going back to $was ..."
+            Say (L "going back to $was ..." "$was sürümüne dönülüyor ...")
             Close-App
             Restore-Previous $false
             Remove-Item $previous -Recurse -Force -ErrorAction SilentlyContinue
-            Say "Ghost Engine is $was again. Your settings and playlists are as they were." "Green"
+            Say (L "Ghost Engine is $was again. Your settings and playlists are as they were." "Ghost Engine yeniden $was. Ayarların ve listelerin olduğu gibi duruyor.") "Green"
         }
     }
 
@@ -415,7 +455,7 @@ try {
     if (Wants "ghost") {
         Write-Host ""
         Say "Ghost Engine" "Cyan"
-        Say "installed: $(if ($installed) { $installed.Tag } else { 'unknown (before 1.2.5)' })" "DarkGray"
+        Say (L "installed: $(if ($installed) { $installed.Tag } else { 'unknown (before 1.2.5)' })" "kurulu   : $(if ($installed) { $installed.Tag } else { 'bilinmiyor (1.2.5 öncesi)' })") "DarkGray"
     }
 
     $target = $null
@@ -423,23 +463,23 @@ try {
     if (-not (Wants "ghost")) {
         # Left out of -Only.
     } elseif ($stable -and (Is-Newer $stable $installed)) {
-        Say "latest   : $($stable.Tag)" "DarkGray"
+        Say (L "latest   : $($stable.Tag)" "son sürüm: $($stable.Tag)") "DarkGray"
         $target = $stable
     } elseif ($preview -and (Is-Newer $preview $installed)) {
-        Say "latest   : $(if ($stable) { $stable.Tag } else { 'none' })  - you have it" "DarkGray"
-        Say "$($preview.Tag) is a PRE-RELEASE: a test build that may still have problems." "Yellow"
-        if (Ask "Install the pre-release?" $false) { $target = $preview }
-        else { Say "staying on $($installed.Tag)" "DarkGray" }
+        Say (L "latest   : $(if ($stable) { $stable.Tag } else { 'none' })  - you have it" "son sürüm: $(if ($stable) { $stable.Tag } else { 'yok' })  - sende var") "DarkGray"
+        Say (L "$($preview.Tag) is a PRE-RELEASE: a test build that may still have problems." "$($preview.Tag) bir ÖN SÜRÜM: hâlâ sorunları olabilecek bir deneme sürümü.") "Yellow"
+        if (Ask (L "Install the pre-release?" "Ön sürüm kurulsun mu?") $false) { $target = $preview }
+        else { Say (L "staying on $($installed.Tag)" "$($installed.Tag) sürümünde kalınıyor") "DarkGray" }
     } elseif ($releases.Count) {
-        Say "Already current." "Green"
+        Say (L "Already current." "Zaten güncel.") "Green"
         # Updated from 1.2.x by a script that did not know the app yet, an
         # install has the current release but no app: offered here, so
         # nobody has to run install.bat again for it.
-        $appExe = Join-Path $Root "GhostEngine.exe"
+        $appExe = Join-Path $appHome "GhostEngine.exe"
         if ((Wants "ghost") -and -not $Unattended -and $stable -and -not (Is-Newer $installed $stable) -and
             -not (Test-Path $appExe) -and
             ($stable.Release.assets | Where-Object { $_.name -eq "GhostEngine-win64.zip" }) -and
-            (Ask "The Ghost Engine app isn't installed here. Install it now?" $true)) {
+            (Ask (L "The Ghost Engine app isn't installed here. Install it now?" "Ghost Engine uygulaması burada kurulu değil. Şimdi kurulsun mu?") $true)) {
             $target = $stable
             $appOnly = $true
         }
@@ -448,9 +488,9 @@ try {
     if ($target) {
         $asset = $target.Release.assets | Where-Object { $_.name -eq "Ghost-Engine-MPV-Setup.zip" } | Select-Object -First 1
         $appAsset = $target.Release.assets | Where-Object { $_.name -eq "GhostEngine-win64.zip" } | Select-Object -First 1
-        $appExe = Join-Path $Root "GhostEngine.exe"
+        $appExe = Join-Path $appHome "GhostEngine.exe"
         if (-not $asset) {
-            Say "$($target.Tag) has no Ghost-Engine-MPV-Setup.zip - nothing changed." "Red"
+            Say (L "$($target.Tag) has no Ghost-Engine-MPV-Setup.zip - nothing changed." "$($target.Tag) sürümünde Ghost-Engine-MPV-Setup.zip yok - bir şey değişmedi.") "Red"
             $failed = $true
         } else {
             $zip = Temp-Path ".zip"; $unpacked = Temp-Path ""
@@ -459,7 +499,7 @@ try {
             try {
                 # Everything is downloaded and checked before anything here is
                 # touched: a failed download or a bad checksum changes nothing.
-                Say "downloading $($target.Tag) ..."
+                Say (L "downloading $($target.Tag) ..." "$($target.Tag) indiriliyor ...")
                 Get-Checked $asset $zip
                 Expand-Archive $zip $unpacked -Force
                 $payload = Join-Path $unpacked "mpv"
@@ -472,9 +512,9 @@ try {
 
                 # The app, built by GitHub for the same tag, where there is one
                 # (releases before 1.3.0 had none) and the app is installed here.
-                $withApp = $appAsset -and ($appOnly -or (Test-Path $appExe) -or (Ask "Install the Ghost Engine app as well?" $true))
+                $withApp = $appAsset -and ($appOnly -or (Test-Path $appExe) -or (Ask (L "Install the Ghost Engine app as well?" "Ghost Engine uygulaması da kurulsun mu?") $true))
                 if ($withApp) {
-                    Say "downloading the app ..."
+                    Say (L "downloading the app ..." "uygulama indiriliyor ...")
                     Get-Checked $appAsset $appZip
                     Expand-Archive $appZip $appDir -Force
                     if (-not (Test-Path (Join-Path $appDir "GhostEngine.exe"))) { throw "the app zip has no GhostEngine.exe" }
@@ -488,55 +528,58 @@ try {
                 # VERSION is written last, below, so a half-done update is offered
                 # again rather than taken for done.
                 # What is replaced is kept first: put back if this breaks.
-                Save-Previous $(if ($withApp) { @($payload, $appDir) } else { @($payload) })
+                $bringing = Get-Bringing $payload $false
+                if ($withApp) { $bringing += Get-Bringing $appDir $true }
+                Save-Previous $bringing.Name
                 $touched = $true
-                Copy-Retry (Join-Path $payload "*") $Root @("mpv.conf", "VERSION")
+                foreach ($file in $bringing) {
+                    if ($file.Name -ne $confNames[0] -and $file.Name -ne $versionName) { Copy-Retry $file.From (Join-Path $Root $file.Name) }
+                }
                 # mpv.conf is merged rather than replaced: what someone changed in
                 # theirs stays, what the release adds is added. The merge comes
                 # from the new release, so it can learn things this script cannot.
                 $mergeScript = Join-Path $payload "conf-merge.ps1"
                 if (Test-Path $mergeScript) {
                     . $mergeScript
-                    $confNote = Install-MpvConf (Join-Path $payload "mpv.conf") $Root
+                    $confNote = Install-MpvConf (Join-Path $payload "mpv.conf") $playerHome
                     if ($confNote) { Say $confNote "Yellow" }
                 } else {
                     # A release from before the merge existed: the old way.
-                    $conf = Join-Path $Root "mpv.conf"
+                    $conf = Join-Path $playerHome "mpv.conf"
                     if ((Test-Path $conf) -and
                         (Get-FileHash $conf).Hash -ne (Get-FileHash (Join-Path $payload "mpv.conf")).Hash) {
                         Copy-Item $conf "$conf.bak" -Force
-                        Say "your old mpv.conf is saved as mpv.conf.bak" "DarkGray"
+                        Say (L "your old mpv.conf is saved as mpv.conf.bak" "eski mpv.conf dosyan mpv.conf.bak olarak saklandı") "DarkGray"
                     }
-                    Copy-Item (Join-Path $payload "mpv.conf") $Root -Force
+                    Copy-Item (Join-Path $payload "mpv.conf") $playerHome -Force
                 }
 
                 if ($withApp) {
-                    Copy-Retry (Join-Path $appDir "*") $Root @()
                     if ((Get-FileHash $appExe).Hash -ne (Get-FileHash (Join-Path $appDir "GhostEngine.exe")).Hash) {
                         throw "the app was not written whole"
                     }
                     $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Ghost Engine.lnk"
                     if (-not (Test-Path $menu)) {
                         $link = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
-                        $link.TargetPath = $appExe; $link.WorkingDirectory = $Root; $link.Save()
+                        $link.TargetPath = $appExe; $link.WorkingDirectory = $appHome; $link.Save()
                     }
-                    Say "app updated" "Green"
+                    Say (L "app updated" "uygulama güncellendi") "Green"
                 }
 
                 # The zip carries its own VERSION, but the tag is what was asked
                 # for and what the next check compares against.
                 [System.IO.File]::WriteAllText($versionFile, ($target.Tag -replace '^v', '') + "`n")
-                Say "Ghost Engine updated to $($target.Tag)." "Green"
+                Say (L "Ghost Engine updated to $($target.Tag)." "Ghost Engine $($target.Tag) sürümüne güncellendi.") "Green"
             } catch {
-                Say "Ghost Engine was not updated: $($_.Exception.Message)" "Red"
+                Say (L "Ghost Engine was not updated: $($_.Exception.Message)" "Ghost Engine güncellenemedi: $($_.Exception.Message)") "Red"
                 $failed = $true
                 if ($touched) {
                     try {
                         Restore-Previous $true
-                        Say "everything is back as it was$(if ($installed) { ' (' + $installed.Tag + ')' })" "Yellow"
+                        Say (L "everything is back as it was$(if ($installed) { ' (' + $installed.Tag + ')' })" "her şey eski haline döndü$(if ($installed) { ' (' + $installed.Tag + ')' })") "Yellow"
                     } catch {
-                        Say "not all of it could be put back: $($_.Exception.Message)" "Red"
-                        Say "Close Ghost Engine and mpv, then run update.bat again." "Yellow"
+                        Say (L "not all of it could be put back: $($_.Exception.Message)" "hepsi geri konamadı: $($_.Exception.Message)") "Red"
+                        Say (L "Close Ghost Engine and mpv, then run update.bat again." "Ghost Engine'i ve mpv'yi kapat, sonra update.bat'ı yeniden çalıştır.") "Yellow"
                     }
                 }
             } finally {
@@ -552,29 +595,29 @@ try {
     # change, and the playlist menu, console and stats stayed dead until mpv was
     # reopened. mpv fixed it six days after that build. A build more than a month
     # behind the latest is replaced; nightly churn alone is not worth 30 MB.
-    $mpvExe = Join-Path $Root "mpv.exe"
+    $mpvExe = Join-Path $playerHome "mpv.exe"
     if ((Wants "mpv") -and (Test-Path $mpvExe)) {
         Write-Host ""
         Say "mpv" "Cyan"
         $built = Get-MpvBuilt $mpvExe
-        if ($built) { Say "installed: built $($built.ToString('yyyy-MM-dd'))" "DarkGray" }
+        if ($built) { Say (L "installed: built $($built.ToString('yyyy-MM-dd'))" "kurulu   : $($built.ToString('yyyy-MM-dd')) derlemesi") "DarkGray" }
         try {
             $mpvRelease = (Get-Json "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases?per_page=1")[0]
         } catch {
-            Say "Could not reach GitHub: $($_.Exception.Message)" "Yellow"
+            Say (L "Could not reach GitHub: $($_.Exception.Message)" "GitHub'a ulaşılamadı: $($_.Exception.Message)") "Yellow"
             $mpvRelease = $null
         }
         $latestDate = $null
         if ($mpvRelease -and $mpvRelease.tag_name -match '^\d{8}$') {
             $latestDate = [datetime]::ParseExact($mpvRelease.tag_name, "yyyyMMdd", $null)
-            Say "latest   : built $($latestDate.ToString('yyyy-MM-dd'))" "DarkGray"
+            Say (L "latest   : built $($latestDate.ToString('yyyy-MM-dd'))" "son sürüm: $($latestDate.ToString('yyyy-MM-dd')) derlemesi") "DarkGray"
         }
         if (Is-Blocked $mpvExe) {
             # A new build is just as unsigned: replacing it changes nothing,
             # and without a date it would be downloaded again every time.
-            Say "Windows (Smart App Control) won't let mpv.exe run, so it is left as it is." "Yellow"
+            Say (L "Windows (Smart App Control) won't let mpv.exe run, so it is left as it is." "Windows (Akıllı Uygulama Denetimi) mpv.exe'yi çalıştırmıyor, olduğu gibi bırakıldı.") "Yellow"
         } elseif ($latestDate -and $built -and ($latestDate - $built).TotalDays -le 30) {
-            Say "Recent enough." "Green"
+            Say (L "Recent enough." "Yeterince yeni.") "Green"
         } elseif ($latestDate) {
             # The app's Update window closes the player just before this runs,
             # and mpv takes a moment to go: "mpv is open" was said for an mpv
@@ -583,30 +626,33 @@ try {
             $running = @()
             for ($wait = 0; $wait -lt 30; $wait++) {
                 $running = @(Get-Process mpv -ErrorAction SilentlyContinue |
-                    Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $Root })
+                    Where-Object { $_.Path -and (Split-Path $_.Path -Parent) -eq $playerHome })
                 if (-not $running.Count) { break }
                 Start-Sleep -Milliseconds 500
             }
             $asset = $mpvRelease.assets | Where-Object { $_.name -match '^mpv-x86_64-\d{8}-git-[0-9a-f]+\.7z$' } |
                 Select-Object -First 1
             if ($running.Count) {
-                Say "mpv is open, so it cannot be replaced. Close it and run this again." "Yellow"
+                Say (L "mpv is open, so it cannot be replaced. Close it and run this again." "mpv açık, değiştirilemiyor. Kapatıp bunu yeniden çalıştır.") "Yellow"
                 $failed = $true
             } elseif (-not $asset) {
-                Say "No x86_64 build in that release - mpv left as it is." "Yellow"
+                Say (L "No x86_64 build in that release - mpv left as it is." "O sürümde x86_64 derlemesi yok - mpv olduğu gibi bırakıldı.") "Yellow"
             } else {
                 $archive = Temp-Path ".7z"
                 $unpacked = Temp-Path ""
                 try {
-                    Say "downloading $($asset.name) ..."
+                    Say (L "downloading $($asset.name) ..." "$($asset.name) indiriliyor ...")
                     Save-Asset $asset $archive
                     New-Item -ItemType Directory -Force $unpacked | Out-Null
                     Expand-7z $archive $unpacked
                     if (-not (Test-Path (Join-Path $unpacked "mpv.exe"))) { throw "no mpv.exe in the archive" }
-                    Copy-Item (Join-Path $unpacked "*") $Root -Recurse -Force
-                    Say "mpv updated" "Green"
+                    # Its manual and its own installer are of no use here.
+                    $bring = if ($ordered) { Get-ChildItem $unpacked | Where-Object { $_.Name -eq "mpv" -or $_.Extension -in ".exe", ".com", ".dll" } }
+                             else { Get-ChildItem $unpacked }
+                    $bring | Copy-Item -Destination $playerHome -Recurse -Force
+                    Say (L "mpv updated" "mpv güncellendi") "Green"
                 } catch {
-                    Say "mpv was not updated: $($_.Exception.Message)" "Red"
+                    Say (L "mpv was not updated: $($_.Exception.Message)" "mpv güncellenemedi: $($_.Exception.Message)") "Red"
                     $failed = $true
                 } finally {
                     Remove-Item $archive, $unpacked -Recurse -Force -ErrorAction SilentlyContinue
@@ -619,20 +665,20 @@ try {
     # Only the node.exe the installer put here, and only when yt-dlp would refuse
     # it (below 22, its MIN_SUPPORTED_VERSION). A working node is left alone: a
     # newer one buys nothing and is one more thing that could change.
-    $nodeExe = Join-Path $Root "node.exe"
+    $nodeExe = Join-Path $nodeHome "node.exe"
     if ((Wants "node") -and (Test-Path $nodeExe)) {
         $nodeVersion = $null
         try { $nodeVersion = "$(& $nodeExe --version 2>$null)" } catch { }
         if ($nodeVersion -match '^v(\d+)\.' -and [int]$Matches[1] -lt 22) {
             Write-Host ""
             Say "node" "Cyan"
-            Say "installed: $nodeVersion - too old for yt-dlp (needs 22 or newer)" "Yellow"
+            Say (L "installed: $nodeVersion - too old for yt-dlp (needs 22 or newer)" "kurulu   : $nodeVersion - yt-dlp için eski (22 ya da yenisi gerekir)") "Yellow"
             $file = Temp-Path ".exe"
             try {
                 $index = Get-Json "https://nodejs.org/dist/index.json"
                 $lts = @($index | Where-Object { $_.lts })[0].version
                 $base = "https://nodejs.org/dist/$lts"
-                Say "downloading node $lts (LTS) ..."
+                Say (L "downloading node $lts (LTS) ..." "node $lts (LTS) indiriliyor ...")
                 Invoke-WebRequest -Uri "$base/win-x64/node.exe" -OutFile $file -UseBasicParsing
                 $sums = Invoke-WebRequest -Uri "$base/SHASUMS256.txt" -UseBasicParsing
                 $expected = (("$($sums.Content)" -split "`n") | Where-Object { $_ -match '\swin-x64/node\.exe\s*$' } |
@@ -641,9 +687,9 @@ try {
                     throw "checksum mismatch"
                 }
                 Move-Item $file $nodeExe -Force
-                Say "node updated to $lts" "Green"
+                Say (L "node updated to $lts" "node $lts sürümüne güncellendi") "Green"
             } catch {
-                Say "node was not updated: $($_.Exception.Message)" "Red"
+                Say (L "node was not updated: $($_.Exception.Message)" "node güncellenemedi: $($_.Exception.Message)") "Red"
                 $failed = $true
             } finally {
                 Remove-Item $file -Force -ErrorAction SilentlyContinue
@@ -652,7 +698,7 @@ try {
     }
 
     # -- yt-dlp ---------------------------------------------------------------------
-    $exePath = Join-Path $Root "yt-dlp.exe"
+    $exePath = Join-Path $ytHome "yt-dlp.exe"
     $release = $null
     if (Wants "ytdlp") {
         Write-Host ""
@@ -660,9 +706,9 @@ try {
         if (Test-Path $exePath) {
             $current = (Get-VersionOutput $exePath) -join ""
             if (Is-Blocked $exePath) {
-                Say "Windows (Smart App Control) won't let yt-dlp.exe run, so it is left as it is." "Yellow"
+                Say (L "Windows (Smart App Control) won't let yt-dlp.exe run, so it is left as it is." "Windows (Akıllı Uygulama Denetimi) yt-dlp.exe'yi çalıştırmıyor, olduğu gibi bırakıldı.") "Yellow"
             } else {
-                Say "installed: $current" "DarkGray"
+                Say (L "installed: $current" "kurulu   : $current") "DarkGray"
             }
         }
         # A blocked one is not replaced: the new one would be refused too,
@@ -671,28 +717,28 @@ try {
             try {
                 $release = Get-Json "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
             } catch {
-                Say "Could not reach GitHub: $($_.Exception.Message)" "Yellow"
+                Say (L "Could not reach GitHub: $($_.Exception.Message)" "GitHub'a ulaşılamadı: $($_.Exception.Message)") "Yellow"
             }
         }
     }
 
     if ($release) {
-        Say "latest   : $($release.tag_name)" "DarkGray"
+        Say (L "latest   : $($release.tag_name)" "son sürüm: $($release.tag_name)") "DarkGray"
         # A current single-file yt-dlp.exe still gets replaced: that build makes
         # Defender rescan ~140 unpacked files on every song. The folder build keeps
         # them in _internal beside the exe.
-        $folderBuild = Test-Path (Join-Path $Root "_internal")
+        $folderBuild = Test-Path (Join-Path $ytHome "_internal")
         if ($current -and $current -eq $release.tag_name -and $folderBuild) {
-            Say "Already current." "Green"
+            Say (L "Already current." "Zaten güncel.") "Green"
         } else {
             $exe = $release.assets | Where-Object { $_.name -eq "yt-dlp_win.zip" } | Select-Object -First 1
             $sum = $release.assets | Where-Object { $_.name -eq "SHA2-256SUMS" } | Select-Object -First 1
             if (-not $exe) {
-                Say "yt-dlp_win.zip is missing from that release." "Red"
+                Say (L "yt-dlp_win.zip is missing from that release." "O sürümde yt-dlp_win.zip yok.") "Red"
                 $failed = $true
             } else {
                 $temp = Temp-Path ".zip"
-                Say "downloading ..."
+                Say (L "downloading ..." "indiriliyor ...")
                 Save-Asset $exe $temp
 
                 $ok = $true
@@ -705,13 +751,13 @@ try {
                     Remove-Item $sumFile -Force -ErrorAction SilentlyContinue
                     if (-not $expected -or $actual -ne $expected.ToLower()) {
                         Remove-Item $temp -Force -ErrorAction SilentlyContinue
-                        Say "Checksum mismatch - nothing was replaced." "Red"
+                        Say (L "Checksum mismatch - nothing was replaced." "Sağlama tutmadı - bir şey değiştirilmedi.") "Red"
                         $failed = $true
-                        Say "  expected $expected" "DarkGray"
-                        Say "  got      $actual" "DarkGray"
+                        Say (L "  expected $expected" "  beklenen $expected") "DarkGray"
+                        Say (L "  got      $actual" "  gelen    $actual") "DarkGray"
                         $ok = $false
                     } else {
-                        Say "checksum verified" "Green"
+                        Say (L "checksum verified" "sağlama doğrulandı") "Green"
                     }
                 }
 
@@ -724,12 +770,12 @@ try {
                     & (Join-Path $env:SystemRoot "System32\tar.exe") -xf $temp -C $unpacked
                     Remove-Item $temp -Force -ErrorAction SilentlyContinue
                     if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $unpacked "yt-dlp.exe"))) {
-                        Say "Could not unpack yt-dlp_win.zip - nothing was replaced." "Red"
+                        Say (L "Could not unpack yt-dlp_win.zip - nothing was replaced." "yt-dlp_win.zip açılamadı - bir şey değiştirilmedi.") "Red"
                         $failed = $true
                     } else {
                         # Swap in steps that can be undone: a running yt-dlp locks
                         # its files, and half a swap would leave no working copy.
-                        $internal = Join-Path $Root "_internal"
+                        $internal = Join-Path $ytHome "_internal"
                         $oldInternal = "$internal.old"
                         $oldExe = "$exePath.old"
                         Remove-Item $oldInternal -Recurse -Force -ErrorAction SilentlyContinue
@@ -741,14 +787,14 @@ try {
                             Move-Item (Join-Path $unpacked "yt-dlp.exe") $exePath -ErrorAction Stop
                             Remove-Item $oldInternal -Recurse -Force -ErrorAction SilentlyContinue
                             Remove-Item $oldExe -Force -ErrorAction SilentlyContinue
-                            Say "updated to $($release.tag_name)" "Green"
+                            Say (L "updated to $($release.tag_name)" "$($release.tag_name) sürümüne güncellendi") "Green"
                         } catch {
                             if (-not (Test-Path $exePath) -and (Test-Path $oldExe)) { Move-Item $oldExe $exePath }
                             if (Test-Path $oldInternal) {
                                 Remove-Item $internal -Recurse -Force -ErrorAction SilentlyContinue
                                 Move-Item $oldInternal $internal
                             }
-                            Say "Could not replace yt-dlp - close mpv and run this again." "Red"
+                            Say (L "Could not replace yt-dlp - close mpv and run this again." "yt-dlp değiştirilemedi - mpv'yi kapatıp bunu yeniden çalıştır.") "Red"
                             $failed = $true
                         }
                     }
@@ -762,11 +808,11 @@ try {
     # answer now that the answer may have changed. updatecheck.lua keeps its stamp
     # in mpv's config folder, %APPDATA%\mpv once that exists; older versions of
     # this script looked next to itself, so both are cleared.
-    foreach ($dir in $Root, (Join-Path $env:APPDATA "mpv")) {
+    foreach ($dir in $playerHome, (Join-Path $env:APPDATA "mpv")) {
         Remove-Item (Join-Path $dir ".ytdlp-checked") -Force -ErrorAction SilentlyContinue
     }
 } catch {
-    Say "The update stopped: $($_.Exception.Message)" "Red"
+    Say (L "The update stopped: $($_.Exception.Message)" "Güncelleme durdu: $($_.Exception.Message)") "Red"
     $failed = $true
 } finally {
     Write-Host ""
@@ -776,8 +822,8 @@ try {
     }
     # Only a window of its own waits: the app reads a hidden run line by line.
     if (-not $Unattended -or ($failed -and $Reopen)) {
-        if ($failed) { Say "Something was not updated - the lines in red above say what." "Yellow" }
-        Read-Host "  Press Enter to close" | Out-Null
+        if ($failed) { Say (L "Something was not updated - the lines in red above say what." "Bir şey güncellenemedi - yukarıdaki kırmızı satırlar nedenini söylüyor.") "Yellow" }
+        Read-Host (L "  Press Enter to close" "  Kapatmak için Enter'a bas") | Out-Null
     }
 }
 # The app's Update window reads this: 0 said "Done" even when a part had failed.

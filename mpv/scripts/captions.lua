@@ -31,7 +31,10 @@ local AHEAD = 300                -- seconds made ready before anyone asks
 -- the track is found again by this name.
 local dir = (os.getenv("LOCALAPPDATA") or os.getenv("TEMP") or ".") .. "\\TheTakanosu\\Ghost Engine\\cache\\captions"
 local home = (debug.getinfo(1, "S").source:match("^@(.*)[/\\]scripts[/\\]") or "."):gsub("/", "\\")
-local NODE = utils.file_info(home .. "\\node.exe") and home .. "\\node.exe" or "node"
+local NODE = "node"
+for _, at in ipairs({"\\..\\tools\\node\\node.exe", "\\node.exe"}) do
+    if NODE == "node" and utils.file_info(home .. at) then NODE = home .. at end
+end
 local TOOL = home .. "\\captions\\captions.cjs"
 
 local wanted = {}                -- file -> {source, from, to, name}

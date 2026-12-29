@@ -1,4 +1,5 @@
 #include "lang.h"
+#include "places.h"
 #include "fadingmenu.h"
 #include "settings.h"
 #include "subtitlelook.h"
@@ -175,11 +176,7 @@ void dropEmptySection(QStringList &lines)
 
 QString path()
 {
-    // Where the app finds mpv.exe: beside itself, or the default install.
-    for (const QString &dir : {QCoreApplication::applicationDirPath(), QStringLiteral("C:/mpv")})
-        if (QFileInfo::exists(QDir(dir).filePath("mpv.exe")))
-            return QDir(dir).filePath("mpv.conf");
-    return QStringLiteral("C:/mpv/mpv.conf");
+    return places::conf();
 }
 
 QString value(const QString &key)
@@ -1690,7 +1687,7 @@ SettingsPage::SettingsPage(QWidget *parent) : QWidget(parent)
     m_cookiesFile = new QLabel;
     m_cookiesFile->setObjectName("statLabel");
     m_cookiesFile->setWordWrap(true);
-    auto *openFolder = new QPushButton(T("Open the mpv folder"));
+    auto *openFolder = new QPushButton(T("Open the player folder"));
     openFolder->setObjectName("link");
     openFolder->setCursor(Qt::PointingHandCursor);
     connect(openFolder, &QPushButton::clicked, this, [] {
