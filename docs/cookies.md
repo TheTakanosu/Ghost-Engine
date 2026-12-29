@@ -64,5 +64,5 @@ and replace the file.
 
 Signed in, YouTube hands out stream links that some songs refuse to play. So
 every song is first asked for without cookies, which is how almost all of them
-play, and only a song that failed is asked for again with them. The README's
-[cookies.txt](../README.md#cookiestxt) section has the details.
+play, and only a song that failed is asked for again with them. The
+[cookies.txt](details.md#cookiestxt) section has the details.

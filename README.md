@@ -37,6 +37,7 @@ fraction of the memory a browser tab or Spotify takes.
 **Everywhere**
 - **What you play, on your Discord profile**, with the thumbnail and a real
   progress bar.
+- **English and Turkish** (Türkçe): Settings > Appearance > Language.
 - **Themes** (Purple, Black, Light) **and an accent colour** of your choice, zoom, and a **search in
   Settings** that finds any setting.
 - **A backup** of your lists, history and settings in one zip.
@@ -88,7 +89,10 @@ this repository's source; mpv, yt-dlp and node come from their own projects at
 install time, checked against their published checksums.
 [What gets installed, and where it comes from](docs/details.md#what-gets-installed-and-where-it-comes-from).
 
-Undo it with **`uninstall.bat`**, or from Installed apps in Windows. Your playlists in `Music\Ghost Engine` stay.
+It goes to `%LOCALAPPDATA%\Programs\Ghost Engine`
+([what is where](docs/details.md#where-it-lives)). Undo it with
+**`uninstall.bat`**, or from Installed apps in Windows. Your playlists in
+`Music\Ghost Engine` stay.
 
 ### Updates
 

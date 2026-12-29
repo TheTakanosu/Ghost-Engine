@@ -64,6 +64,29 @@ and says so rather than carrying on.
 changes its player often and yt-dlp ships fixes within days. A bundled copy
 would be broken within weeks, and it would look like *this* was what broke.
 
+## Where it lives
+
+`%LOCALAPPDATA%\Programs\Ghost Engine`, unless you pick another folder in
+setup. **Settings > Open Ghost Engine's folder** opens it. Inside:
+
+| Folder | What is in it |
+|---|---|
+| `app` | `GhostEngine.exe` and its Qt libraries |
+| `player` | mpv, `mpv.conf`, `scripts`, and your `cookies.txt` if you add one |
+| `tools` | yt-dlp and node |
+| `update` | `update.bat`, `uninstall.ps1`, and the last version, to go back to |
+
+**Until 1.9.0 all of it lay in one folder, `C:\mpv`.** From 1.9.1 the app moves
+itself, once, the first time it opens after the update: it copies everything,
+compares every file, turns the shortcuts, and deletes the old folder only once
+mpv has run in the new place. Files of your own in the old folder are left
+there, and the app shows you both places when it is done. If the move cannot
+be finished, nothing is changed and it says why. A folder you had picked
+yourself, `D:\mpv` say, stays where it is; only its inside is put in order.
+
+Something else on your PC that starts `C:\mpv\mpv.exe` has to be pointed at
+`player\mpv.exe` in the new folder.
+
 ## Staying current
 
 Two things fall behind: yt-dlp, which breaks when YouTube changes its player,
@@ -85,7 +108,7 @@ mpv, node), what you have and what is out; tick what to update. Behind it runs
 the same `update.ps1`, with the same checks. Updating Ghost Engine itself
 closes the app, updates in a window of its own and opens the app again.
 
-`update.bat` in the install folder then does the rest:
+`update.bat` in the `update` folder does the same without the app:
 
 - **Ghost Engine:** a newer release is installed straight away, the app with
   it (an open app is closed first, after asking); both zips are checked
@@ -95,7 +118,9 @@ closes the app, updates in a window of its own and opens the app again.
 - **An update that breaks is undone.** The files it is about to replace are
   kept first, in a hidden `.previous` folder (about 40 MB); if something fails
   half way they are put back. To go back later yourself: **Settings > Updates >
-  Go back**, or `update.bat -Back`.
+  Go back**, or `update.bat -Back`. The move to the new folder in 1.9.1 leaves
+  the version before it behind, so there is nothing to go back to until the
+  next update.
 - **The updater can be mended.** Before it works, `update.ps1` looks at the one
   published with the newest release and uses that when it is another, checked
   like every other file. Should the one in your folder be missing or broken,
@@ -135,8 +160,9 @@ once more. Turn the checks off with `GHOST_NO_UPDATE_CHECK=1`, or by deleting
 ## mpv on its own
 
 The app is optional: mpv plays the lists by itself too. Drag a `.m3u` onto
-`mpv.exe`. To open them with a double-click, run `mpv-register.bat` in the
-install folder once and pick mpv in Windows; setup changes no file types.
+`mpv.exe` in the `player` folder. To open them with a double-click, run
+`mpv.exe --register` there once and pick mpv in Windows; setup changes no file
+types.
 
 An audio export announces itself in the console with `Ghost-Audio is online!`
 and plays with no video track but a normal window. A video export plays
@@ -198,7 +224,7 @@ progress bar, with buttons to watch it on YouTube and to get Ghost Engine,
 and reports **Listening** for audio and **Watching** for video.
 
 To turn it off for one session, set `GHOST_RPC_DISABLE=1` before starting mpv.
-For mpv without the app, `ghost_rpc.bat` in the install folder prints what the
+For mpv without the app, `ghost_rpc.bat` in the `player` folder prints what the
 agent is doing, or why it cannot reach Discord.
 
 ### cookies.txt
@@ -234,9 +260,8 @@ or, when a song fails even after its retries with cookies,
 `A song would not open even with retries. If this keeps happening, your
 cookies.txt has probably expired.` Renewing means exporting a new file the
 same way you made the first one and replacing the old one; deleting it also
-works and plays everything that does not need a login. yt-dlp writes the
-cookies it got back into the same file after each song, so do not be surprised
-when its date changes.
+works and plays everything that does not need a login. yt-dlp is given a copy,
+so the file itself is never rewritten.
 
 ---
 
@@ -272,7 +297,7 @@ is in Windows Security > App & browser control. An up-to-date Windows 11 lets yo
 turn it back on there; older versions need Windows to be reset for that.
 
 **Videos will not play.** Almost always yt-dlp being out of date against a
-YouTube change — run `update.bat` in the install folder. mpv normally warns you
+YouTube change — use the app's Update window, or `update.bat` in the `update` folder. mpv normally warns you
 about this on its own before it gets that far. If it still fails, node is worth
 installing; YouTube increasingly asks the player to run JavaScript, and a song
 that fails is retried with node.
@@ -362,6 +387,6 @@ time. Nobody has to add an exclusion. `update.bat` moves an older install over e
 its yt-dlp is already current.
 
 **Config files are found with `find_config_file`, not `~~/`.** The installer puts
-everything next to `mpv.exe`, but `~~/` means `%APPDATA%\mpv` as soon as that folder
+`mpv.conf` and the scripts next to `mpv.exe`, but `~~/` means `%APPDATA%\mpv` as soon as that folder
 exists, and mpv creates it itself. A `cookies.txt` next to `mpv.exe` was silently never
 used, and the update check could miss the yt-dlp beside it.
