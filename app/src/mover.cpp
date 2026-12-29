@@ -10,6 +10,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLockFile>
@@ -596,6 +597,8 @@ void finish(QWidget *window)
     if (manifest.isEmpty())
         return;
     const QString old = manifest.takeFirst(), fresh = places::root();
+    QElapsedTimer open;
+    open.start();
     QThread *worker = QThread::create([=, guard = QPointer<QWidget>(window)] {
         const Cleared cleared = clearOld(old, fresh, manifest);
         QMetaObject::invokeMethod(qApp, [=] {
@@ -611,10 +614,12 @@ void finish(QWidget *window)
                 settings.remove("move/tries");
             if (tries != 1)
                 return;
-            // After What's new, which is up by now: never one over the other.
+            // After What's new, which comes 1.5 s after the window: on a fast
+            // disk the old folder is gone sooner, and the two came up one over
+            // the other (Batin's PC, 2026-12-29).
             auto *turn = new QTimer(guard ? static_cast<QObject *>(guard) : qApp);
             QObject::connect(turn, &QTimer::timeout, turn, [=] {
-                if (QApplication::activeModalWidget() || !guard)
+                if (open.elapsed() < 2500 || QApplication::activeModalWidget() || !guard)
                     return;
                 turn->deleteLater();
                 turn->stop();

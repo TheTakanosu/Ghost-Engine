@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 #  Installs a new mpv.conf without losing what the user changed in theirs.
 # =============================================================================
 #  Dot-sourced by lib/install.ps1 and update.ps1. Three versions take part:
@@ -144,12 +144,14 @@ function Install-MpvConf([string]$NewConf, [string]$Dir) {
                 Copy-Item $target $bak -Force
                 [System.IO.File]::WriteAllText($target, $merged.Text)
             }
+            # The updaters of before 1.9.1 load this file too, and have no $Turkish.
+            $tr = [bool](Get-Variable Turkish -ValueOnly -ErrorAction SilentlyContinue)
             $parts = @()
-            if ($recovered)      { $parts += "brought back your changes from mpv.conf.bak" }
-            if ($merged.Kept)    { $parts += "kept your " + ($merged.Kept -join ", ") }
-            if ($merged.Updated) { $parts += "updated " + ($merged.Updated -join ", ") }
-            if ($merged.Added)   { $parts += "added " + ($merged.Added -join ", ") }
-            if ($merged.Removed) { $parts += "removed " + ($merged.Removed -join ", ") }
+            if ($recovered)      { $parts += $(if ($tr) { "değişikliklerin mpv.conf.bak içinden geri getirildi" } else { "brought back your changes from mpv.conf.bak" }) }
+            if ($merged.Kept)    { $parts += $(if ($tr) { "senin ayarın korundu: " } else { "kept your " }) + ($merged.Kept -join ", ") }
+            if ($merged.Updated) { $parts += $(if ($tr) { "güncellendi: " } else { "updated " }) + ($merged.Updated -join ", ") }
+            if ($merged.Added)   { $parts += $(if ($tr) { "eklendi: " } else { "added " }) + ($merged.Added -join ", ") }
+            if ($merged.Removed) { $parts += $(if ($tr) { "kaldırıldı: " } else { "removed " }) + ($merged.Removed -join ", ") }
             if ($parts) { $message = "mpv.conf: " + ($parts -join "; ") }
         }
     }
