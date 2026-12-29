@@ -147,3 +147,4 @@ try {
 }
 if ($bad) { Write-Host "::error::uninstall's screen: $bad checks failed"; exit 1 }
 Write-Host "  uninstall's screen: all $($cases.Count - $skipped) answers right" -ForegroundColor Green
+exit 0   # the last try above is refused on purpose, and leaves its exit code
